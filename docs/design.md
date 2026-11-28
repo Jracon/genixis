@@ -17,6 +17,7 @@ A criterion of this repository binds this repository only, unless the criterion 
 9. A self-improving loop. It improves the work of the repository, and it runs on the self-hosted services of this repository.
 10. Authorship scheme. Glue is wiring between existing tools that has a pattern to copy, in this repository or upstream. Nix modules are glue, and new service containers are glue, because the repository holds a pattern for them. Spine work is the work that a topic file names as security spine. An agent writes glue and spine work. The owner reviews spine work line by line and merges it (docs/adr/spine-work-by-agents.md). Novel is work without a reference path: new algorithms in the Go module and new design decisions. The owner writes novel work by hand under the Socratic contract. For novel work, the agent asks questions, probes with test cases, and reviews drafts. It never writes the implementation, the tests, or the document text. The scheme binds this repository only.
 11. Free software. GPL-3.0 licenses this repository, and the public mirror carries the same grant as the origin.
+12. Scarcity and simplicity. The repository keeps the least machinery that meets its criteria. When two designs pass the Necessity Tests, the one with fewer parts, fewer lines, and fewer concepts wins. A mechanism that no criterion requires does not belong in the repository.
 
 ## Necessity Tests
 
