@@ -46,6 +46,7 @@ A workaround without a record is a defect. A stated design without a reason is a
 1. Review stays with the owner. Every pull request passes the owner, and the gate orders the attention of the owner. No gate replaces the review.
 2. Capability equivalence. By hand, the owner does every part of the workflow, with the same capabilities. No agent-only pathway becomes load-bearing.
 3. Evidence and decision stay apart. A session supplies the evidence, never the decision, and the owner takes each decision of direction.
+4. Structure view. Agent-written code in a subsystem carries the structure view of that subsystem. The view states what runs when, and what relies on what else. The review of a change reads the view before the diff. A change that adds, removes, or re-routes an event or a dependency updates the view in the same pull request (docs/adr/structure-view-per-subsystem.md).
 
 ## Documentation Law
 

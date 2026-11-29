@@ -57,6 +57,7 @@ Register index of the repository: the law of the register, one index line for ea
 - The status labels drive the loop beside the commands — docs/adr/status-label-edges.md
 - An overturned entry leaves the rejected list — docs/adr/overturned-entry-leaves-rejected-list.md
 - The register index carries no record numbers — docs/adr/register-index-no-record-numbers.md
+- A structure view for each subsystem of agent-written code — docs/adr/structure-view-per-subsystem.md
 
 ## Rejected
 
