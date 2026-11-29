@@ -384,8 +384,13 @@ in
         for f in docs/*.md; do
           grep -q "$f" AGENTS.md || { echo "unlisted: $f"; missing=1; }
         done
+        # each record is named by its slug line, because no index line
+        # carries a path pointer: the file name is the slug
+        # (docs/adr/fielded-record-layout.md)
         for f in docs/adr/*.md; do
-          grep -q "$f" docs/decisions.md || { echo "unindexed: $f"; missing=1; }
+          slug=$(basename "$f" .md)
+          grep -qE "^- [0-9]{4}-[0-9]{2}-[0-9]{2} - $slug: " docs/decisions.md \
+            || { echo "unindexed: $f"; missing=1; }
         done
         for f in $(find modules -name README.md); do
           grep -q "$f" AGENTS.md || { echo "unlisted: $f"; missing=1; }
