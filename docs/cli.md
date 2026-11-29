@@ -47,7 +47,7 @@ Tools without their own plain-word command sit in `packages.nix`: ast-grep, bitw
 
 mkdocs-material renders markdown in a browser page. It draws Mermaid diagrams, its search field filters the pages, and each edit of a served file reloads its page. The tool sits in `packages.nix`. This repository tracks one `mkdocs.yml` at its root, and its `docs_dir` names `docs/`, so `mkdocs serve` from a checkout serves the docs tree on localhost. The file holds no `nav`, because mkdocs builds the `nav` from the directory tree. A new page needs no edit of the file.
 
-Any other directory serves the same way: give it one `mkdocs.yml` with `docs_dir` set to that directory, and run `mkdocs serve` there. The tracked tree holds no diagram source: the register rejects it, and plain reads stay first-class (docs/decisions.md, rejected list).
+Any other directory serves the same way: give it one `mkdocs.yml` with `docs_dir` set to that directory, and run `mkdocs serve` there. The tracked tree allows mermaid diagram source where a structure outgrows prose: the register record allows it (docs/adr/architecture-diagrams-allowed.md), the source stays a plain read, and the viewer draws the fence.
 
 ## Editor
 
