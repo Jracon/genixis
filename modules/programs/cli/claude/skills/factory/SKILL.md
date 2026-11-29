@@ -333,15 +333,20 @@ branch of the project, or the trunk that your brief names when it differs.
    step in your closing comment. The closing comment is the blocked comment of the
    stop rule at the top of this skill. A nudge leg, a windowed leg, or the owner
    can take the merge.
-5. Push the branch: `git push -u origin ai/issue-N`.
-6. Open the pull request against the serving trunk with `tea pulls create`. Pass
+5. Name the structure view of each subsystem that your change touches.
+   The pull request links the view. Park on the question when a subsystem
+   holds no structure view, and name the missing view in the park. The
+   criterion lives in the Layering and Trust section of docs/design.md
+   (docs/adr/structure-view-per-subsystem.md).
+6. Push the branch: `git push -u origin ai/issue-N`.
+7. Open the pull request against the serving trunk with `tea pulls create`. Pass
    `--base <trunk>` when the serving trunk is not the default branch. Write
    the body to a file under `.scratch/` and pass it with `--description-file`. The
    subject line follows Conventional Commits. When the pull request of the branch is
    open, write the report label `status/needs-review` on the issue with
    `tea issues edit <n> --add-labels status/needs-review`. The hook allows the report
    label; it denies every human-only label.
-7. Before a final comment that begins with `/wake`, post one context comment
+8. Before a final comment that begins with `/wake`, post one context comment
    on the target issue of the handoff. The `Refs` keyword of your pull request
    names the target issue. The comment names the blocking relation and the
    entity that waits. One example body: issue N waits for this issue, and the
@@ -350,7 +355,7 @@ branch of the project, or the trunk that your brief names when it differs.
    prompt of the woken leg holds the body and the comments of its own issue,
    so the context comment reaches that prompt. The wake signal stays
    payload-free.
-8. Comment on the issue with the pull request number, what you verified, and what you
+9. Comment on the issue with the pull request number, what you verified, and what you
    could not verify. Begin this comment with `/wake` only when your pull request
    names the next issue of the flow with a `Refs` keyword and that issue must run
    next. Stop after this comment.
@@ -416,7 +421,7 @@ that a closing comment names as a blocked step is a blocking finding: address it
 name. Push the branch. Never open a second pull request for the branch. Write the
 report label `status/needs-review` on the issue of the branch with
 `tea issues edit <n> --add-labels status/needs-review`. Before
-a final comment that begins with `/wake`, post the context comment of step 7
+a final comment that begins with `/wake`, post the context comment of step 8
 of the worker role. Comment on
 the pull request. Begin the final comment with `/wake` only when the pull request
 names the next issue of the flow with a `Refs` keyword and that issue must run
