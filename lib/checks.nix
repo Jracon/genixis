@@ -391,9 +391,12 @@ in
           grep -q "$f" AGENTS.md || { echo "unlisted: $f"; missing=1; }
         done
         # a citation carries no line number, and each sub-list item is
-        # lettered; docs/decisions.md is exempt, because the index and the
-        # rejected list are append-only, and the record files of docs/adr
-        # sit outside the glob of this loop for the same reason
+        # lettered. docs/decisions.md is exempt, because its index is
+        # append-only and a rejected entry that an amendment overturns
+        # leaves the rejected list when its supersession record lands
+        # (docs/adr/overturned-entry-leaves-rejected-list.md), and the
+        # append-only record files of docs/adr sit outside the glob of
+        # this loop
         for f in docs/*.md AGENTS.md; do
           case "$f" in docs/decisions.md) continue ;; esac
           grep -nE '\.(md|nix|go|py|lua|sh|awk|json|ya?ml|toml|age|pub):[0-9]+' "$f" && missing=1 || true
