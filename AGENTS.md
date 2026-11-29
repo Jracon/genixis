@@ -81,21 +81,21 @@ Reference text of this repository lives in docs/. Read a file only when the task
 
 Each checkout holds its own qmd index under `.qmd/`. The search skill holds the index procedure and the query grammar.
 
-One file holds one topic, and each criterion lives with the concept that it governs (docs/design.md holds the Documentation Law and the map).
+One file holds one topic, and each criterion lives with the concept that it governs. The Criteria Map of docs/design.md names the criteria of each topic file.
 
-- `docs/design.md` — the repository-wide criteria: the Stance, the Necessity Tests, the Workaround discipline, the trust posture, the Documentation Law, and the map to the topic files.
+- `docs/design.md` — the repository-wide criteria and the map to the topic files.
 - `docs/audit.md` — the records of the nine audit passes of campaign A: machine input, method, findings, and dispositions.
-- `docs/flake.md` — the flake outputs and the module loading, with the Declarative Law.
-- `docs/secrets.md` — the key channels, the tokens, and the secret inventory, with the Security Law of secrets.
-- `docs/keymap.md` — the Terminal Law of the modifier layers, the transport chain of the chords, and the conflict checks.
-- `docs/terminal-aesthetic.md` — the rules of the four terminal surfaces and the frame, with the colour rule.
-- `docs/cli.md` — the shell, the editor, the plain-word commands, the tmux server of Darwin, and the text-is-the-interface criterion.
-- `docs/project.md` — the project binary and the ide window, with the Workflow Law.
-- `docs/agent-context.md` — the settings layers, the plans, and the answers of the forge hook, with the least-privilege rules and the command inventory.
-- `docs/containers.md` — the container groups, the services, and the reverse proxy, with the Service Law.
+- `docs/flake.md` — the flake outputs and the module loading.
+- `docs/secrets.md` — the key channels, the tokens, and the secret inventory.
+- `docs/keymap.md` — the modifier layers, the transport chain of the chords, and the conflict checks.
+- `docs/terminal-aesthetic.md` — the rules of the four terminal surfaces and the frame.
+- `docs/cli.md` — the shell, the editor, the plain-word commands, and the tmux server of Darwin.
+- `docs/project.md` — the project binary and the ide window.
+- `docs/agent-context.md` — the settings layers, the plans, the answers of the forge hook, and the command inventory.
+- `docs/containers.md` — the container groups, the services, and the reverse proxy.
 - `docs/services.md` — the dispatcher loop, the tailnet, the sync, the naming chain of the forge, and the spawn-storm resilience layers.
 - `docs/backups.md` — the backup set of the agent state and the forge data, with the check of a restore.
-- `docs/ci.md` — the workflows, the runner, and the templates of the forge, with the gate rules.
+- `docs/ci.md` — the workflows, the runner, and the templates of the forge.
 - `docs/runbook.md` — the operating procedures of the repository, for the owner at a terminal.
 - `docs/tutorial.md` — the walkthroughs, one section per lesson; the machine rebuild walkthrough comes first.
 - `docs/adr/` — the decision records of the register, one file per record, named by a slug with no number.
