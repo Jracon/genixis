@@ -11,34 +11,32 @@ Register index of the repository: the law of the register, one index line for ea
 
 ## Records
 
-The records before the split of 2026-11-13 carry their historical number in this index and in their text (docs/adr/adr-directory-for-the-register.md). The numbers ended at record 27, and no new number is assigned. A citation of a record names the record file.
-
-- 2. The naming chain of the forge — docs/adr/forge-naming-chain.md
-- 3. The rebuild campaign of the docs tree — docs/adr/docs-tree-rebuild-campaign.md
-- 4. A description file of the forge commands stays under the scratch directory — docs/adr/scratch-description-files.md
-- 5. Merge before review stays a rare deviation — docs/adr/merge-before-review-deviation.md
-- 6. The writing skill was verified against the licensed specification — docs/adr/writing-skill-verification.md
-- 7. The attribution lines stay — docs/adr/attribution-lines.md
-- 8. An agent session never enters a worktree — docs/adr/no-session-worktree-entry.md
-- 9. Entity edits, closes, and reopens stay on the ask list — docs/adr/entity-edits-on-ask-list.md
-- 10. The plan decisions of the project tool — docs/adr/project-tool-plan-tokens.md
-- 11. Issue 152 closed as cut — docs/adr/issue-152-closed-as-cut.md
-- 12. Issue 123 closed as dropped — docs/adr/issue-123-closed-as-dropped.md
-- 13. The stale allow rules decision lives in stage 5 — docs/adr/stale-allow-rules-in-stage-5.md
-- 14. The probe rule came from the machine — docs/adr/probe-rule-from-the-machine.md
-- 15. Agent knowledge lives in the repository and on the forge — docs/adr/agent-knowledge-repo-and-forge.md
-- 16. Design criteria live at their concepts — docs/adr/criteria-live-at-concepts.md
-- 17. Agents merge no pull request — docs/adr/agents-merge-no-pull-request.md
-- 18. A workaround record can carry a pending verdict — docs/adr/pending-verdict-workaround-records.md
-- 19. Named documentation conventions — docs/adr/named-documentation-conventions.md
-- 20. No documentation file is load-bearing for an interface — docs/adr/no-load-bearing-docs-interface.md
-- 21. Deep homes of subsumed products — docs/adr/deep-homes-of-subsumed-products.md
-- 22. The boundary of glue and novel work — docs/adr/glue-novel-boundary.md
-- 23. The Socratic contract for novel work — docs/adr/socratic-contract.md
-- 24. One record shape for workaround and register records — docs/adr/one-record-shape.md
-- 25. The scope of the earlier-records clause of record 24 — docs/adr/earlier-records-clause-scope.md
-- 26. The merge policy of the loop — docs/adr/merge-policy-of-the-loop.md
-- 27. The gate enforces two writing rules of the documentation tree — docs/adr/gate-writing-rules.md
+- The naming chain of the forge — docs/adr/forge-naming-chain.md
+- The rebuild campaign of the docs tree — docs/adr/docs-tree-rebuild-campaign.md
+- A description file of the forge commands stays under the scratch directory — docs/adr/scratch-description-files.md
+- Merge before review stays a rare deviation — docs/adr/merge-before-review-deviation.md
+- The writing skill was verified against the licensed specification — docs/adr/writing-skill-verification.md
+- The attribution lines stay — docs/adr/attribution-lines.md
+- An agent session never enters a worktree — docs/adr/no-session-worktree-entry.md
+- Entity edits, closes, and reopens stay on the ask list — docs/adr/entity-edits-on-ask-list.md
+- The plan decisions of the project tool — docs/adr/project-tool-plan-tokens.md
+- Issue 152 closed as cut — docs/adr/issue-152-closed-as-cut.md
+- Issue 123 closed as dropped — docs/adr/issue-123-closed-as-dropped.md
+- The stale allow rules decision lives in stage 5 — docs/adr/stale-allow-rules-in-stage-5.md
+- The probe rule came from the machine — docs/adr/probe-rule-from-the-machine.md
+- Agent knowledge lives in the repository and on the forge — docs/adr/agent-knowledge-repo-and-forge.md
+- Design criteria live at their concepts — docs/adr/criteria-live-at-concepts.md
+- Agents merge no pull request — docs/adr/agents-merge-no-pull-request.md
+- A workaround record can carry a pending verdict — docs/adr/pending-verdict-workaround-records.md
+- Named documentation conventions — docs/adr/named-documentation-conventions.md
+- No documentation file is load-bearing for an interface — docs/adr/no-load-bearing-docs-interface.md
+- Deep homes of subsumed products — docs/adr/deep-homes-of-subsumed-products.md
+- The boundary of glue and novel work — docs/adr/glue-novel-boundary.md
+- The Socratic contract for novel work — docs/adr/socratic-contract.md
+- One record shape for workaround and register records — docs/adr/one-record-shape.md
+- The scope of the earlier-records clause of docs/adr/one-record-shape.md — docs/adr/earlier-records-clause-scope.md
+- The merge policy of the loop — docs/adr/merge-policy-of-the-loop.md
+- The gate enforces two writing rules of the documentation tree — docs/adr/gate-writing-rules.md
 - An adr directory for the register — docs/adr/adr-directory-for-the-register.md
 - Exact image versions for the four spine services — docs/adr/spine-image-pins.md
 - The standing basis ruling for repository-internal work — docs/adr/standing-basis-ruling.md
@@ -58,6 +56,7 @@ The records before the split of 2026-11-13 carry their historical number in this
 - Architecture diagrams allowed where a structure outgrows prose — docs/adr/architecture-diagrams-allowed.md
 - The status labels drive the loop beside the commands — docs/adr/status-label-edges.md
 - An overturned entry leaves the rejected list — docs/adr/overturned-entry-leaves-rejected-list.md
+- The register index carries no record numbers — docs/adr/register-index-no-record-numbers.md
 
 ## Rejected
 
