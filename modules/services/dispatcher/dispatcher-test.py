@@ -1613,7 +1613,7 @@ check(
     and queued_event("count-green") == {},
 )
 
-# a run of a branch, not of a pull request: the nightly run of main names
+# a run of a branch, not of a pull request: a scheduled run of main names
 # its branch, and a push to an ai/ branch names the branch too
 branch_run = workflow_run_event("failure", "count211", prettyref="ai/issue-211")
 branch_run["run"]["event"] = "push"

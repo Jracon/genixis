@@ -769,7 +769,7 @@ in
     codespell --config ${./codespellrc} ${self}
   '';
 
-  # an input age is a signal, not a failure: the nightly update renews the
+  # an input age is a signal, not a failure: the scheduled update renews the
   # lock, and a growing age names an update that stopped (issue 355, M8)
   input-age =
     report "input-age"

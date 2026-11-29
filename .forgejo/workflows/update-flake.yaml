@@ -2,7 +2,9 @@ name: Update and Check Nix Flake
 
 on:
   schedule:
-    - cron: "0 0 * * *"
+    # standard cron cannot step 14 days across a month end, so the schedule
+    # runs on the first and the fifteenth day of the month
+    - cron: "0 0 1,15 * *"
   workflow_dispatch:
 
 jobs:
@@ -65,14 +67,14 @@ jobs:
       # The step stages flake.lock alone,
       # so the commit stays a lock-only commit. The push is plain, never a
       # force push: a main that moved during the run rejects it, the run
-      # fails, and the next night retries.
+      # fails, and the next run retries.
       - name: Commit and push to main
         env:
           GENIXIS_BOT_TOKEN: ${{ secrets.GENIXIS_BOT_TOKEN }}
         run: |
           if ! git diff --quiet; then
             if [ -z "$GENIXIS_BOT_TOKEN" ]; then
-              echo "the forge holds no Actions secret GENIXIS_BOT_TOKEN; add it, or the nightly cannot land (issue #474)"
+              echo "the forge holds no Actions secret GENIXIS_BOT_TOKEN; add it, or the update run cannot land (issue #474)"
               exit 1
             fi
             if ! answer=$(curl -sS -w '\n%{http_code}' -H "Authorization: token $GENIXIS_BOT_TOKEN" \
@@ -84,7 +86,7 @@ jobs:
             body=$(printf '%s' "$answer" | sed '$d')
             if [ "$code" != 200 ]; then
               echo "the forge API answered status $code on the identity read: $body"
-              echo "check the GENIXIS_BOT_TOKEN secret and the token scopes of genixis-bot, or the nightly cannot land (issue #474)"
+              echo "check the GENIXIS_BOT_TOKEN secret and the token scopes of genixis-bot, or the update run cannot land (issue #474)"
               exit 1
             fi
             if ! identity=$(printf '%s' "$body" |
@@ -93,7 +95,7 @@ jobs:
               exit 1
             fi
             if [ -z "${identity%% *}" ] || [ -z "${identity##* }" ]; then
-              echo "the account of the token holds no login or no email; set both on the forge, or the nightly cannot land (issue #474)"
+              echo "the account of the token holds no login or no email; set both on the forge, or the update run cannot land (issue #474)"
               exit 1
             fi
             git config user.name "${identity%% *}"

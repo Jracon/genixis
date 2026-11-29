@@ -169,7 +169,7 @@ The table maps each command form that this repository names for agent work to th
 | read verbs of `gh` | hook allow, user rule | forgejo skill |
 | `qmd trust` | no rule in any layer; the bare command approves the checked-in config of the current tree, and the approval stays with the owner of the host (issue 540) | search skill |
 | `nix repl .#…` | deny rule of the user layer; the AGENTS.md block that names it serves a person at a terminal | AGENTS.md |
-| `nix flake update` | no rule; the nightly workflow runs it (docs/ci.md) | AGENTS.md |
+| `nix flake update` | no rule; the update workflow runs it (docs/ci.md) | AGENTS.md |
 | `nixos-rebuild`, `darwin-rebuild`, `home-manager switch`, `rebuild`, `rehome` | no rule; the TOOLS section of AGENTS.md forbids a rebuild by an agent | AGENTS.md |
 | destructive and TUI verbs of `hunk session` | no rule; each call stops at a prompt (issue 510) | AGENTS.md |
 | entity edits of `tea`: `close`, `reopen`, `edit`, `labels update`, `labels delete`, each merge | hook asks; a headless session gets a deny | forgejo skill |
