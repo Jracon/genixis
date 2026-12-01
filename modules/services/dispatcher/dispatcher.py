@@ -509,9 +509,9 @@ def leg_unit_environment(runtime: dict) -> list:
     the dispatcher, which a service unit does not inherit from its caller
     (systemd.exec(5), the environment of a service): without them the spawn
     finds neither its tools nor the tmux socket of the view window. The
-    proxy variables and GOPATH of the tier ride the template instead
-    (modules/services/sandbox-tier.nix, proxyEnvironment), because the tier
-    owns them.
+    proxy variables and the toolchain homes of the tier ride the template
+    instead (modules/services/sandbox-tier.nix, proxyEnvironment), because
+    the tier owns them.
     """
     environment = [
         f"CLAUDE_CONFIG_DIR={runtime['config_dir']}",
