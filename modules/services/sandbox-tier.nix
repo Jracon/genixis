@@ -126,13 +126,23 @@ let
     )
   );
 
-  # the fixed entries beside the plan endpoints: the forge, github, and the
-  # binary cache of nix
+  # the fixed entries beside the plan endpoints: the forge, github, the
+  # binary cache of nix, and the two hosts of the crate registry of the
+  # rust toolchain (index.crates.io answers the sparse index,
+  # static.crates.io the crate files). The rule for a later entry: the
+  # entry names a registry host of one toolchain, one ecosystem
+  # contributes one closed set of hosts, and no entry names the domain of
+  # one project, because the list is the egress boundary of every leg and
+  # a project domain would open egress that no gate reviews. The trigger
+  # for per-instance proxy scoping, the option E restructure of issue
+  # 769: the registry of a second ecosystem enters this list
   fixedEntries = [
     "forgejo.local.jracon.xyz"
     "github.com"
     ".github.com"
     "cache.nixos.org"
+    "index.crates.io"
+    "static.crates.io"
   ];
 
   # a dot entry of dstdomain covers the bare host beside each subdomain, and
@@ -167,10 +177,12 @@ let
   # the environment entries that the templates carry, and so the dispatcher
   # never passes: the proxy variables, because the model endpoints of a leg
   # answer through the proxy only (the raw egress is closed by the IP
-  # firewall of the system manager), and GOPATH, which moves the module cache
-  # of the go gate into the writable cache tree, so the per-leg state of a
-  # branch holds its harness data alone and the backup member of the leg
-  # state stays small (docs/backups.md). The variables carry both cases,
+  # firewall of the system manager), and GOPATH and CARGO_HOME, which move
+  # the module cache of the go gate and the home of cargo into the writable
+  # cache tree, because the home of dev is read-only inside a leg and both
+  # toolchains write their caches under it by default, so the per-leg state
+  # of a branch holds its harness data alone and the backup member of the
+  # leg state stays small (docs/backups.md). The variables carry both cases,
   # because the toolchain of a leg reads either (curl the lowercase, the go
   # tools of tea the uppercase). no_proxy keeps the loopback out of the
   # proxy, and ssh reads none of them, so ssh to the tailnet stays direct.
@@ -186,6 +198,7 @@ let
     no_proxy = "localhost,127.0.0.1,::1";
     NO_PROXY = "localhost,127.0.0.1,::1";
     GOPATH = "${devHome}/.cache/go";
+    CARGO_HOME = "${devHome}/.cache/cargo";
   };
 
   # the bounds that every template shares: the whole file system read-only
