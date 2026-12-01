@@ -695,6 +695,21 @@ the only place that can give the leg the machine gate (issue #96):
    machine-local configuration (docs/containers.md holds the record). A leg
    gates itself with the local run of that check before the push. The CI gate
    of the pull request stays the authoritative run of the merge.
+3. The onboarding step of a served repository: main/.claude/settings.local.json
+   of its main checkout must hold no env GIT_SSH_COMMAND. The env block of
+   that file overrides the environment of the unit in every shell of a
+   session, because the harness applies the settings layers over the
+   environment of the spawned process (docs/project.md, Worktrees and
+   Sessions item 6). A repository from before the tier whose file still holds
+   the legacy agent env key replaces the tier transport with a command that
+   no leg unit can run: the ssh of the legacy key reads no identity file
+   inside the tier and writes no known_hosts, the first leg fails every
+   fetch at the host key check, and no layer names the cause (issue #766).
+   The identity resolution of the spawn refuses that conflict before the
+   session starts, with exit code 7 and a message that names the file
+   (identity.Resolve of the project tool), so the dispatcher pings the owner
+   and retries nothing: only the owner can remove the legacy block of the
+   served repository.
 
 ## The sandbox probe harness
 

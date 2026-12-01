@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -418,6 +419,21 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		tree = filepath.Join(dir, name)
 	}
 
+	// the identity of the leg, resolved before anything is claimed: a
+	// repository whose settings resolve an ssh command beside the one that
+	// the environment already holds refuses here, and the refusal leaves no
+	// worktree behind (issue 766). The refusal is a permission denial,
+	// because only the owner can remove the legacy env block of the served
+	// repository, and a retry would hit the same conflict.
+	legIdentity, idErr := identity.Resolve(gitBackend, mainDir, args.identity)
+	if idErr != nil {
+		var conflict *identity.TransportConflictError
+		if errors.As(idErr, &conflict) {
+			return nil, errPermission("%s", idErr)
+		}
+		return nil, wrapGeneral(idErr)
+	}
+
 	if _, statErr := os.Stat(tree); os.IsNotExist(statErr) {
 		claim, acqErr := acquireClaim(action, dir, mainDir, tree, branch, args, here, result)
 		if acqErr != nil {
@@ -430,13 +446,9 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 	}
 	result.claim = coord.Claim{Branch: branch, Worktree: tree}
 
-	// the identity of the leg, also for a worktree that already exists: git
+	// the identity is also applied to a worktree that already exists: git
 	// then applies it to every process in the worktree, not only to the
 	// shells that the agent session starts
-	legIdentity, idErr := identity.Resolve(gitBackend, mainDir, args.identity)
-	if idErr != nil {
-		return nil, wrapGeneral(idErr)
-	}
 	if err := identity.Apply(gitBackend, mainDir, tree, legIdentity); err != nil {
 		return nil, wrapGeneral(err)
 	}
