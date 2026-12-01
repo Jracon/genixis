@@ -813,7 +813,7 @@ in
       ]
       ''
         jq -r '.nodes | to_entries[] | select(.value.locked.lastModified != null) | "\(.value.locked.lastModified) \(.key)"' ${self}/flake.lock \
-          | sort -k1,1nr \
+          | sort -k1,1n \
           | awk -v now="$(date +%s)" '{ printf "%4d days  %s  %s\n", int((now - $1) / 86400), strftime("%Y-%m-%d", $1), $2 }' \
           > "$out"
       '';
