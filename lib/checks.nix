@@ -640,28 +640,28 @@ in
     '';
 
   # the wire-contract gate of the sandbox tier units (issue 607): the tier
-  # module authors the two leg templates and the polkit delegation, the
-  # dispatcher starts and stops their instances, and the two sides live in
-  # different languages, so no import binds the shape. The leg units run on
-  # the system manager, because only it enforces the IP firewall, and the
-  # delegation is scoped to the two template names and the two verbs, so
-  # every clause of that scope is load-bearing. The check reads the
-  # evaluated unit files of the services host and the evaluated polkit
-  # rules, the evaluated-tree read of port-claims, so a drift of the tier
-  # side fails the gate before a rebuild ships it. The guards on the leg
-  # unit: User=dev, the forking service with the cgroup exit type that
-  # keeps the unit alive while the supervisor of the leg runs (issue 634),
-  # the deny entry, one address prefix of each allow entry (the
-  # transient-unit property path of systemd-run parses prefixes only, and
-  # the symbolic token localhost killed the first tier spawn of 2026-11-21
-  # 10:52 before its unit existed), the read-only agenix token bind under
-  # /run/user (ProtectHome=tmpfs hides the target, and the plans check of
-  # the first tier run after the rebuild of 2026-11-21 12:47 died on the
-  # dangling link), the request executor in ExecStart, and the append
-  # output paths of the spawn streams. Both units must carry one finite
-  # MemoryHigh bound and one finite MemoryMax bound each, because the
-  # units run on the system manager and the user-slice cap of the
-  # spawn-storm layers bounds no leg (issue 672). The agent unit must
+  # module authors the leg template pairs and the polkit delegation, one pair
+  # per dispatcher instance of lib/dispatcher-instances.nix, the dispatcher
+  # starts and stops their instances, and the two sides live in different
+  # languages, so no import binds the shape. The leg units run on the system
+  # manager, because only it enforces the IP firewall, and the delegation is
+  # scoped to the template names of the pairs and the two verbs, so every
+  # clause of that scope is load-bearing. The check reads the evaluated unit
+  # files of the services host and the evaluated polkit rules, the
+  # evaluated-tree read of port-claims, so a drift of the tier side fails the
+  # gate before a rebuild ships it. The guards on each leg unit: User=dev,
+  # the forking service with the cgroup exit type that keeps the unit alive
+  # while the supervisor of the leg runs (issue 634), the deny entry, one
+  # address prefix of each allow entry (the transient-unit property path of
+  # systemd-run parses prefixes only, and the symbolic token localhost killed
+  # the first tier spawn of 2026-11-21 10:52 before its unit existed), the
+  # read-only agenix token bind under /run/user (ProtectHome=tmpfs hides the
+  # target, and the plans check of the first tier run after the rebuild of
+  # 2026-11-21 12:47 died on the dangling link), the request executor in
+  # ExecStart, and the append output paths of the spawn streams. Each unit
+  # must carry one finite MemoryHigh bound and one finite MemoryMax bound,
+  # because the units run on the system manager and the user-slice cap of
+  # the spawn-storm layers bounds no leg (issue 672). The agent unit must
   # carry the deny entry with no allow entry, because both access lists
   # default to empty and the agent answers no network address. The
   # guards on the rules: the action, the subject, the unit lookup, the
@@ -669,19 +669,79 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. Six fixtures prove the teeth: a symbolic allow token, a
-  # tokenless bind, a rules file without the verb gate, a rules file
-  # that names every unit, a leg unit without its MemoryMax bound, and
-  # a leg unit with MemoryMax at infinity, the live state of the
+  # regex. The gate runs the guards and the six fixtures over every
+  # generated pair, and the attribute lookup of the unit files fails the
+  # evaluation when the tier drops a pair of the list, so the coverage of
+  # the list is by construction. Six fixtures prove the teeth: a symbolic
+  # allow token, a tokenless bind, a rules file without the verb gate, a
+  # rules file that names every unit, a leg unit without its MemoryMax
+  # bound, and a leg unit with MemoryMax at infinity, the live state of the
   # incident of issue 672
   leg-units =
     let
       servicesHost = self.nixosConfigurations.services.config;
-      legUnit = "${servicesHost.systemd.units."leg-unit@.service".unit}/leg-unit@.service";
-      agentUnit = "${servicesHost.systemd.units."leg-agent@.service".unit}/leg-agent@.service";
+      dispatcherInstances = import ./dispatcher-instances.nix;
       rulesFile =
         pkgs.writeText "10-nixos.rules"
           servicesHost.environment.etc."polkit-1/rules.d/10-nixos.rules".text;
+      # the unit files of the template pair of one instance: the attribute
+      # lookup fails the evaluation when the tier drops a pair of the list,
+      # so the gate covers every generated pair by construction
+      pairUnits =
+        inst:
+        let
+          legUnit = servicesHost.systemd.units."leg-unit-${inst.projectDir}@.service".unit;
+          agentUnit = servicesHost.systemd.units."leg-agent-${inst.projectDir}@.service".unit;
+        in
+        {
+          legUnit = "${legUnit}/leg-unit-${inst.projectDir}@.service";
+          agentUnit = "${agentUnit}/leg-agent-${inst.projectDir}@.service";
+        };
+      # the fixtures and the probes of one pair: each fixture rewrites the
+      # unit file or the rules file of the pair into the broken state, and
+      # the probe must fail on every rewrite before the plain probe runs
+      pairGate =
+        inst:
+        let
+          units = pairUnits inst;
+        in
+        ''
+          sed -e 's/IPAddressAllow=127/IPAddressAllow=localhost/' ${units.legUnit} >"$TMPDIR/${inst.name}-symbolic.service"
+          if probe "$TMPDIR/${inst.name}-symbolic.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed an allow entry that holds a symbolic token (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's|-/run/user/[0-9]*/agenix/zai_token|-/nix/store|' ${units.legUnit} >"$TMPDIR/${inst.name}-tokenless.service"
+          if probe "$TMPDIR/${inst.name}-tokenless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no agenix token (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's/verb != "start".*verb != "stop"/true/' ${rulesFile} >"$TMPDIR/${inst.name}-verbless.rules"
+          if probe ${units.legUnit} ${units.agentUnit} "$TMPDIR/${inst.name}-verbless.rules" "$rules_names"; then
+            echo "FAIL self-test: the probe passed a rules file without the verb gate (${inst.name})" >&2
+            exit 1
+          fi
+          # the pattern holds no parentheses: the sed of the gate treats a
+          # parenthesis as a group opener, so the regex text of the rules
+          # matches only through the plain prefix (verified on the gate, sed
+          # 4.10: a pattern with parentheses matched nothing)
+          sed -e 's/leg-.*@/.*@/' ${rulesFile} >"$TMPDIR/${inst.name}-anyunit.rules"
+          if probe ${units.legUnit} ${units.agentUnit} "$TMPDIR/${inst.name}-anyunit.rules" "$rules_names"; then
+            echo "FAIL self-test: the probe passed a rules file that names every unit (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e '/^MemoryMax=/d' ${units.legUnit} >"$TMPDIR/${inst.name}-unbounded.service"
+          if probe "$TMPDIR/${inst.name}-unbounded.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit without a memory bound (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's/^MemoryMax=.*/MemoryMax=infinity/' ${units.legUnit} >"$TMPDIR/${inst.name}-infinite.service"
+          if probe "$TMPDIR/${inst.name}-infinite.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed an infinite memory bound (${inst.name})" >&2
+            exit 1
+          fi
+          probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
+        '';
     in
     check "leg-units" [ pkgs.python3 ] ''
       set -eu
@@ -690,7 +750,7 @@ in
       action.lookup("unit")
       action.lookup("verb")
       verb != "start" && verb != "stop"
-      leg-(unit|agent)@'
+      leg-(unit|agent)-[A-Za-z0-9_]+@'
       probe() {
         python3 -c '
           import ipaddress
@@ -757,41 +817,7 @@ in
               sys.exit("the polkit rules grant the set-property verb")
         ' "$1" "$2" "$3" "$4"
       }
-      sed -e 's/IPAddressAllow=127/IPAddressAllow=localhost/' ${legUnit} >"$TMPDIR/symbolic.service"
-      if probe "$TMPDIR/symbolic.service" ${agentUnit} ${rulesFile} "$rules_names"; then
-        echo "FAIL self-test: the probe passed an allow entry that holds a symbolic token" >&2
-        exit 1
-      fi
-      sed -e 's|-/run/user/[0-9]*/agenix/zai_token|-/nix/store|' ${legUnit} >"$TMPDIR/tokenless.service"
-      if probe "$TMPDIR/tokenless.service" ${agentUnit} ${rulesFile} "$rules_names"; then
-        echo "FAIL self-test: the probe passed a leg unit that binds no agenix token" >&2
-        exit 1
-      fi
-      sed -e 's/verb != "start".*verb != "stop"/true/' ${rulesFile} >"$TMPDIR/verbless.rules"
-      if probe ${legUnit} ${agentUnit} "$TMPDIR/verbless.rules" "$rules_names"; then
-        echo "FAIL self-test: the probe passed a rules file without the verb gate" >&2
-        exit 1
-      fi
-      # the pattern holds no parentheses: the sed of the gate treats a
-      # parenthesis as a group opener, so the regex text of the rules
-      # matches only through the plain prefix (verified on the gate, sed
-      # 4.10: a pattern with parentheses matched nothing)
-      sed -e 's/leg-.*@/.*@/' ${rulesFile} >"$TMPDIR/anyunit.rules"
-      if probe ${legUnit} ${agentUnit} "$TMPDIR/anyunit.rules" "$rules_names"; then
-        echo "FAIL self-test: the probe passed a rules file that names every unit" >&2
-        exit 1
-      fi
-      sed -e '/^MemoryMax=/d' ${legUnit} >"$TMPDIR/unbounded.service"
-      if probe "$TMPDIR/unbounded.service" ${agentUnit} ${rulesFile} "$rules_names"; then
-        echo "FAIL self-test: the probe passed a leg unit without a memory bound" >&2
-        exit 1
-      fi
-      sed -e 's/^MemoryMax=.*/MemoryMax=infinity/' ${legUnit} >"$TMPDIR/infinite.service"
-      if probe "$TMPDIR/infinite.service" ${agentUnit} ${rulesFile} "$rules_names"; then
-        echo "FAIL self-test: the probe passed an infinite memory bound" >&2
-        exit 1
-      fi
-      probe ${legUnit} ${agentUnit} ${rulesFile} "$rules_names"
+      ${builtins.concatStringsSep "\n" (map pairGate dispatcherInstances)}
     '';
 
   # the spell gate of the tree: codespell sweeps the files of the

@@ -49,6 +49,7 @@ genixis/
 ├── common/                    # Modules shared across hosts — see flake.nix's module lists for which file goes where
 ├── lib/                       # Non-module helpers that modules import (no host lists it, so expandModules never loads it)
 │   ├── checks.nix             # the gate and report check derivations of the workflows (docs/ci.md)
+│   ├── dispatcher-instances.nix  # the one list of the dispatcher instances; the dispatcher module, the sandbox tier, and the leg-units check generate their units from it
 │   ├── glyphs.nix             # the one list of the powerline glyphs; tmux and starship draw their caps and arrows from it
 │   ├── host-toplevels-broken-target.nix  # the throwing import target of the teeth fixture of the host-toplevels check (lib/checks.nix)
 │   ├── keymap.nix             # the one list of terminal bindings; tmux, wezterm, and fish derive their bind lines from it
