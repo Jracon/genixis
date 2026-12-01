@@ -20,8 +20,12 @@ directory runs as root. The long reference for the roles that the legs follow is
 
 ## State
 
-All state lives in `~/.local/state/dispatcher` of `dev`. Standing principle 6 of
-issue #74 adds it to the backup set.
+The state of one instance lives in the state directory of that instance:
+`~/.local/state/dispatcher` of `dev` for the entry of this repository, and
+`~/.local/state/dispatcher-<name>` of `dev` for every other entry, where
+`<name>` is the name of the entry in `lib/dispatcher-instances.nix` (machine
+decision 25). Standing principle 6 of issue #74 adds the state directory of
+the first instance to the backup set.
 
 | File | Content |
 | --- | --- |
@@ -662,7 +666,7 @@ the only place that can give the leg the machine gate (issue #96):
    because only it enforces the IP firewall (the user manager skips
    IPAddressDeny and IPAddressAllow for non-root, the manager warning of
    the first tier spawn), and the spawn and stop calls of the receiver
-   ride the polkit delegation that the tier module scopes to the two
+   ride the polkit delegation that the tier module scopes to the leg
    template names and the start and stop verbs (machine decision 33). The
    spawn call carries no unit properties — a transient-unit spawn passes
    its properties beside the name in one authorized call, so a name-scoped
@@ -1268,7 +1272,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
       dispatcher instance serves, `jracon/genixis` by default, and the
       receiver ignores every delivery of another repository. A produced
       project gets its own dispatcher instance: its own units, its own state
-      directory, and its own webhook. One queue holds one repository,
+      directory, and its own webhook. The instances are generated from the
+      one list `lib/dispatcher-instances.nix`: the dispatcher module
+      generates one unit set per entry, the sandbox tier generates one leg
+      template pair per entry, and the leg-units check of `lib/checks.nix`
+      gates every pair. The entry of this repository keeps the unsuffixed
+      unit names and the state directory of the first deployment, so the
+      live loop migrates with no state loss and its journal keeps its name.
+      One queue holds one repository,
       because the in-flight map, the pace, and the sweep timer of one
       instance would otherwise let a burst of one project stall the legs of
       every other.
@@ -1500,10 +1511,11 @@ The phase text leaves these open. The brief of the pull request repeats them.
     state; the after run on the switched host is the oracle of the tier
     (Readiness B of issue 607).
 33. The leg units of the sandbox tier move from the transient user services
-    of machine decision 32 to instances of the two root-authored templates
-    `leg-unit@.service` and `leg-agent@.service` on the system manager
-    (modules/services/sandbox-tier.nix), and the spawn and stop calls of
-    the receiver ride a polkit delegation scoped to those two template
+    of machine decision 32 to instances of the root-authored template pairs
+    `leg-unit-<project>@.service` and `leg-agent-<project>@.service`, one
+    pair per dispatcher instance (machine decision 25), on the system
+    manager (modules/services/sandbox-tier.nix), and the spawn and stop
+    calls of the receiver ride a polkit delegation scoped to those template
     names and to the start and stop verbs (the ruling of the owner on
     issue 607, 2026-11-24: the system manager with delegation). The move
     answers the platform fact that the user manager skips the IP firewall
@@ -1528,7 +1540,7 @@ The phase text leaves these open. The brief of the pull request repeats them.
     DISPATCHER_TIER environment of the dispatcher units (dispatcher.nix),
     the spec file `/etc/genixis/sandbox-tier.json` and its loader leave the
     tree, and the leg-units check of lib/checks.nix guards the evaluated
-    text of the two templates and of the polkit rules in their place
+    text of every template pair and of the polkit rules in their place
     (docs/ci.md, item 30). SetUnitProperties rides the same polkit action
     with the verb set-property, so the delegation denies it: the verb gate
     is load-bearing, and the check holds a fixture for it.
