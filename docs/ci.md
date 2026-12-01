@@ -6,7 +6,7 @@ CI of the forge: the workflows, the runner, and the templates.
 
 1. A pull request gate runs on every pull request, and the step inventory below names what it runs (.forgejo/workflows/ci.yaml).
 2. Commit subject check holds the Conventional Commits rule on every pull request (.forgejo/workflows/check-commit-subjects.yaml).
-3. Nightly input update bumps the flake inputs, gates the result, builds the servers, and commits the lock (.forgejo/workflows/update-flake.yaml).
+3. Twice-monthly input update bumps the flake inputs, gates the result, builds the servers, and commits the lock (.forgejo/workflows/update-flake.yaml).
 4. Issue template and pull request template carry the structure of each entity (.forgejo/).
 5. One runner answers all three: instance `genixis_flake_update_runner` on the host `services`, label `native:host`. The label runs each job directly on the host through the sandboxed nix-daemon, and the runner needs no Podman access. A bare tool of a job goes into its hostPackages. A check tool comes from the flake of the checkout, so a red check reproduces on the exact pull request revision.
 6. The pull request gate also runs a reports job, on the daily schedule and on a manual dispatch of the workflow, never on a pull request (.forgejo/workflows/ci.yaml).
