@@ -319,6 +319,17 @@ branch of the project, or the trunk that your brief names when it differs.
    the Go module, also run `go test -C modules/programs/cli/project ./...`. Quote the
    outcome in your closing comment. When `go` is not on `PATH`, or the command is
    denied, write that in your closing comment and leave the run to CI.
+   The gate commands of a produced project run inside the leg session. Each
+   off-tailnet fetch of a gate command rides the proxy of the sandbox tier
+   (modules/services/sandbox-tier.nix). The cargo gates need no route outside
+   the leg. The dstdomain allowlist of the proxy carries the two hosts of the
+   crate registry of the rust toolchain. `index.crates.io` answers the sparse
+   index, and `static.crates.io` answers the crate files. The `CARGO_HOME` of
+   a leg names a directory inside the writable cache tree of the tier. When a
+   gate command connects to a host that the allowlist does not name, the proxy
+   answers 403. Name the gap in your closing comment. The owner takes each
+   entry of the allowlist, because the list is the egress boundary of every
+   leg (docs/adr/spine-work-by-agents.md).
 4. Bring your branch level with the serving trunk before the push. Run
    `git fetch origin`. Run `git merge --no-ff origin/main -m "chore: merge
    origin/main into ai/issue-N"`. Put the name of the serving trunk of your leg
