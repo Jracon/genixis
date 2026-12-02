@@ -149,7 +149,8 @@ let
         # auto mode served a Write under the skills home with no prompt (issue 604), and the
         # home is flake-built instruction text that persists across sessions and hosts, so the
         # file tools write nowhere under it. Reads stay open through the working-directory
-        # entry of issue 585, and a Bash write under the home keeps its own surface
+        # entry of issue 585. The probe of 2026-12-02 stopped the Write tool in each path
+        # form and the exact-allowed rm shape, and a redirect write stays unprobed
         "Edit(~/.claude/skills/**)"
         "Write(~/.claude/skills/**)"
       ];
