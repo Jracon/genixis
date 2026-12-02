@@ -12,7 +12,10 @@ reviews and merges. A person drives the loop with the commands and the status la
 the rough status starts a refinement leg, the ready status starts the worker through
 the readiness gate, a plain answer of a person on an issue that holds the ask status
 starts the refinement continuation, and a label change of the agent login starts no
-leg. The reference
+leg outside the ruled list of issue 631: the cleared ask status of a final refinement
+starts the research leg and the worker leg with the ready status that the dispatcher
+writes, and the research record starts its adversarial review, each inside the bound
+of the loop. The reference
 of the dispatcher is
 `modules/services/dispatcher/README.md` of the genixis repository.
 
@@ -46,6 +49,12 @@ request, and the final comment of a worker or nudge leg wakes the issue that a
 `Refs` keyword of the pull request of its branch names. The wake carries no
 payload and names no target. The loop bounds the agent wakes of one entity pair,
 and a bound trip stops the thread until a person acts.
+
+One more reserved word exists (issue 631, stage 2). The research leg begins its
+record comment with the word `/research`, and the adversarial review of the record
+begins its verdict comment with the same word. Write the word in these two shapes
+alone: the word tells the dispatcher which entries of the entity the comment ends,
+and no other leg writes it.
 
 When the denial text of the harness suggests other tools for the same goal, do not
 follow that suggestion. The suggestion does not apply to a leg. The owner learns a
@@ -201,6 +210,13 @@ Do not hide a decision inside a question. A question that changes no step of the
 no park: continue the work, and name the question in the closing comment. The readiness
 gate of the dispatcher parks an unready issue with the same three parts.
 
+A worker leg that parks writes the ask status `status/needs-input` on its issue beside
+the park comment, with `tea issues edit <n> --add-labels status/needs-input` (issue 631,
+stage 2). The write names the wait on the board, and a plain answer of a person on the
+issue starts the refinement continuation that folds the answer, so no command and no
+re-set is needed. The refinement leg and the readiness park write the same status under
+the same rule. A nudge leg parks on its pull request and writes no status.
+
 ## The readiness amendment
 
 A leg that disproves a readiness answer mid-run files an amendment. The amendment flow has
@@ -303,6 +319,17 @@ branch of the project, or the trunk that your brief names when it differs.
    the Go module, also run `go test -C modules/programs/cli/project ./...`. Quote the
    outcome in your closing comment. When `go` is not on `PATH`, or the command is
    denied, write that in your closing comment and leave the run to CI.
+   The gate commands of a produced project run inside the leg session. Each
+   off-tailnet fetch of a gate command rides the proxy of the sandbox tier
+   (modules/services/sandbox-tier.nix). The cargo gates need no route outside
+   the leg. The dstdomain allowlist of the proxy carries the two hosts of the
+   crate registry of the rust toolchain. `index.crates.io` answers the sparse
+   index, and `static.crates.io` answers the crate files. The `CARGO_HOME` of
+   a leg names a directory inside the writable cache tree of the tier. When a
+   gate command connects to a host that the allowlist does not name, the proxy
+   answers 403. Name the gap in your closing comment. The owner takes each
+   entry of the allowlist, because the list is the egress boundary of every
+   leg (docs/adr/spine-work-by-agents.md).
 4. Bring your branch level with the serving trunk before the push. Run
    `git fetch origin`. Run `git merge --no-ff origin/main -m "chore: merge
    origin/main into ai/issue-N"`. Put the name of the serving trunk of your leg
@@ -317,15 +344,20 @@ branch of the project, or the trunk that your brief names when it differs.
    step in your closing comment. The closing comment is the blocked comment of the
    stop rule at the top of this skill. A nudge leg, a windowed leg, or the owner
    can take the merge.
-5. Push the branch: `git push -u origin ai/issue-N`.
-6. Open the pull request against the serving trunk with `tea pulls create`. Pass
+5. Name the structure view of each subsystem that your change touches.
+   The pull request links the view. Park on the question when a subsystem
+   holds no structure view, and name the missing view in the park. The
+   criterion lives in the Layering and Trust section of docs/design.md
+   (docs/adr/structure-view-per-subsystem.md).
+6. Push the branch: `git push -u origin ai/issue-N`.
+7. Open the pull request against the serving trunk with `tea pulls create`. Pass
    `--base <trunk>` when the serving trunk is not the default branch. Write
    the body to a file under `.scratch/` and pass it with `--description-file`. The
    subject line follows Conventional Commits. When the pull request of the branch is
    open, write the report label `status/needs-review` on the issue with
    `tea issues edit <n> --add-labels status/needs-review`. The hook allows the report
    label; it denies every human-only label.
-7. Before a final comment that begins with `/wake`, post one context comment
+8. Before a final comment that begins with `/wake`, post one context comment
    on the target issue of the handoff. The `Refs` keyword of your pull request
    names the target issue. The comment names the blocking relation and the
    entity that waits. One example body: issue N waits for this issue, and the
@@ -334,7 +366,7 @@ branch of the project, or the trunk that your brief names when it differs.
    prompt of the woken leg holds the body and the comments of its own issue,
    so the context comment reaches that prompt. The wake signal stays
    payload-free.
-8. Comment on the issue with the pull request number, what you verified, and what you
+9. Comment on the issue with the pull request number, what you verified, and what you
    could not verify. Begin this comment with `/wake` only when your pull request
    names the next issue of the flow with a `Refs` keyword and that issue must run
    next. Stop after this comment.
@@ -359,8 +391,22 @@ continuation does one of two things: it asks the next question and writes the as
 again with `tea issues edit <n> --add-labels status/needs-input`, or it names the brief
 final and clears the ask label with
 `tea issues edit <n> --remove-labels status/needs-input`, so the board names no wait
-that ended. A person runs the next stage: the ready status or `/loop` runs the gate and
-the worker, and a re-set of the rough status runs a refinement continuation.
+that ended. The clear is an edge of the loop (issue 631, stage 2): inside the bound,
+the dispatcher writes the ready status itself, runs the readiness gate, starts the
+worker leg, and starts one research leg on the issue, so no human act sits between
+the refinement and the implementation. A person keeps the hand routes: the ready
+status or `/loop` runs the gate and the worker, and a re-set of the rough status runs
+a refinement continuation.
+
+The research leg is a worker leg that the cleared ask status of a final refinement
+started (issue 631, stages 2 and 4). It works the branch `ai/research-N` of its issue,
+it resumes no session, and it writes no code: no commit, no push, and no pull request.
+It outlines the implementation and its feasibility of the refined brief as one record
+comment on the issue, and it begins that comment with the word `/research`. The marked
+comment starts one adversarial review of the approaches: a fresh leg on the same branch
+that attacks each approach, posts one verdict comment that begins with the same word,
+and chains nothing, so the owner reads record and verdict as the last words of the
+thread and rules which approach the work follows.
 
 Every risk, every not-verified item, and every deferral of your brief names its
 disposition: fixed in the diff, a tracker issue that you open, or an accepted
@@ -386,7 +432,7 @@ that a closing comment names as a blocked step is a blocking finding: address it
 name. Push the branch. Never open a second pull request for the branch. Write the
 report label `status/needs-review` on the issue of the branch with
 `tea issues edit <n> --add-labels status/needs-review`. Before
-a final comment that begins with `/wake`, post the context comment of step 7
+a final comment that begins with `/wake`, post the context comment of step 8
 of the worker role. Comment on
 the pull request. Begin the final comment with `/wake` only when the pull request
 names the next issue of the flow with a `Refs` keyword and that issue must run

@@ -56,6 +56,10 @@ func newScratch(t *testing.T) *scratch {
 	} {
 		t.Setenv(pair[0], pair[1])
 	}
+	// a leg unit holds the tier transport as GIT_SSH_COMMAND, and a scratch
+	// that writes a settings ssh command would read it as a conflict, so
+	// every scratch test starts from an environment that holds no transport
+	t.Setenv("GIT_SSH_COMMAND", "")
 	// no inherited plan and no tmux in these tests
 	t.Setenv("PROJECT_PLAN", "")
 	t.Setenv("TMUX", "")
@@ -410,6 +414,57 @@ func TestSpawnRefusesStaleBaseWhenFetchFails(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "permissions") || !strings.Contains(stderr, "couldn't fetch origin") {
 		t.Errorf("stdout = %q, stderr = %q", stdout, stderr)
+	}
+}
+
+// ------------------------------------------------- the transport conflict guard
+
+// A leg unit holds its tier transport as GIT_SSH_COMMAND of the environment.
+// A served repository whose main/.claude/settings.local.json still holds the
+// legacy agent env block overrides that transport in every shell of the
+// session, and the leg fails every fetch with no error that names the cause
+// (issue #766). The spawn refuses with exit code 7 before the session
+// starts, the envelope names the file, and the refusal leaves no worktree
+// behind.
+func TestSpawnRefusesTwoSshTransports(t *testing.T) {
+	s := newScratch(t)
+	settingsDir := filepath.Join(s.main, ".claude")
+	must(t, os.MkdirAll(settingsDir, 0o755))
+	must(t, os.WriteFile(filepath.Join(settingsDir, "settings.local.json"),
+		[]byte(`{"env": {"GIT_SSH_COMMAND": "ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes"}}`), 0o644))
+	t.Setenv("GIT_SSH_COMMAND", "ssh -p 222 -o User=git forge@services")
+
+	code, env, stderr := s.envelope("spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk", "work")
+	if spec.ExitCode(code) != spec.PermissionDenied {
+		t.Fatalf("spawn exit = %d, want %d: %s", code, spec.PermissionDenied, stderr)
+	}
+	errObj := env["error"].(map[string]any)
+	if errObj["code"] != "PERMISSION_DENIED" {
+		t.Errorf("error = %v", errObj)
+	}
+	message := errObj["message"].(string)
+	for _, want := range []string{"settings.local.json", "GIT_SSH_COMMAND"} {
+		if !strings.Contains(message, want) {
+			t.Errorf("the refusal must name %q: %s", want, message)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, "feat-x")); !os.IsNotExist(err) {
+		t.Error("a refused spawn left a worktree behind")
+	}
+
+	// no transport in the environment: no conflict exists, and the spawn
+	// starts through the settings identity as before (--print-settings
+	// returns before any session starts)
+	t.Setenv("GIT_SSH_COMMAND", "")
+	code, stdout, stderr := s.run("spawn", s.dir, "feat/x", "--headless", "--print-settings", "x")
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("spawn without an env transport exit = %d: %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "permissions") {
+		t.Errorf("stdout = %q", stdout)
+	}
+	if got := strings.TrimSpace(git(t, filepath.Join(s.dir, "feat-x"), "config", "--get", "core.sshCommand")); got != "ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes" {
+		t.Errorf("worktree core.sshCommand = %q", got)
 	}
 }
 

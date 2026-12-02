@@ -338,7 +338,7 @@ try:
         active = {}
 except (OSError, ValueError):
     active = {}
-units = [name for name in argv[1:] if name.startswith("leg-unit@")]
+units = [name for name in argv[1:] if name.startswith("leg-unit-")]
 if argv[:1] == ["stop"]:
     try:
         with open(
@@ -368,9 +368,9 @@ if name in denied_starts:
     # failed unit, whose diagnostics reach the stderr of the start command
     print("Job for %s failed" % name, file=sys.stderr)
     sys.exit(1)
-if name.startswith("leg-agent@"):
+if name.startswith("leg-agent-"):
     kind = "leg-agent"
-elif name.startswith("leg-unit@"):
+elif name.startswith("leg-unit-"):
     kind = "leg-unit"
 else:
     sys.exit(0)
@@ -484,7 +484,10 @@ log_messages: list[str] = []
 
 
 class LogCatcher(logging.Handler):
+    """Collect the log records of the dispatcher under test, so a check reads them."""
+
     def emit(self, record: logging.LogRecord) -> None:
+        """Append one formatted log record to the collected messages."""
         log_messages.append(record.getMessage())
 
 
@@ -493,36 +496,43 @@ dispatcher.log.setLevel(logging.INFO)
 
 
 def check(name: str, condition: bool) -> None:
+    """Record one named outcome of the harness, and print its line."""
     results.append((name, condition))
     print(("ok   " if condition else "FAIL ") + name)
 
 
 def write_scenario(scenario: dict) -> None:
+    """Write the scenario map that the stub tea and git of the harness read."""
     scenario_file.write_text(json.dumps(scenario), encoding="utf-8")
 
 
 def read_log(path: Path) -> list:
+    """Read one JSON-lines log of the stubs, or the empty list when it holds none."""
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def spawns() -> list:
+    """The spawn records that the stub project tool logged."""
     return read_log(spawn_log)
 
 
 def git_calls() -> list:
+    """The git commands that the stub git logged."""
     return read_log(git_log)
 
 
 def tea_calls() -> list:
+    """The tea commands that the stub tea logged."""
     return read_log(tea_log)
 
 
 def delivery_calls(feed):
     """The tea calls that one delivery pass appends to the log (issue #583):
     the slice of the call log between two reads, so a check counts the tea
-    calls of one delivery alone."""
+    calls of one delivery alone.
+    """
     before = len(tea_calls())
     feed()
     return tea_calls()[before:]
@@ -535,15 +545,18 @@ def listing_calls(calls):
 
 def pull_reads(calls):
     """The calls of a pass that read one pull request: the per-pull
-    head-sha reads of the sha scan of the gate mapping."""
+    head-sha reads of the sha scan of the gate mapping.
+    """
     return [call for call in calls if call[:1] == ["pulls"] and call[1].isdigit()]
 
 
 def scope_calls() -> list:
+    """The scope records that the stub project tool logged."""
     return read_log(scope_log)
 
 
 def claude_calls() -> list:
+    """The argv lists of the claude calls that the stub logged."""
     # the claude stub logs one object per call, with the argv and the config
     # directory of the harness instance it reached; the argv list of every
     # call keeps the old comparisons working
@@ -551,6 +564,7 @@ def claude_calls() -> list:
 
 
 def claude_config_dirs() -> list:
+    """The config directories that the claude calls of the stub reached."""
     return [
         entry.get("config_dir", "")
         for entry in read_log(claude_log)
@@ -559,6 +573,7 @@ def claude_config_dirs() -> list:
 
 
 def events() -> dict:
+    """The queued event files of the spool, keyed by file name."""
     return {
         path.name: json.loads(path.read_text(encoding="utf-8"))
         for path in (state / "events").glob("*.json")
@@ -566,6 +581,7 @@ def events() -> dict:
 
 
 def processed(name: str):
+    """Read one processed event record, or None when the processed directory holds none."""
     path = state / "processed" / (name + ".json")
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
@@ -573,12 +589,14 @@ def processed(name: str):
 def queued_event(name: str) -> dict:
     """The event of name from the spool or from the processed records, as one
     dict: the empty dict when neither holds it, so a check reads one shape
-    whether the sweep already took the event."""
+    whether the sweep already took the event.
+    """
     entry = events().get(name + ".json") or processed(name) or {}
     return entry if isinstance(entry, dict) else {}
 
 
 def clear_spool() -> None:
+    """Remove every queued event file, so a row starts from an empty spool."""
     for path in (state / "events").glob("*.json"):
         path.unlink()
 
@@ -586,6 +604,7 @@ def clear_spool() -> None:
 def comment_event(
     number, body, sender="jracon", state_name="open", labels=None, is_pr=False
 ):
+    """Build one comment delivery payload of the shape that the forge sends."""
     issue = {"number": number, "state": state_name, "labels": labels or []}
     if is_pr:
         issue["pull_request"] = {"url": "x"}
@@ -599,6 +618,7 @@ def comment_event(
 
 
 def pr_event(action, number, head, body=""):
+    """Build one pull request delivery payload of the shape that the forge sends."""
     return {
         "action": action,
         "number": number,
@@ -609,6 +629,7 @@ def pr_event(action, number, head, body=""):
 
 
 def loop_comment(number, body, sender="jracon", delivery="d"):
+    """Feed one comment of the loop command to the receiver."""
     dispatcher.handle_payload(
         "issue_comment",
         comment_event(number, "/loop " + body, sender=sender),
@@ -622,6 +643,7 @@ def loop_comment(number, body, sender="jracon", delivery="d"):
 # or no scenario entry at all, which makes the tea read fail and the gate
 # fail open (the same rule the receiver applies to every tea read)
 def ready_body(extra=""):
+    """The readiness body of a ready issue, one plain line per class, with extra lines."""
     lines = [
         "Readiness A: the reference is main.",
         "Readiness B: the gate of the repository is the oracle.",
@@ -1198,6 +1220,7 @@ receiver_errors: list = []
 
 
 def record_receiver_error(request, client_address) -> None:
+    """Record one error of the receiver thread, instead of the traceback of the server."""
     receiver_errors.append((request, client_address))
 
 
@@ -1205,6 +1228,7 @@ server.handle_error = record_receiver_error
 
 
 def post(headers: dict, raw: bytes) -> int:
+    """Send one request to the live receiver, and return the status code that it answered."""
     request = urllib.request.Request(base, data=raw, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
@@ -1214,6 +1238,7 @@ def post(headers: dict, raw: bytes) -> int:
 
 
 def wait_for(condition, timeout=10.0) -> bool:
+    """Poll one condition until it holds or the timeout passes."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         if condition():
@@ -1223,6 +1248,7 @@ def wait_for(condition, timeout=10.0) -> bool:
 
 
 def signed_headers(event: str, delivery: str, raw: bytes) -> dict:
+    """The delivery headers with a valid signature of the raw body."""
     digest = hmac.new(b"test-secret", raw, hashlib.sha256).hexdigest()
     return {
         "Content-Type": "application/json",
@@ -1308,6 +1334,7 @@ check(
 
 
 def status_event(state, sha):
+    """Build one commit status delivery payload of the shape that the forge sends."""
     return {
         "sha": sha,
         "state": state,
@@ -1318,6 +1345,7 @@ def status_event(state, sha):
 
 
 def head_scenario(pr, head, sha, ci=None):
+    """Write the scenario of one open ai/ pull request with its head sha, and its ci state."""
     listing = {"index": pr, "head": {"ref": head}}
     if ci is not None:
         listing["ci"] = ci
@@ -1430,6 +1458,7 @@ check(
 
 
 def workflow_run_event(status, sha, repo=REPO, prettyref="#203"):
+    """Build one workflow run delivery payload of the shape that the forge sends."""
     return {
         "action": "run_completed",
         "run": {
@@ -1613,7 +1642,7 @@ check(
     and queued_event("count-green") == {},
 )
 
-# a run of a branch, not of a pull request: the nightly run of main names
+# a run of a branch, not of a pull request: a scheduled run of main names
 # its branch, and a push to an ai/ branch names the branch too
 branch_run = workflow_run_event("failure", "count211", prettyref="ai/issue-211")
 branch_run["run"]["event"] = "push"
@@ -1680,6 +1709,7 @@ check(
 
 
 def branch_pr_scenario(pr, head):
+    """Write the scenario of one open pull request whose head sha the listing names."""
     write_scenario(
         {
             "issues_list": [],
@@ -1958,6 +1988,7 @@ comments_before = len([call for call in tea_calls() if call[:2] == ["comments", 
 
 
 def run_prompt(*args: str):
+    """Run one prompt command of the dispatcher, and return its code, stdout, and stderr."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = dispatcher.main(["dispatcher.py", "prompt", *args])
@@ -1965,6 +1996,7 @@ def run_prompt(*args: str):
 
 
 def no_stamp(text: str) -> str:
+    """Replace every time stamp of a text with one placeholder, so a row compares stable output."""
     return re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", "<time>", text)
 
 
@@ -2134,6 +2166,7 @@ write_scenario(
 
 
 def park_comments():
+    """The comment bodies that the dispatcher posted, in order."""
     return [
         " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
     ]
@@ -2324,6 +2357,7 @@ check(
 def label_event(
     number, names, sender="jracon", action="label_updated", state_name="open"
 ):
+    """Build one label change delivery payload of the shape that the forge sends."""
     return {
         "action": action,
         "issue": {
@@ -2337,13 +2371,40 @@ def label_event(
 
 
 def label_state(number):
+    """The recorded label state of one issue, or None when the state file holds none."""
     entry = dispatcher.load_json(state / "labels.json", {}).get(str(number))
     return entry.get("labels") if isinstance(entry, dict) else None
 
 
+def poll_label_event(number, suffix=""):
+    """The newest label event of one issue of the poll passes, from the
+    spool and the processed records alike: the event name of a poll label
+    edge carries the time of its pass, so a check reads the event by the
+    prefix of its name and never by one stamp. The suffix picks the leg of
+    one transition of stage 2: the empty suffix reads the gated worker
+    event, whose name ends at the time stamp, and -research reads the
+    research event that rides the same pass.
+    """
+    prefix = f"poll-label-{number}-"
+
+    def wanted(file_name: str) -> bool:
+        stem = file_name[: -len(".json")]
+        if not stem.startswith(prefix):
+            return False
+        rest = stem[len(prefix) :]
+        return rest.endswith(suffix) if suffix else "-" not in rest
+
+    found = [event for name, event in events().items() if wanted(name)]
+    for path in (state / "processed").iterdir():
+        if path.suffix == ".json" and wanted(path.name):
+            found.append(json.loads(path.read_text(encoding="utf-8")))
+    return found[-1] if found else {}
+
+
 def gate_read(number):
     """The bare issues read that the readiness gate makes, distinct from the
-    payload read that carries --comments."""
+    payload read that carries --comments.
+    """
     return [
         call
         for call in tea_calls()
@@ -2488,8 +2549,8 @@ spawns_before = len(spawns())
 dispatcher.poll()
 check(
     "the first poll records the label baseline of each issue and queues nothing",
-    events().get("poll-label-140.json") is None
-    and events().get("poll-label-141.json") is None
+    poll_label_event(140) == {}
+    and poll_label_event(141) == {}
     and label_state(140) == ["kind/bug"]
     and label_state(141) == ["status/needs-spec"]
     and label_state(144) == []
@@ -2508,10 +2569,9 @@ write_scenario(scenario)
 dispatcher.poll()
 check(
     "the poll reaches the same edges as the webhook path",
-    queued_event("poll-label-140").get("kind") == "worker"
-    and queued_event("poll-label-144").get("kind") == "refinement"
-    and events().get("poll-label-141.json") is None
-    and processed("poll-label-141") is None,
+    poll_label_event(140).get("kind") == "worker"
+    and poll_label_event(144).get("kind") == "refinement"
+    and poll_label_event(141) == {},
 )
 dispatcher.sweep()
 dispatcher.sweep()
@@ -2601,7 +2661,8 @@ check(
     and spawns()[-1]["argv"][2] == "ai/issue-141"
     and "apply the answers of the thread" in continuation_prompt
     and "--remove-labels status/needs-input" in continuation_prompt
-    and "the ready status runs the gate and the worker" in continuation_prompt,
+    and "writes the ready status itself" in continuation_prompt
+    and "starts one research leg on this issue" in continuation_prompt,
 )
 
 # the same edge from the poll fallback: the detail read carries the ask
@@ -2666,6 +2727,361 @@ check(
     and queued_event("lbl-14").get("branch") == "ai/issue-141"
     and queued_event("lbl-14").get("reason") == "plain comment on a needs-owner issue",
 )
+
+
+# --------------------------------------------- the chained starts of stage 2
+# (issue 631): the human-approved action list of the owner rules the
+# agent-authored transitions that start legs inside the breed bound. The
+# cleared ask status of the refinement continuation is the edge of the final
+# brief: the dispatcher writes the ready status itself, starts the research
+# leg beside the gated worker leg, and counts the fired transition once. The
+# research record comment carries the research mark, frees the research
+# entries of its entity alone, and starts one adversarial review; the marked
+# verdict of the review frees its own entry and chains nothing
+
+
+def chained_starts_rows() -> None:
+    """The rows of the ruled agent transitions, one subroutine of the flat
+    harness: the module-level codeflow graph of this file passed the
+    complexity budget of basedpyright with these rows at the top level, and
+    a function holds its own budget, so the file keeps its flat style and
+    the rows keep their order. A later section that grows the file past the
+    budget takes the same shape.
+    """
+    global scenario, spawns_before
+
+    scenario["issues"]["146"] = {"index": 146, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+    clear_spool()
+    spawns_before = len(spawns())
+    dispatcher.handle_payload(
+        "issues", label_event(146, ["status/needs-input"]), "brd-1"
+    )
+    check(
+        "the ask status of the recorded state arms the clear of stage 2",
+        label_state(146) == ["status/needs-input"] and len(events()) == 0,
+    )
+
+    dispatcher.handle_payload(
+        "issues", label_event(146, [], sender=AGENT, action="label_cleared"), "brd-2"
+    )
+    check(
+        "the cleared ask status of the agent starts the ruled chain inside the bound",
+        (
+            queued_event("brd-2").get("kind"),
+            queued_event("brd-2").get("branch"),
+            queued_event("brd-2-research").get("kind"),
+            queued_event("brd-2-research").get("branch"),
+            queued_event("brd-2-research")
+            .get("cause", "")
+            .startswith("The refinement of issue 146 reported its brief final"),
+            dispatcher.breedgate().get("146", {}).get("starts"),
+        )
+        == ("worker", "ai/issue-146", "research", "ai/research-146", True, 1),
+    )
+    check(
+        "the dispatcher writes the ready status and records it for the poll diff",
+        [
+            call
+            for call in tea_calls()
+            if call[:4] == ["issues", "edit", "146", "--add-labels"]
+            and dispatcher.READY_LABEL in call
+        ]
+        != []
+        and label_state(146) == [dispatcher.READY_LABEL],
+    )
+
+    dispatcher.handle_payload(
+        "issues", label_event(146, [dispatcher.READY_LABEL], sender=AGENT), "brd-3"
+    )
+    check(
+        "the ready label that the dispatcher wrote starts nothing when it arrives",
+        events().get("brd-3.json") is None
+        and processed("brd-3") is None
+        and dispatcher.breedgate().get("146", {}).get("starts") == 1,
+    )
+
+    dispatcher.sweep()
+    research_spawn = spawns()[-1]
+    research_prompt_text = research_spawn["argv"][-1]
+    check(
+        "the research leg spawns on the research branch with the record prompt",
+        (
+            research_spawn["argv"][2],
+            "Outline the implementation and its feasibility" in research_prompt_text,
+            dispatcher.RESEARCH_MARK in research_prompt_text,
+            "adversarial review" in research_prompt_text,
+            "--resume" in research_spawn["argv"],
+            "--verified-trunk" in research_spawn["argv"],
+            dispatcher.inflight().get("ai/research-146", {}).get("kind"),
+        )
+        == (
+            "ai/research-146",
+            True,
+            True,
+            True,
+            False,
+            True,
+            "research",
+        ),
+    )
+
+    dispatcher.sweep()
+    worker_prompt_text = spawns()[-1]["argv"][-1]
+    check(
+        "the worker leg of the chain spawns with the park write of the ask status",
+        spawns()[-1]["argv"][2] == "ai/issue-146"
+        and gate_read(146) != []
+        and f"--add-labels {dispatcher.INPUT_LABEL}" in worker_prompt_text
+        and "park comment" in worker_prompt_text,
+    )
+
+    dispatcher.handle_payload(
+        "issue_comment",
+        comment_event(
+            146,
+            f"{dispatcher.RESEARCH_MARK} the record of the approaches",
+            sender=AGENT,
+        ),
+        "brd-4",
+    )
+    check(
+        "the marked record comment frees the research entry alone and queues the review",
+        (
+            queued_event("brd-4-review").get("kind"),
+            queued_event("brd-4-review").get("branch"),
+            queued_event("brd-4-review")
+            .get("cause", "")
+            .startswith(
+                "The research record of issue 146 started this adversarial review"
+            ),
+            "ai/research-146" in dispatcher.inflight(),
+            "ai/issue-146" in dispatcher.inflight(),
+            dispatcher.breedgate().get("146", {}).get("starts"),
+        )
+        == ("research-review", "ai/research-146", True, False, True, 2),
+    )
+
+    dispatcher.sweep()
+    review_prompt_text = spawns()[-1]["argv"][-1]
+    check(
+        "the adversarial review spawns with the attack duty and the mark",
+        (
+            spawns()[-1]["argv"][2],
+            "Attack each approach" in review_prompt_text,
+            dispatcher.RESEARCH_MARK in review_prompt_text,
+            "--resume" in spawns()[-1]["argv"],
+            dispatcher.inflight().get("ai/research-146", {}).get("kind"),
+        )
+        == ("ai/research-146", True, True, False, "research-review"),
+    )
+
+    dispatcher.handle_payload(
+        "issue_comment",
+        comment_event(
+            146, f"{dispatcher.RESEARCH_MARK} the verdict of the review", sender=AGENT
+        ),
+        "brd-5",
+    )
+    check(
+        "the marked verdict frees the review entry and chains nothing",
+        events().get("brd-5-review.json") is None
+        and processed("brd-5-review") is None
+        and "ai/research-146" not in dispatcher.inflight()
+        and dispatcher.breedgate().get("146", {}).get("starts") == 2,
+    )
+
+    # the parallel legs of one entity: a plain agent comment frees the worker
+    # entry alone, so the closing comment of the worker never stops the
+    # research leg mid-run, and the research entry frees through its own
+    # marked comment
+    scenario["issues"]["147"] = {"index": 147, "body": ready_body(), "comments": []}
+    scenario["issues"]["147"]["labels"] = [{"name": dispatcher.INPUT_LABEL}]
+    write_scenario(scenario)
+    dispatcher.handle_payload(
+        "issues", label_event(147, ["status/needs-input"]), "brd-6"
+    )
+    dispatcher.handle_payload(
+        "issues", label_event(147, [], sender=AGENT, action="label_cleared"), "brd-7"
+    )
+    dispatcher.sweep()
+    dispatcher.sweep()
+    check(
+        "the transition of a second issue runs research and worker in parallel",
+        "ai/research-147" in dispatcher.inflight()
+        and "ai/issue-147" in dispatcher.inflight(),
+    )
+    dispatcher.handle_payload(
+        "issue_comment",
+        comment_event(147, "the closing comment of the worker leg", sender=AGENT),
+        "brd-8",
+    )
+    check(
+        "a plain agent comment frees the worker entry alone",
+        "ai/issue-147" not in dispatcher.inflight()
+        and "ai/research-147" in dispatcher.inflight(),
+    )
+
+    # the bound of the chained starts, the wake bound as the template: a
+    # transition past the limit escalates once, names the owner, sets
+    # needs-owner, and starts no leg. A human comment resets the bound, and
+    # the next clear of the ask status fires its chain on the fresh count
+    scenario["issues"]["148"] = {"index": 148, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+    dispatcher.handle_payload(
+        "issues", label_event(148, ["status/needs-input"]), "brd-9"
+    )
+    dispatcher.store_json(state / "breedgate.json", {"148": {"starts": 2}})
+    comments_before = len(park_comments())
+    dispatcher.handle_payload(
+        "issues", label_event(148, [], sender=AGENT, action="label_cleared"), "brd-10"
+    )
+    check(
+        "a chained start past the bound comments, names the owner, sets needs-owner, and starts no leg",
+        (
+            events().get("brd-10.json"),
+            events().get("brd-10-research.json"),
+            len(park_comments()),
+            "148" in park_comments()[-1],
+            "bound" in park_comments()[-1],
+            "jracon" in park_comments()[-1],
+            [
+                call
+                for call in tea_calls()
+                if call[:4] == ["issues", "edit", "148", "--add-labels"]
+                and dispatcher.NEEDS_OWNER_LABEL in call
+            ]
+            != [],
+            label_state(148),
+            dispatcher.breedgate().get("148", {}).get("escalated"),
+        )
+        == (None, None, comments_before + 1, True, True, True, True, [], True),
+    )
+    dispatcher.handle_payload(
+        "issue_comment",
+        comment_event(
+            148,
+            "the answer of the person",
+            labels=[{"name": dispatcher.NEEDS_OWNER_LABEL}],
+        ),
+        "brd-11",
+    )
+    check(
+        "a human comment resets the breed bound and removes the label",
+        dispatcher.breedgate().get("148") is None
+        and [
+            call
+            for call in tea_calls()
+            if call[:4] == ["issues", "edit", "148", "--remove-labels"]
+            and dispatcher.NEEDS_OWNER_LABEL in call
+        ]
+        != [],
+    )
+    dispatcher.handle_payload(
+        "issues", label_event(148, ["status/needs-input"]), "brd-12"
+    )
+    dispatcher.handle_payload(
+        "issues", label_event(148, [], sender=AGENT, action="label_cleared"), "brd-13"
+    )
+    check(
+        "the clear after the reset fires its chain on the fresh count",
+        queued_event("brd-13").get("kind") == "worker"
+        and queued_event("brd-13-research").get("kind") == "research"
+        and dispatcher.breedgate().get("148", {}).get("starts") == 1,
+    )
+
+    # a person-set edge resets the bounds of its entity (the design default
+    # that the owner let stand) and a re-set that adds a status routes its
+    # edge alone: the ask clear that rides the exclusivity of the re-set
+    # fires no chain
+    scenario["issues"]["149"] = {"index": 149, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+    dispatcher.handle_payload(
+        "issues", label_event(149, ["status/needs-input"]), "brd-14"
+    )
+    dispatcher.store_json(state / "breedgate.json", {"149": {"starts": 2}})
+    dispatcher.store_json(
+        state / "wakegate.json", {"149-149": {"wakes": 2, "escalated": True}}
+    )
+    dispatcher.handle_payload(
+        "issues", label_event(149, [dispatcher.READY_LABEL]), "brd-15"
+    )
+    check(
+        "a person-set edge resets the bounds of its entity and routes its edge alone",
+        (
+            queued_event("brd-15").get("kind"),
+            events().get("brd-15-research.json"),
+            processed("brd-15-research"),
+            dispatcher.breedgate().get("149"),
+            dispatcher.wakegate().get("149-149"),
+            label_state(149),
+        )
+        == ("worker", None, None, None, None, [dispatcher.READY_LABEL]),
+    )
+
+    # the same clear from the poll fallback: the detail read carries the
+    # label state, the diff sees the ask status gone with no new edge, and
+    # the transition fires with the same two events as the webhook path. The
+    # tea write of the dispatcher applies to the scenario entry, and the
+    # recorded state keeps the poll of the next pass from reading a ready
+    # edge
+    scenario["issues_list"] = [{"index": 150}]
+    scenario["issues"]["150"] = {"index": 150, "body": ready_body(), "comments": []}
+    scenario["issues"]["150"]["labels"] = [{"name": dispatcher.INPUT_LABEL}]
+    write_scenario(scenario)
+    clear_spool()
+    dispatcher.poll()
+    check(
+        "the first poll of an ask-status issue records its baseline",
+        poll_label_event(150) == {} and poll_label_event(150, "-research") == {},
+    )
+    scenario["issues"]["150"]["labels"] = []
+    write_scenario(scenario)
+    dispatcher.poll()
+    check(
+        "the poll fires the ruled chain of the cleared ask status",
+        (
+            poll_label_event(150).get("kind"),
+            poll_label_event(150).get("branch"),
+            poll_label_event(150, "-research").get("kind"),
+            poll_label_event(150, "-research").get("branch"),
+            label_state(150),
+            dispatcher.breedgate().get("150", {}).get("starts"),
+        )
+        == (
+            "worker",
+            "ai/issue-150",
+            "research",
+            "ai/research-150",
+            [dispatcher.READY_LABEL],
+            1,
+        ),
+    )
+    scenario["issues"]["150"]["labels"] = [{"name": dispatcher.READY_LABEL}]
+    write_scenario(scenario)
+    clear_spool()
+
+    def poll_label_count(number):
+        return len(
+            [name for name in events() if name.startswith(f"poll-label-{number}-")]
+        ) + len(
+            [
+                path.name
+                for path in (state / "processed").iterdir()
+                if path.name.startswith(f"poll-label-{number}-")
+            ]
+        )
+
+    poll_events_before = poll_label_count(150)
+    dispatcher.poll()
+    check(
+        "the poll reads no edge in the ready label that the dispatcher wrote",
+        poll_label_count(150) == poll_events_before
+        and dispatcher.breedgate().get("150", {}).get("starts") == 1,
+    )
+
+
+chained_starts_rows()
 
 
 # ---------------------------------------------------- the windowed route
@@ -2897,6 +3313,7 @@ transcript_dir.mkdir(parents=True, exist_ok=True)
 
 
 def write_transcript(uuid):
+    """Write one transcript file of a session, the file that a resume reads."""
     (transcript_dir / (uuid + ".jsonl")).write_text("{}\n", encoding="utf-8")
 
 
@@ -3964,7 +4381,8 @@ def holds_entry(listing, windowed=False, session_id="sid-62", unmarked=False):
     """claim_slot of one fresh entry whose session the stub listing names:
     True when the entry holds, so the sweep must wait for the leg. An
     unmarked entry carries no windowed key, the shape that the code before
-    issue #605 wrote, so its kind is unknown."""
+    issue #605 wrote, so its kind is unknown.
+    """
     dispatcher.take_slot("ai/issue-62", "s-62", session_id, 62, windowed)
     if unmarked:
         inflight = dispatcher.inflight()
@@ -4101,6 +4519,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
 
 
 def posted_comments() -> list:
+    """The bodies of the comments that the dispatcher posted, in order."""
     return [
         call[3]
         for call in tea_calls()
@@ -4112,7 +4531,8 @@ def stall_transcript(number: int, age: float) -> Path:
     """The transcript of the recorded session of branch ai/issue-<number>,
     written with its mtime age seconds in the past, the way the harness
     appends to a transcript as the session works. The path comes back, so a
-    row can re-age the file or remove it."""
+    row can re-age the file or remove it.
+    """
     path = home / ".claude" / "projects" / "-nowhere" / f"uuid-ai-issue-{number}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("[]\n", encoding="utf-8")
@@ -4126,7 +4546,8 @@ def stall_setup(number: int, windowed=False, entity=None) -> Path:
     and the stale transcript of the session. The entry is fresh, so a
     release past the grace reads the transcript and not the start time. The
     entity rides the argument, so every row names its entity and the row
-    that pins the entity-less shape passes None."""
+    that pins the entity-less shape passes None.
+    """
     branch = f"ai/issue-{number}"
     dispatcher.take_slot(branch, f"s-{number}", f"sid-{number}", entity, windowed)
     dispatcher.record_session(branch, f"uuid-ai-issue-{number}", "/nowhere", False)
@@ -4135,7 +4556,8 @@ def stall_setup(number: int, windowed=False, entity=None) -> Path:
 
 def holds_stall(number: int, listing: str) -> bool:
     """claim_slot of the entry that stall_setup took: True when the entry
-    holds, so the grace judged no stall."""
+    holds, so the grace judged no stall.
+    """
     os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = listing
     return not dispatcher.claim_slot(f"ai/issue-{number}")
 
@@ -4518,13 +4940,14 @@ tier_calls = read_log(systemctl_log)
 check(
     "a spawn under the tier clears its instances, then starts the agent and the unit through systemctl",
     len(tier_calls) == 3
-    and tier_calls[0][:3] == ["stop", "leg-unit@ai-issue-70", "leg-agent@ai-issue-70"]
+    and tier_calls[0][:3]
+    == ["stop", "leg-unit-genixistest@ai-issue-70", "leg-agent-genixistest@ai-issue-70"]
     and len(tier_calls[1]) == 2
     and tier_calls[1][0] == "start"
-    and tier_calls[1][1] == "leg-agent@ai-issue-70"
+    and tier_calls[1][1] == "leg-agent-genixistest@ai-issue-70"
     and len(tier_calls[2]) == 2
     and tier_calls[2][0] == "start"
-    and tier_calls[2][1] == "leg-unit@ai-issue-70",
+    and tier_calls[2][1] == "leg-unit-genixistest@ai-issue-70",
 )
 tier_state = home / "projects" / "genixis-test" / ".claude-legs" / "ai-issue-70"
 tier_config = tier_state / "config"
@@ -4537,7 +4960,8 @@ check(
     and len(spawns()) == spawns_before + 1
     and entry.get("config_dir") == str(tier_config)
     and isinstance(tier_units, list)
-    and tier_units == ["leg-unit@ai-issue-70", "leg-agent@ai-issue-70"]
+    and tier_units
+    == ["leg-unit-genixistest@ai-issue-70", "leg-agent-genixistest@ai-issue-70"]
     and dispatcher.branch_sessions().get("ai/issue-70", {}).get("config_dir")
     == str(tier_config),
 )
@@ -4743,7 +5167,8 @@ reseeded_backup = json.loads(stale_backup.read_text(encoding="utf-8"))
 
 def trust_accepted(state: dict) -> bool:
     """The seeded flag of the worktree of the row, read through get chains so
-    a missing seed fails the row instead of raising it."""
+    a missing seed fails the row instead of raising it.
+    """
     projects = state.get("projects")
     entry = projects.get(trust_worktree) if isinstance(projects, dict) else None
     return isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") is True
@@ -4812,9 +5237,13 @@ check(
     len(spawns()) == stale_agent_spawns_before + 1
     and len(stale_agent_calls) == 3
     and stale_agent_calls[0][:3]
-    == ["stop", "leg-unit@ai-issue-678", "leg-agent@ai-issue-678"]
-    and stale_agent_calls[1] == ["start", "leg-agent@ai-issue-678"]
-    and stale_agent_calls[2] == ["start", "leg-unit@ai-issue-678"]
+    == [
+        "stop",
+        "leg-unit-genixistest@ai-issue-678",
+        "leg-agent-genixistest@ai-issue-678",
+    ]
+    and stale_agent_calls[1] == ["start", "leg-agent-genixistest@ai-issue-678"]
+    and stale_agent_calls[2] == ["start", "leg-unit-genixistest@ai-issue-678"]
     and stale_agent_socket.exists()
     and (stale_agent_state / "spawn.out").is_file()
     and processed("tier-5") is not None,
@@ -4846,11 +5275,12 @@ check(
     [s["code"] for s in retry_spawns] == [11, 0]
     and all(s["argv"][2] == "ai/issue-74" for s in retry_spawns)
     and len(retry_calls) == 5
-    and retry_calls[0][:3] == ["stop", "leg-unit@ai-issue-74", "leg-agent@ai-issue-74"]
-    and retry_calls[1] == ["start", "leg-agent@ai-issue-74"]
-    and retry_calls[2] == ["start", "leg-unit@ai-issue-74"]
-    and retry_calls[3] == ["stop", "leg-unit@ai-issue-74"]
-    and retry_calls[4] == ["start", "leg-unit@ai-issue-74"]
+    and retry_calls[0][:3]
+    == ["stop", "leg-unit-genixistest@ai-issue-74", "leg-agent-genixistest@ai-issue-74"]
+    and retry_calls[1] == ["start", "leg-agent-genixistest@ai-issue-74"]
+    and retry_calls[2] == ["start", "leg-unit-genixistest@ai-issue-74"]
+    and retry_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-74"]
+    and retry_calls[4] == ["start", "leg-unit-genixistest@ai-issue-74"]
     and processed("tier-3") is not None,
 )
 dispatcher.release_entity(74)
@@ -4866,7 +5296,7 @@ scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
 scenario["issues"]["75"] = {"index": 75, "body": ready_body()}
 write_scenario(scenario)
 (root / "systemctl-stop-deny.txt").write_text(
-    "leg-unit@ai-issue-75\n", encoding="utf-8"
+    "leg-unit-genixistest@ai-issue-75\n", encoding="utf-8"
 )
 codes_file.write_text("11\n", encoding="utf-8")
 corner_calls_before = len(read_log(systemctl_log))
@@ -4886,13 +5316,13 @@ check(
     "a denied stop of a tier retry runs no second spawn and reports no stale envelope",
     [s["code"] for s in corner_spawns] == [11]
     and len(corner_calls) == 7
-    and corner_calls[0][:2] == ["stop", "leg-unit@ai-issue-75"]
-    and corner_calls[1] == ["start", "leg-agent@ai-issue-75"]
-    and corner_calls[2] == ["start", "leg-unit@ai-issue-75"]
-    and corner_calls[3] == ["stop", "leg-unit@ai-issue-75"]
-    and corner_calls[4] == ["start", "leg-unit@ai-issue-75"]
-    and corner_calls[5] == ["stop", "leg-unit@ai-issue-75"]
-    and corner_calls[6] == ["stop", "leg-agent@ai-issue-75"]
+    and corner_calls[0][:2] == ["stop", "leg-unit-genixistest@ai-issue-75"]
+    and corner_calls[1] == ["start", "leg-agent-genixistest@ai-issue-75"]
+    and corner_calls[2] == ["start", "leg-unit-genixistest@ai-issue-75"]
+    and corner_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-75"]
+    and corner_calls[4] == ["start", "leg-unit-genixistest@ai-issue-75"]
+    and corner_calls[5] == ["stop", "leg-unit-genixistest@ai-issue-75"]
+    and corner_calls[6] == ["stop", "leg-agent-genixistest@ai-issue-75"]
     and len(corner_comments) == 1
     and "75" in corner_body
     and "failed with exit code 1 and stopped" in corner_body
@@ -4920,7 +5350,7 @@ write_scenario(scenario)
 # the agent unit start: the start of the leg-agent instance answers
 # failure, so the spawn answers no envelope and no request runs
 (root / "systemctl-start-deny.txt").write_text(
-    "leg-agent@ai-issue-720\n", encoding="utf-8"
+    "leg-agent-genixistest@ai-issue-720\n", encoding="utf-8"
 )
 agent_calls_before = len(read_log(systemctl_log))
 agent_spawns_before = len(spawns())
@@ -4938,14 +5368,18 @@ check(
     "a tier spawn whose agent unit start fails names the phase and its error line on the entity",
     len(agent_calls) == 2
     and agent_calls[0][:3]
-    == ["stop", "leg-unit@ai-issue-720", "leg-agent@ai-issue-720"]
-    and agent_calls[1] == ["start", "leg-agent@ai-issue-720"]
+    == [
+        "stop",
+        "leg-unit-genixistest@ai-issue-720",
+        "leg-agent-genixistest@ai-issue-720",
+    ]
+    and agent_calls[1] == ["start", "leg-agent-genixistest@ai-issue-720"]
     and len(spawns()) == agent_spawns_before
     and len(agent_comments) == 1
     and agent_comments[0][2] == "720"
     and "The agent unit start failed" in agent_body
-    and "agent unit of leg-agent@ai-issue-720 failed to start" in agent_body
-    and "Job for leg-agent@ai-issue-720 failed" in agent_body
+    and "agent unit of leg-agent-genixistest@ai-issue-720 failed to start" in agent_body
+    and "Job for leg-agent-genixistest@ai-issue-720 failed" in agent_body
     and (state / "failed" / "tier-6.json").exists(),
 )
 (root / "systemctl-start-deny.txt").write_text("", encoding="utf-8")
@@ -4967,7 +5401,7 @@ ssh_body = " ".join(ssh_comments[0][3:]) if ssh_comments else ""
 check(
     "a tier spawn whose ssh-add fails names the ssh-add handshake and its error line on the entity",
     len(ssh_calls) == 2
-    and ssh_calls[1] == ["start", "leg-agent@ai-issue-721"]
+    and ssh_calls[1] == ["start", "leg-agent-genixistest@ai-issue-721"]
     and len(ssh_comments) == 1
     and ssh_comments[0][2] == "721"
     and "The ssh-add handshake failed" in ssh_body
@@ -4981,7 +5415,7 @@ setattr(dispatcher, "SSH_ADD_BIN", str(stubs / "ssh-add-stub"))
 # failure with the diagnostics of the start command on its stderr, the
 # spawn files hold nothing, and the teardown of the spawn ends both units
 (root / "systemctl-start-deny.txt").write_text(
-    "leg-unit@ai-issue-722\n", encoding="utf-8"
+    "leg-unit-genixistest@ai-issue-722\n", encoding="utf-8"
 )
 unit_calls_before = len(read_log(systemctl_log))
 unit_spawns_before = len(spawns())
@@ -4998,16 +5432,21 @@ unit_body = " ".join(unit_comments[0][3:]) if unit_comments else ""
 check(
     "a tier spawn whose leg unit start job fails names the phase and its error line on the entity",
     len(unit_calls) == 5
-    and unit_calls[0][:3] == ["stop", "leg-unit@ai-issue-722", "leg-agent@ai-issue-722"]
-    and unit_calls[1] == ["start", "leg-agent@ai-issue-722"]
-    and unit_calls[2] == ["start", "leg-unit@ai-issue-722"]
-    and unit_calls[3] == ["stop", "leg-unit@ai-issue-722"]
-    and unit_calls[4] == ["stop", "leg-agent@ai-issue-722"]
+    and unit_calls[0][:3]
+    == [
+        "stop",
+        "leg-unit-genixistest@ai-issue-722",
+        "leg-agent-genixistest@ai-issue-722",
+    ]
+    and unit_calls[1] == ["start", "leg-agent-genixistest@ai-issue-722"]
+    and unit_calls[2] == ["start", "leg-unit-genixistest@ai-issue-722"]
+    and unit_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-722"]
+    and unit_calls[4] == ["stop", "leg-agent-genixistest@ai-issue-722"]
     and len(spawns()) == unit_spawns_before
     and len(unit_comments) == 1
     and unit_comments[0][2] == "722"
     and "The leg unit start job failed" in unit_body
-    and "Job for leg-unit@ai-issue-722 failed" in unit_body
+    and "Job for leg-unit-genixistest@ai-issue-722 failed" in unit_body
     and (state / "failed" / "tier-8.json").exists(),
 )
 (root / "systemctl-start-deny.txt").write_text("", encoding="utf-8")
@@ -5021,6 +5460,7 @@ original_remove = dispatcher.remove_stale_agent_socket
 
 
 def raising_remove(socket_path: str) -> None:
+    """Stand in for the agent socket cleanup, and die at once."""
     raise RuntimeError(f"the agent socket cleanup of the leg died at {socket_path}")
 
 
@@ -5077,10 +5517,10 @@ leftover_state.mkdir(parents=True, exist_ok=True)
     "stub: view window opened\n", encoding="utf-8"
 )
 activation = json.loads((root / "systemctl-state.json").read_text(encoding="utf-8"))
-activation["leg-unit@ai-issue-76"] = True
+activation["leg-unit-genixistest@ai-issue-76"] = True
 (root / "systemctl-state.json").write_text(json.dumps(activation), encoding="utf-8")
 (root / "systemctl-stop-deny.txt").write_text(
-    "leg-unit@ai-issue-76\n", encoding="utf-8"
+    "leg-unit-genixistest@ai-issue-76\n", encoding="utf-8"
 )
 first_calls_before = len(read_log(systemctl_log))
 first_spawns_before = len(spawns())
@@ -5100,11 +5540,12 @@ check(
     "a denied pre-spawn stop leaves the first start of a tier spawn no stale envelope",
     len(spawns()) == first_spawns_before
     and len(first_calls) == 5
-    and first_calls[0][:3] == ["stop", "leg-unit@ai-issue-76", "leg-agent@ai-issue-76"]
-    and first_calls[1] == ["start", "leg-agent@ai-issue-76"]
-    and first_calls[2] == ["start", "leg-unit@ai-issue-76"]
-    and first_calls[3] == ["stop", "leg-unit@ai-issue-76"]
-    and first_calls[4] == ["stop", "leg-agent@ai-issue-76"]
+    and first_calls[0][:3]
+    == ["stop", "leg-unit-genixistest@ai-issue-76", "leg-agent-genixistest@ai-issue-76"]
+    and first_calls[1] == ["start", "leg-agent-genixistest@ai-issue-76"]
+    and first_calls[2] == ["start", "leg-unit-genixistest@ai-issue-76"]
+    and first_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-76"]
+    and first_calls[4] == ["stop", "leg-agent-genixistest@ai-issue-76"]
     and any(
         message.startswith("pre-spawn stop of the instances of ai/issue-76 answered 1")
         for message in first_logs
@@ -5157,13 +5598,13 @@ check(
     and all(s["argv"][2] == "ai/issue-87" for s in exhaust_spawns)
     and len(exhaust_calls) == 7
     and exhaust_calls[0][:3]
-    == ["stop", "leg-unit@ai-issue-87", "leg-agent@ai-issue-87"]
-    and exhaust_calls[1] == ["start", "leg-agent@ai-issue-87"]
-    and exhaust_calls[2] == ["start", "leg-unit@ai-issue-87"]
-    and exhaust_calls[3] == ["stop", "leg-unit@ai-issue-87"]
-    and exhaust_calls[4] == ["start", "leg-unit@ai-issue-87"]
-    and exhaust_calls[5] == ["stop", "leg-unit@ai-issue-87"]
-    and exhaust_calls[6] == ["stop", "leg-agent@ai-issue-87"]
+    == ["stop", "leg-unit-genixistest@ai-issue-87", "leg-agent-genixistest@ai-issue-87"]
+    and exhaust_calls[1] == ["start", "leg-agent-genixistest@ai-issue-87"]
+    and exhaust_calls[2] == ["start", "leg-unit-genixistest@ai-issue-87"]
+    and exhaust_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-87"]
+    and exhaust_calls[4] == ["start", "leg-unit-genixistest@ai-issue-87"]
+    and exhaust_calls[5] == ["stop", "leg-unit-genixistest@ai-issue-87"]
+    and exhaust_calls[6] == ["stop", "leg-agent-genixistest@ai-issue-87"]
     and len(exhaust_comments) == 1
     and "failed with exit code 3 and stopped" in exhaust_body
     and "stub failure 3" in exhaust_body

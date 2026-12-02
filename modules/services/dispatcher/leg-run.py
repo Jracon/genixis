@@ -5,7 +5,8 @@ unit beside its name in one authorized call, so a polkit delegation scoped
 to unit names would still let the caller smuggle any property, above all
 User=, into a leg-named unit, and a leg that reaches the system bus could
 escape every bound of the tier. The leg units of the tier are therefore
-template instances (leg-unit@.service, leg-agent@.service) whose properties
+template instances (one leg-unit-<project>@.service and one
+leg-agent-<project>@.service pair per dispatcher instance) whose properties
 the tier module authored (modules/services/sandbox-tier.nix), and a spawn
 reaches them through StartUnit, which carries no properties. The per-spawn
 data rides the request file instead: the dispatcher writes it beside the
@@ -28,11 +29,13 @@ from typing import NoReturn
 
 
 def fail(message: str) -> NoReturn:
+    """Print one failure line on stderr and exit nonzero."""
     print(f"leg-run: {message}", file=sys.stderr)
     sys.exit(1)
 
 
 def main() -> None:
+    """Read the request of one instance, check its shape, and exec its argv with its env."""
     if len(sys.argv) != 2:
         fail("the wrapper takes exactly one argument, the instance name")
     base = sys.argv[1]

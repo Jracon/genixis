@@ -23,6 +23,13 @@
 // config of the user, and clears the ssh command override, so an owner leg
 // pushes through the login key of the person. Any other profile name comes
 // from the project.identity table only.
+//
+// The env block of the settings file also reaches the session itself: the
+// harness applies it over the environment of the spawned process, so an env
+// GIT_SSH_COMMAND there replaces the transport that the environment carried.
+// A dispatcher leg carries its transport exactly that way, in the environment
+// of its unit. Resolve refuses that conflict instead of letting one transport
+// win in silence (issue 766).
 package identity
 
 import (
@@ -58,16 +65,61 @@ type settingsFile struct {
 	} `json:"project"`
 }
 
+// TransportConflictError reports a spawn whose identity resolves an ssh
+// command while the environment of the spawn already holds one. The harness
+// applies the env block of the settings layers over the environment of the
+// session, so the value of the settings file wins in every shell, and the
+// transport that the environment carried — the tier transport of a
+// dispatcher leg — breaks with no error that names it. The error text names
+// the file, both values, and the cure.
+type TransportConflictError struct {
+	// Profile is the identity profile that resolved the ssh command.
+	Profile string
+	// Settings is the ssh command that the settings file resolved.
+	Settings string
+	// Env is the GIT_SSH_COMMAND that the environment already held.
+	Env string
+}
+
+func (e *TransportConflictError) Error() string {
+	return fmt.Sprintf(
+		"main/.claude/settings.local.json gives the %s profile the ssh command %q, "+
+			"and the environment of this spawn already holds GIT_SSH_COMMAND %q: "+
+			"two ssh transports compete, the settings layer wins in every shell of "+
+			"the session, and the other transport breaks with no error that names "+
+			"it; remove env GIT_SSH_COMMAND from main/.claude/settings.local.json, "+
+			"or unset the variable of the environment, and start the leg again",
+		e.Profile, e.Settings, e.Env)
+}
+
 // Resolve picks the identity of a leg. git is the backend the caller works
 // with, so the owner profile reads the global config through the same seam
 // as every other git read of the tool; mainDir is the project's main
 // checkout, whose settings.local.json holds the profiles. Unknown profile
 // names are an error, so a typo never silently writes the agent identity
 // into an owner leg.
+//
+// Resolve also refuses a transport conflict (issue 766): when the resolved
+// identity holds an ssh command and the environment already holds
+// GIT_SSH_COMMAND, the env block of the settings file overrides that
+// variable in every shell of the session, so the caller must remove one of
+// the two transports before a leg starts. The answer is a
+// *TransportConflictError.
 func Resolve(git backend.Backend, mainDir, profile string) (Identity, error) {
 	if profile == "" {
 		profile = Agent
 	}
+	id, err := resolve(git, mainDir, profile)
+	if err != nil {
+		return Identity{}, err
+	}
+	if env := os.Getenv("GIT_SSH_COMMAND"); id.SSHCommand != "" && env != "" {
+		return Identity{}, &TransportConflictError{Profile: profile, Settings: id.SSHCommand, Env: env}
+	}
+	return id, nil
+}
+
+func resolve(git backend.Backend, mainDir, profile string) (Identity, error) {
 	raw, err := os.ReadFile(filepath.Join(mainDir, ".claude", "settings.local.json"))
 	if err != nil {
 		if os.IsNotExist(err) {
