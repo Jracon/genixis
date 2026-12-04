@@ -835,9 +835,7 @@ def main():
         for command, expected in PRODUCED_HEADLESS_CASES:
             env[SPAWN_ENV] = "1"
             env[HEADLESS_ENV] = "1"
-            if not check(
-                mc, env, command, expected, " (produced project, headless)"
-            ):
+            if not check(mc, env, command, expected, " (produced project, headless)"):
                 failures += 1
         env.pop(SPAWN_ENV, None)
         env.pop(HEADLESS_ENV, None)
