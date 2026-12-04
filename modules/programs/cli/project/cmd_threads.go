@@ -368,28 +368,31 @@ func parseThreadsFlags(kind string, argv []string, stderr io.Writer) (threadsFla
 
 // threadsBody reads the text of a write: the file that --body-file names, or
 // piped stdin. A terminal answers no text, so a call at a terminal names the
-// flag. Empty text is an argument error, because a body is the point of a
-// write.
+// flag. Empty text is an argument error on both paths, because a body is the
+// point of a write.
 func threadsBody(kind string, flags threadsFlags, stdin io.Reader, stderr io.Writer) (string, bool) {
+	var raw []byte
 	if flags.bodyFile != "" {
-		raw, err := os.ReadFile(flags.bodyFile)
+		text, err := os.ReadFile(flags.bodyFile)
 		if err != nil {
 			fail(stderr, spec.ArgError, "body file %s: %v (see project help threads)", flags.bodyFile, err)
 			return "", false
 		}
-		return string(raw), true
-	}
-	if f, ok := stdin.(*os.File); ok && isTerminal(f) {
-		fail(stderr, spec.ArgError, "threads %s needs --body-file at a terminal (see project help threads)", kind)
-		return "", false
-	}
-	raw, err := io.ReadAll(stdin)
-	if err != nil {
-		fail(stderr, spec.GeneralError, "threads %s: %v", kind, err)
-		return "", false
+		raw = text
+	} else {
+		if f, ok := stdin.(*os.File); ok && isTerminal(f) {
+			fail(stderr, spec.ArgError, "threads %s needs --body-file at a terminal (see project help threads)", kind)
+			return "", false
+		}
+		text, err := io.ReadAll(stdin)
+		if err != nil {
+			fail(stderr, spec.GeneralError, "threads %s: %v", kind, err)
+			return "", false
+		}
+		raw = text
 	}
 	if strings.TrimSpace(string(raw)) == "" {
-		fail(stderr, spec.ArgError, "threads %s needs text: give --body-file or piped input", kind)
+		fail(stderr, spec.ArgError, "threads %s needs text: the body is empty (see project help threads)", kind)
 		return "", false
 	}
 	return string(raw), true

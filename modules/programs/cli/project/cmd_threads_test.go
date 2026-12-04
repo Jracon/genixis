@@ -281,6 +281,34 @@ func TestThreadsWriteTakesItsOwnFlagSet(t *testing.T) {
 	}
 }
 
+// The empty-body rule of the reader holds on both text paths of a write: an
+// empty body file and a body file of whitespace only answer the argument
+// error of the stdin path, and a refused write leaves no file behind.
+func TestThreadsWriteRejectsAnEmptyBodyFile(t *testing.T) {
+	s := threadsScratch(t)
+	s.run("threads", "new", "exists", "--title", "a thread", "--body-file", bodyFile(t, "body\n"))
+	for _, argv := range [][]string{
+		{"threads", "new", "t", "--title", "a thread", "--body-file", bodyFile(t, "")},
+		{"threads", "new", "t", "--title", "a thread", "--body-file", bodyFile(t, " \n\t")},
+		{"threads", "add", "exists", "--type", "comment", "--body-file", bodyFile(t, "")},
+		{"threads", "add", "exists", "--type", "comment", "--body-file", bodyFile(t, " \n\t")},
+	} {
+		code, _, stderr := s.run(argv...)
+		if spec.ExitCode(code) != spec.ArgError {
+			t.Errorf("%v exit = %d, want %d: %s", argv, code, spec.ArgError, stderr)
+		}
+		if !strings.Contains(stderr, "needs text") || !strings.Contains(stderr, "project help threads") {
+			t.Errorf("%v stderr names no empty-body rule: %q", argv, stderr)
+		}
+	}
+	if info, err := os.Stat(threadPath(s, "t")); err == nil {
+		t.Errorf("a refused new left the thread t behind: %v", info)
+	}
+	if info, err := os.Stat(threadPath(s, "exists", "0001-comment-claude-bot.md")); err == nil {
+		t.Errorf("a refused add left an event file behind: %v", info)
+	}
+}
+
 // Outside a repository no store exists, and an empty store lists nothing:
 // both answer exit 0 or the not-found code of the table, never a crash.
 func TestThreadsOutsideARepositoryAndEmptyStore(t *testing.T) {
