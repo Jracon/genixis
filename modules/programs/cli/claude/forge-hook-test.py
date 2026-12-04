@@ -1,4 +1,6 @@
-"""Test forge-hook.py and tea-wrapper.py. Run: python3 modules/programs/cli/claude/forge-hook-test.py
+"""Test forge-hook.py and tea-wrapper.py.
+
+Run: python3 modules/programs/cli/claude/forge-hook-test.py
 
 The script builds a throwaway repository with the origin `https://forgejo.example/jracon/genixis.git`, the
 branch `feat/x`, the trunk branch `ui/trunk`, the projectBase branches `area/composition` and `area/base2`, and the
@@ -157,8 +159,11 @@ CASES = [
     ("tea issues create --title t --labels status/needs-spec", "deny", "feat/x"),
     ("tea issues e 35 -L status/needs-review,status/verified", "deny", "feat/x"),
     # the ask name of the status family (issue 631, machine decision 35): a
-    # leg writes it, so it stays outside forge.humanLabels and allows
+    # leg writes it, so it stays outside forge.humanLabels and allows. The
+    # removal is the clear of stage 2, the edge that starts the ruled chain,
+    # so it allows beside the add (issue 631, machine decision 40)
     ("tea issues edit 35 --add-labels status/needs-input", "allow", "feat/x"),
+    ("tea issues edit 35 --remove-labels status/needs-input", "allow", "feat/x"),
     ("tea issues create --title t --labels status/needs-input", "allow", "feat/x"),
     ("tea issues edit 35 --title status/verified", "ask", "feat/x"),
     # the same deny covers the create verbs, also in the cross-repo exception (issue 380)
@@ -605,6 +610,7 @@ def stub_tea(tmp):
 
 
 def git(cwd, *args):
+    """Run one git command inside a fixture tree, under a throwaway identity, and raise on a nonzero exit."""
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
         cwd=cwd,
@@ -680,6 +686,7 @@ def check_wrapper_run(tmp, env, command, expected, needle):
 
 
 def main():
+    """Run every case of the harness, print one failure line per mismatch, and return the count."""
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(

@@ -61,6 +61,15 @@ AI_PREFIX = "ai/"
 WORKER_BRANCH = "ai/issue-{n}"
 REVIEWER_PREFIX = "ai/review-"
 REVIEWER_BRANCH = REVIEWER_PREFIX + "{n}"
+# the research branch of one issue (issue 631, stage 2): the research leg and
+# its adversarial review work it beside the worker branch of the same issue,
+# because the owner ruled no hard gate sits before the worker, so the record
+# and the implementation run in parallel. The branch also isolates the
+# release: a comment of the agent login frees the entries of the research
+# branches of an entity only when it carries the research mark, so the record
+# of the research never stops the worker mid-run
+RESEARCH_PREFIX = "ai/research-"
+RESEARCH_BRANCH = RESEARCH_PREFIX + "{n}"
 
 PROJECT_DIR = os.environ.get("DISPATCHER_PROJECT", "genixis")
 # the serving trunk of this instance (issue #571): the base of a worker
@@ -137,6 +146,15 @@ SCOPE_PREFIX = [
 # request file that the ExecStart of the template reads
 # (modules/services/dispatcher/leg-run.py)
 TIER = bool(os.environ.get("DISPATCHER_TIER"))
+# the project segment of the leg template names: one template pair per
+# dispatcher instance lives on the system manager, each pair bound to the
+# project root of its instance (modules/services/sandbox-tier.nix, generated
+# from lib/dispatcher-instances.nix), so the spawn names the template whose
+# bounds carry this instance's project. The segment is the sanitized
+# DISPATCHER_PROJECT: every character outside the polkit charset of the tier
+# (letters, digits, underscore) is dropped, so the name stays inside the
+# grant whatever the env carries
+PROJECT_UNIT_SEGMENT = re.sub(r"[^A-Za-z0-9_]", "", PROJECT_DIR)
 # the per-leg state under the project root: the config directory of the
 # harness of the leg (CLAUDE_CONFIG_DIR), the socket of its agent, and the
 # request file of the spawn. The checkout carve-out of the unit covers the
@@ -166,15 +184,28 @@ PUSH_KEY = os.environ.get("DISPATCHER_PUSH_KEY", "")
 FORGE_HOST = os.environ.get("DISPATCHER_FORGE_HOST", "forgejo.local.jracon.xyz")
 FORGE_SSH_HOST = os.environ.get("DISPATCHER_FORGE_SSH_HOST", "services")
 FORGE_SSH_PORT = os.environ.get("DISPATCHER_FORGE_SSH_PORT", "222")
-FORGE_KNOWN_HOSTS = (
-    Path.home()
-    / "projects"
-    / PROJECT_DIR
-    / "main"
-    / "modules"
-    / "programs"
-    / "cli"
-    / "forge-known-hosts"
+# the committed known_hosts file of the forge, as the checkout of this
+# repository carries it (modules/programs/cli/forge-known-hosts). The path
+# is computed from PROJECT_DIR, which is the project dir of one dispatcher
+# instance (machine decision 25): the checkout of a produced project carries
+# no such file, so DISPATCHER_KNOWN_HOSTS replaces the path when the unit
+# sets it, and that instance reads the committed copy of this repository's
+# checkout, because both repositories ride the same forge container and the
+# same host key (lib/dispatcher-instances.nix)
+FORGE_KNOWN_HOSTS = Path(
+    os.environ.get(
+        "DISPATCHER_KNOWN_HOSTS",
+        str(
+            Path.home()
+            / "projects"
+            / PROJECT_DIR
+            / "main"
+            / "modules"
+            / "programs"
+            / "cli"
+            / "forge-known-hosts"
+        ),
+    )
 )
 SSH_ADD_BIN = os.environ.get("DISPATCHER_SSH_ADD", "ssh-add")
 SYSTEMCTL_BIN = os.environ.get("DISPATCHER_SYSTEMCTL", "systemctl")
@@ -182,11 +213,13 @@ SYSTEMCTL_BIN = os.environ.get("DISPATCHER_SYSTEMCTL", "systemctl")
 
 def leg_slug(branch: str) -> str:
     """The unit-safe form of a branch name: every character that a systemd
-    unit name refuses becomes a hyphen."""
+    unit name refuses becomes a hyphen.
+    """
     return re.sub(r"[^A-Za-z0-9]", "-", branch).strip("-") or "leg"
 
 
 def leg_state_dir(branch: str) -> Path:
+    """The state directory of one branch, below the leg state root."""
     return LEG_STATE_ROOT / leg_slug(branch)
 
 
@@ -194,7 +227,8 @@ def daemon_socket_hash(config_dir: str) -> str:
     """The name of the socket directory of one config directory, as the
     harness derives it: the first eight hex chars of the sha256 of the
     directory string (the bundle of the harness, the hash function beside
-    the socket path builder; issue 633)."""
+    the socket path builder; issue 633).
+    """
     return hashlib.sha256(config_dir.encode("utf-8")).hexdigest()[:8]
 
 
@@ -207,7 +241,8 @@ def daemon_socket_paths(config_dir: str) -> tuple[Path, Path]:
     resolve on the host: both namespaces then resolve one socket path to
     one inode. The link carries the name that the harness itself derives,
     so it answers the path that the harness computes, and one config
-    directory owns one link."""
+    directory owns one link.
+    """
     socket_dir = Path(config_dir).parent / "daemon-socket"
     link = DAEMON_TMP_ROOT / f"cc-daemon-{os.getuid()}" / daemon_socket_hash(config_dir)
     return socket_dir, link
@@ -226,7 +261,8 @@ def prepare_daemon_socket(config_dir: str) -> None:
     behind, and a fresh supervisor could refuse to bind the path. The link
     may dangle until the supervisor binds: the spawn opens the view window
     only after the envelope, and the supervisor binds its socket before the
-    envelope."""
+    envelope.
+    """
     socket_dir, link = daemon_socket_paths(config_dir)
     target = socket_dir / daemon_socket_hash(config_dir)
     link.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -244,7 +280,8 @@ def remove_daemon_socket_link(config_dir: str) -> None:
     """Remove the host-side link of one leg, after the supervisor it serves
     stopped (issue 633). The link is the only host-side artifact of the
     socket placement, and the removal reads the target before it unlinks,
-    so a link that another leg owns stays untouched."""
+    so a link that another leg owns stays untouched.
+    """
     socket_dir, link = daemon_socket_paths(config_dir)
     target = socket_dir / daemon_socket_hash(config_dir)
     if link.is_symlink() and Path(os.readlink(link)) == target:
@@ -259,7 +296,8 @@ def remove_stale_agent_socket(agent_socket: str) -> None:
     stale file failed every later spawn of the branch. A live agent of a
     leftover keeps serving through its open socket, and the pre-spawn stop
     that follows the preparation ends it, so the unlink of the path costs
-    it nothing."""
+    it nothing.
+    """
     Path(agent_socket).unlink(missing_ok=True)
 
 
@@ -281,7 +319,8 @@ def prepare_leg_runtime(branch: str) -> dict | None:
     rewrite it. The trust of the worktree is seeded into the config state
     on every spawn, because a session of the tier answers no trust dialog
     and the harness refuses an untrusted working directory (see
-    seed_workspace_trust)."""
+    seed_workspace_trust).
+    """
     if not TIER:
         return None
     base = leg_state_dir(branch)
@@ -336,7 +375,8 @@ def leg_worktree(branch: str) -> str:
     reads the record; a worktree that the first spawn of a branch has not
     created yet resolves through its deepest existing ancestor, which the
     created worktree then matches, because no symlink sits under the
-    project root."""
+    project root.
+    """
     worktree = Path.home() / "projects" / PROJECT_DIR / branch.replace("/", "-")
     return os.path.realpath(worktree)
 
@@ -359,7 +399,8 @@ def seed_workspace_trust(config: Path, worktree: str) -> None:
     the last piece of the runtime: the prepare rebuilds it and links it
     into the daemon root of the harness, so the attach of the view window
     reaches the supervisor across the namespace of the unit (see
-    prepare_daemon_socket)."""
+    prepare_daemon_socket).
+    """
     paths = [config / ".claude.json"]
     paths += sorted((config / "backups").glob(".claude.json.backup.*"))
     for path in paths:
@@ -395,7 +436,8 @@ def start_leg_agent(unit: str, runtime: dict) -> str:
     the unit start returns before the agent binds its socket. The answer is
     the empty string on success, and otherwise the cause of the failed
     phase: the phase name and the error line that the journal holds, so the
-    spawn threads it into the failure comment of the leg (issue 621)."""
+    spawn threads it into the failure comment of the leg (issue 621).
+    """
     if not PUSH_KEY or not Path(PUSH_KEY).is_file():
         line = f"push key {PUSH_KEY} is missing, so a sandboxed leg cannot push"
         log.error("%s", line)
@@ -450,7 +492,8 @@ def git_ssh_command() -> str:
     prompt can hang a headless fetch. The connect target stays the name of
     the forge ssh host: the publish of the port DNATs every connect to the
     container address of the forge, the allow list of a leg unit names that
-    address, so the name route answers inside the tier (issue 658)."""
+    address, so the name route answers inside the tier (issue 658).
+    """
     return (
         f"ssh -F /dev/null -p {FORGE_SSH_PORT} -o User=git "
         f"-o 'HostKeyAlias=[{FORGE_HOST}]:{FORGE_SSH_PORT}' "
@@ -466,9 +509,10 @@ def leg_unit_environment(runtime: dict) -> list:
     the dispatcher, which a service unit does not inherit from its caller
     (systemd.exec(5), the environment of a service): without them the spawn
     finds neither its tools nor the tmux socket of the view window. The
-    proxy variables and GOPATH of the tier ride the template instead
-    (modules/services/sandbox-tier.nix, proxyEnvironment), because the tier
-    owns them."""
+    proxy variables and the toolchain homes of the tier ride the template
+    instead (modules/services/sandbox-tier.nix, proxyEnvironment), because
+    the tier owns them.
+    """
     environment = [
         f"CLAUDE_CONFIG_DIR={runtime['config_dir']}",
         f"SSH_AUTH_SOCK={runtime['agent_socket']}",
@@ -492,7 +536,8 @@ def teardown_leg_runtime(entry, branch: str) -> None:
     speaks to the supervisor through the host-side link of the socket
     placement (issue 633), so the link goes after the stop, and the stop of
     the units follows the removal. An entry of the code before the tier
-    holds none of the keys, so each step is optional."""
+    holds none of the keys, so each step is optional.
+    """
     config_dir = str((entry or {}).get("config_dir") or "")
     if config_dir:
         env = dict(os.environ)
@@ -524,7 +569,8 @@ def claude_env(entry) -> dict:
     """The environment that reaches the harness of one leg from outside its
     unit: every claude call of the dispatcher — the stop of a release, the
     liveness listing, the fallback session listing — must speak to the
-    supervisor of that leg, and the config directory names it."""
+    supervisor of that leg, and the config directory names it.
+    """
     config_dir = str((entry or {}).get("config_dir") or "")
     env = dict(os.environ)
     if config_dir:
@@ -637,6 +683,26 @@ ROUGH_LABEL = os.environ.get("DISPATCHER_ROUGH_LABEL", "status/needs-spec")
 READY_LABEL = os.environ.get("DISPATCHER_READY_LABEL", "status/agent-ready")
 INPUT_LABEL = os.environ.get("DISPATCHER_INPUT_LABEL", "status/needs-input")
 REPORT_LABEL = os.environ.get("DISPATCHER_REPORT_LABEL", "status/needs-review")
+# the bound of the agent-chained starts (issue 631, stage 2), the wake bound
+# as the template: at most this many fired transitions of the agent on one
+# entity until a human act resets. The count records the fired transition,
+# not the legs it queues, so one clean chain of an issue spends one count on
+# the final refinement and one on the review of its research record, and the
+# default of two admits exactly one chain per human act. A transition past
+# the bound comments on the entity, names the owner, sets the needs-owner
+# label, and starts no leg. A human comment on the entity, the closure of
+# its pull request, and a person-set label edge reset the bound, the reset
+# that a human comment carries. The units set nothing: the code default is
+# the deployment value
+BREED_LIMIT = int(os.environ.get("DISPATCHER_BREED_LIMIT", "2"))
+# the research mark (issue 631, stage 2): the first word of the record
+# comment of a research leg and of the verdict comment of its adversarial
+# review, the grammar of the wake command. The marked comment of the agent
+# login frees the research entries of its entity and nothing else, and a
+# freed entry of the research kind starts one adversarial review inside the
+# breed bound. The mark rides the login of the agent, so the sender check of
+# the comment rule comes first and a person writing the word starts nothing
+RESEARCH_MARK = os.environ.get("DISPATCHER_RESEARCH_MARK", "/research")
 # the conclusion words of a gate delivery. A status delivery of the forge
 # family (api.CommitStatusPayload: sha, state, context, repository, sender)
 # carries them in state, with the words pending, success, error, failure. A
@@ -728,15 +794,18 @@ READINESS_CLASSES = {
 
 
 def state_path(*parts: str) -> Path:
+    """The path of one file under the state directory."""
     return STATE_DIR.joinpath(*parts)
 
 
 def init_state() -> None:
+    """Create the three state directories of the loop."""
     for name in ("events", "processed", "failed"):
         state_path(name).mkdir(parents=True, exist_ok=True)
 
 
 def load_json(path: Path, default):
+    """Read one JSON file, or the default when the file holds none or the read fails."""
     try:
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
@@ -745,6 +814,7 @@ def load_json(path: Path, default):
 
 
 def store_json(path: Path, payload) -> None:
+    """Write one JSON file through a temp file, so a reader sees the old state or the new one."""
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=1, sort_keys=True)
@@ -753,6 +823,7 @@ def store_json(path: Path, payload) -> None:
 
 
 def read_secret() -> bytes:
+    """Read the shared secret of the webhook receiver."""
     with open(SECRET_FILE, encoding="utf-8") as handle:
         return handle.read().strip().encode()
 
@@ -781,7 +852,8 @@ def linked_issue(body: str):
     """Return the issue number that a link keyword names, or None. A link
     keyword is a closing keyword or the Refs keyword of a composition flow
     (issue #356, L7): the number feeds links.json and the entity payload
-    either way, and the forge closes the issue only on a closing keyword."""
+    either way, and the forge closes the issue only on a closing keyword.
+    """
     if not body:
         return None
     match = LINK_KEYWORD.search(body)
@@ -793,7 +865,8 @@ def is_loop_command(body: str) -> bool:
     the answer may sit on the same line, on later lines, or nowhere: every
     whitespace run separates words, so a newline after the command separates
     like a space (the silent delivery of issue #387). A word that only starts
-    with the command, for example /loopnow, is no command."""
+    with the command, for example /loopnow, is no command.
+    """
     words = body.split()
     return bool(words) and words[0].lower() == COMMAND_PREFIX.lower()
 
@@ -805,7 +878,8 @@ def is_watch_command(body: str) -> bool:
     line or on later lines, the same grammar as the loop command. A word
     that only starts with it, for example /watching, is prose. The word
     window behind the loop command is prose since the split: /loop window
-    starts a plain leg."""
+    starts a plain leg.
+    """
     words = body.split()
     return bool(words) and words[0].lower() == WATCH_COMMAND.lower()
 
@@ -816,9 +890,23 @@ def is_wake_command(body: str) -> bool:
     in-flight entries of its entity, and the prose of the comment may sit on
     the same line or on later lines, the same grammar as the loop command.
     A word that only starts with it, for example /wakeup, is prose, and no
-    wake fires."""
+    wake fires.
+    """
     words = body.split()
     return bool(words) and words[0].lower() == WAKE_COMMAND.lower()
+
+
+def is_research_record(body: str) -> bool:
+    """True when the first word of the body is the research mark (issue 631,
+    stage 2). The research leg begins its record comment with the word, and
+    the adversarial review begins its verdict the same way, so the marked
+    comment names the class of the entry it frees: the research branches of
+    the entity alone. The prose of the record may sit on the same line or on
+    later lines, the same grammar as the commands. A word that only starts
+    with it, for example /researching, is prose.
+    """
+    words = body.split()
+    return bool(words) and words[0].lower() == RESEARCH_MARK.lower()
 
 
 def is_stall_report(body: str) -> bool:
@@ -827,7 +915,8 @@ def is_stall_report(body: str) -> bool:
     entity. The report rides the login of the agent, so the self-trigger
     rule must skip it: the report names the block of the predecessor, and
     the same pass spawns the replacement leg of the entity, whose entry a
-    release would stop together with its session."""
+    release would stop together with its session.
+    """
     return body.startswith(STALL_MARK)
 
 
@@ -839,21 +928,24 @@ def is_stopfail_report(body: str) -> bool:
     entity under such a record. Both name a session that the dispatcher
     released and could not stop, so the self-trigger rule must skip them: a
     release on either report would stop the successor leg of that session
-    together with its session."""
+    together with its session.
+    """
     return body.startswith(STOPFAIL_MARK)
 
 
 def is_dispatcher_note(body: str) -> bool:
     """True when the body is a report of the dispatcher itself, so no comment
     of the agent login declares the end of a leg on it: the stall report of
-    issue #665 and the stop-failure report of issue #696."""
+    issue #665 and the stop-failure report of issue #696.
+    """
     return is_stall_report(body) or is_stopfail_report(body)
 
 
 def refs_issue(body: str):
     """Return the issue number that a Refs keyword names, or None. The wake
     of a released worker or nudge branch reads the Refs keyword of the open
-    pull request of its branch (issue #525), never a closing keyword."""
+    pull request of its branch (issue #525), never a closing keyword.
+    """
     if not body:
         return None
     match = REFS_KEYWORD.search(body)
@@ -861,6 +953,7 @@ def refs_issue(body: str):
 
 
 def as_int(value):
+    """Turn one value into an int, or None when it holds no number."""
     try:
         return int(str(value))
     except (TypeError, ValueError):
@@ -890,7 +983,8 @@ def enqueue(
     log names both deliveries (issue #665). The cause is the opening
     sentence of the prompt of a nudge leg: it says what started the leg.
     The windowed flag (issue #470) reaches the spawn: the leg waits at its
-    permission prompts, and the owner answers them."""
+    permission prompts, and the owner answers them.
+    """
     name = re.sub(r"[^A-Za-z0-9._-]", "_", delivery)
     state_path("events").mkdir(parents=True, exist_ok=True)
     for done in ("events", "processed", "failed"):
@@ -951,7 +1045,8 @@ def run_named_ref(run: dict):
     run of a branch (the PrettyRef rule of the forge family source; the
     recorded delivery of issue #228 shows the field of this forge). A
     payload that holds no field, or a malformed reference, names nothing,
-    and its delivery falls back to the sha scan."""
+    and its delivery falls back to the sha scan.
+    """
     ref = str(run.get("prettyref") or "")
     if not ref.startswith("#"):
         return None, ref
@@ -963,7 +1058,8 @@ def handle_payload(event_type: str, payload: dict, delivery: str) -> None:
     """Turn one forge event into zero or one queued event. The self-trigger
     rule lives here: a comment of the agent login never spawns a leg, but
     it releases the in-flight entries of its entity, because the prompts
-    make the final comment the declared end of a leg."""
+    make the final comment the declared end of a leg.
+    """
     # the workflow run delivery carries its repository inside the run
     # object, and nothing at the top level besides the action word (the
     # recorded delivery of issue #228)
@@ -992,6 +1088,14 @@ def handle_payload(event_type: str, payload: dict, delivery: str) -> None:
             # could not stop, and the successor leg of that session may hold
             # the slot when the delivery arrives
             if number is not None and not is_dispatcher_note(comment):
+                if is_research_record(comment):
+                    # the research mark (issue 631, stage 2): the comment is
+                    # the record of a research leg or the verdict of its
+                    # adversarial review, and it frees the research entries
+                    # of the entity alone, so a parallel worker leg of the
+                    # same issue keeps its slot and its session
+                    research_record_comment(number, delivery)
+                    return
                 freed = release_entity(number)
                 if freed and is_wake_command(comment):
                     wake_released(number, freed, delivery)
@@ -1071,16 +1175,28 @@ def handle_payload(event_type: str, payload: dict, delivery: str) -> None:
         number = as_int(issue_payload.get("number"))
         if number is None or issue_payload.get("state") != "open":
             return
-        edges = label_edges(
-            number, label_names(issue_payload.get("labels")), trusted=True
-        )
+        labels_now = label_names(issue_payload.get("labels"))
+        edges, ask_cleared = label_diff(number, labels_now, trusted=True)
         if sender == AGENT_LOGIN:
             # the self-trigger rule (issue 631): a label change of the agent
             # login starts no leg, because the human-only names of the key
             # deny the agent every edge label. The state record above covers
-            # the diff of the poll path either way
+            # the diff of the poll path either way. One class of agent
+            # authorship is ruled (stage 2): the cleared ask status, the
+            # write of the refinement continuation whose report names the
+            # brief final, starts the ruled chain inside the breed bound.
+            # The edges stay inert also here, so the ready label that the
+            # dispatcher itself writes as part of the chain routes nothing
+            # when its own delivery arrives
+            if ask_cleared and not edges:
+                final_refinement(delivery, number)
             return
-        route_label_edges(delivery, number, edges)
+        route_label_edges(
+            delivery,
+            number,
+            edges,
+            NEEDS_OWNER_LABEL in labels_now,
+        )
         return
 
     if event_type == "pull_request":
@@ -1146,7 +1262,8 @@ def handle_payload(event_type: str, payload: dict, delivery: str) -> None:
 
 def pr_head(number: int) -> str:
     """Read the head branch of a pull request with tea. Used only for a
-    human comment on a pull request, where the payload carries no head."""
+    human comment on a pull request, where the payload carries no head.
+    """
     try:
         out = subprocess.run(
             [TEA, "pulls", str(number), "--output", "json", "--repo", REPO],
@@ -1164,7 +1281,8 @@ def pr_head(number: int) -> str:
 def pull_head_sha(number: int) -> str:
     """Read the head commit of a pull request with tea. The list view of the
     pull requests carries no head sha, so this one read per pull request is
-    the only way to map a commit status to its pull request."""
+    the only way to map a commit status to its pull request.
+    """
     try:
         out = subprocess.run(
             [TEA, "pulls", str(number), "--output", "json", "--repo", REPO],
@@ -1220,7 +1338,8 @@ def open_ai_pull_by_sha(sha: str):
     gate mapping (issue #583): it pays one head-sha read per open ai/ pull
     request, because the list view of the pull requests carries no sha, so
     a delivery that names its pull request or its branch resolves through
-    open_ai_pull_by_ref instead."""
+    open_ai_pull_by_ref instead.
+    """
     for number, head in open_pulls():
         if not head.startswith(AI_PREFIX):
             continue
@@ -1236,7 +1355,8 @@ def open_ai_pull_by_ref(number, branch: str):
     the open pull requests alone: one tea call, whatever the count of open
     ai/ pull requests is, and no per-pull head-sha read. A named pull
     request or branch that no open ai/ pull request holds matches nothing
-    here, so the daily run of main concludes from the listing alone."""
+    here, so the daily run of main concludes from the listing alone.
+    """
     if number is None and not branch:
         return None, ""
     for found, head in open_pulls():
@@ -1249,7 +1369,8 @@ def open_ai_pull_by_ref(number, branch: str):
 
 def open_ai_pull_on_branch(branch: str):
     """The open pull request whose head branch is branch, as (number, head),
-    or (None, "")."""
+    or (None, "").
+    """
     for number, head in open_pulls():
         if head == branch:
             return number, head
@@ -1261,7 +1382,8 @@ def pull_labels(number: int) -> list:
     continuation of the poll path needs them (issue #525): the webhook
     payload carries the labels of the issue object, and the poll reads them
     from the pull request before the reset of the same comment removes the
-    label."""
+    label.
+    """
     try:
         pull = tea_read("pulls", str(number))
     except (OSError, ValueError, subprocess.SubprocessError) as err:
@@ -1275,7 +1397,8 @@ def issue_body(number: int):
     readiness gate needs the body before a worker leg starts. A failed read
     fails open, like every tea read of the receiver: the gate then runs on
     the next trigger, and a payload fetch that fails too sends the leg to
-    read the issue itself."""
+    read the issue itself.
+    """
     try:
         issue = tea_read("issues", str(number))
         return str((issue if isinstance(issue, dict) else {}).get("body") or "")
@@ -1293,7 +1416,8 @@ def readiness_report(body: str) -> tuple[list[str], list[str]]:
     match, so it counts as its own unanswered class, and it captures no
     text of the line below it (issue #409). A not-applicable that names no
     answerer counts as anonymous, because the record must hold who
-    dismissed the class (issue #356, L12)."""
+    dismissed the class (issue #356, L12).
+    """
     answered = {}
     for letter, value in READINESS_LINE.findall(body or ""):
         if SEEDED_ANSWER.match(value):
@@ -1313,7 +1437,8 @@ def readiness_report(body: str) -> tuple[list[str], list[str]]:
 def post_comment(entity: int, body: str) -> None:
     """One comment on an entity, through the only write path of the
     dispatcher that talks to a thread. A failure logs and returns: the loop
-    keeps running, and the next event carries the state again."""
+    keeps running, and the next event carries the state again.
+    """
     log.info("comment on entity %s: %s", entity, body[:200])
     try:
         subprocess.run(
@@ -1326,12 +1451,16 @@ def post_comment(entity: int, body: str) -> None:
         log.error("could not comment on entity %s: %s", entity, err)
 
 
-def label_write(entity: int, flag: str, label: str) -> None:
+def label_write(entity: int, flag: str, label: str) -> bool:
     """One label change on an entity (issue #525), through tea issues edit.
     A pull request shares the index space of the issues, so the verb serves
-    both shapes. A failure logs and returns: the label is a visibility mark,
-    the comment beside it is the record, so a failed write never blocks the
-    loop."""
+    both shapes. A failure logs and answers False: the label is a visibility
+    mark, the comment beside it is the record, so a failed write never
+    blocks the loop. The answer of True names the write that landed, and
+    the ready write of stage 2 records the label state only on it, so a
+    failed write leaves the diff of the poll free to read the change the
+    moment a later write carries it.
+    """
     try:
         result = subprocess.run(
             [TEA, "issues", "edit", str(entity), flag, label, "--repo", REPO],
@@ -1341,7 +1470,7 @@ def label_write(entity: int, flag: str, label: str) -> None:
         )
     except (OSError, subprocess.SubprocessError) as err:
         log.warning("label change on entity %s failed: %s", entity, err)
-        return
+        return False
     if result.returncode != 0:
         log.warning(
             "label change on entity %s answered %s: %s",
@@ -1349,13 +1478,17 @@ def label_write(entity: int, flag: str, label: str) -> None:
             result.returncode,
             (result.stderr or "").strip()[:200],
         )
+        return False
+    return True
 
 
 def set_needs_owner(entity: int) -> None:
+    """Write the needs-owner label, the park of a decision that only the owner takes."""
     label_write(entity, "--add-labels", NEEDS_OWNER_LABEL)
 
 
 def clear_needs_owner(entity: int) -> None:
+    """Remove the needs-owner label, the answer of the owner that unparks the entity."""
     label_write(entity, "--remove-labels", NEEDS_OWNER_LABEL)
 
 
@@ -1363,7 +1496,8 @@ def set_input_label(entity: int) -> None:
     """Set the ask status of a park (issue 631, machine decision 35): the
     board names the wait for a human answer while the ready status is gone.
     A failed write logs and returns: the park comment beside it is the
-    record."""
+    record.
+    """
     label_write(entity, "--add-labels", INPUT_LABEL)
 
 
@@ -1375,7 +1509,8 @@ def park_readiness(number: int, missing: list[str], anonymous: list[str]) -> Non
     while the ready status is gone; the comment is the answer of the loop,
     and the body of the issue stays the record of the answers: the gate
     writes no state of its own beyond that label, which records no answer
-    (decision D13)."""
+    (decision D13).
+    """
     findings = [
         f"{letter.upper()} ({READINESS_CLASSES[letter]}): no Readiness answer in the body of this issue"
         for letter in missing
@@ -1404,7 +1539,8 @@ def readiness_gate(number: int) -> bool:
     """Verify the readiness of an issue before its worker event is queued
     (issue #356, L2, D10). True starts the leg. False parks the issue, and
     the caller queues no event. A read that fails fails open: the leg
-    starts, and the gate runs again on the next trigger."""
+    starts, and the gate runs again on the next trigger.
+    """
     body = issue_body(number)
     if body is None:
         return True
@@ -1419,7 +1555,8 @@ def queue_gated_issue(delivery: str, number: int, comment: str = "") -> None:
     """Queue the leg for one command comment on an issue, by the state of
     the branch (issue #110). The watch command rules the watched variant of
     the start (issues #470 and #525): the leg of this start waits at its
-    permission prompts, whatever its kind."""
+    permission prompts, whatever its kind.
+    """
     windowed = is_watch_command(comment)
 
     def cause(issue_number: int, linked: int) -> str:
@@ -1443,7 +1580,8 @@ def queue_held_issue(delivery: str, number: int) -> None:
     marks the stop, and the prose of a person continues it: the human
     surface stays a conversation where the loop waits for one. The wake
     reset of the same comment clears the bound and removes the label
-    before this queue runs."""
+    before this queue runs.
+    """
 
     def cause(issue_number: int, linked: int) -> str:
         return (
@@ -1470,7 +1608,8 @@ def queue_issue_leg(
     branch, because the forge refuses a second pull request on one branch.
     nudge_cause builds the opening sentence of the nudge prompt from the
     issue number and the pull request number. Returns True when a leg was
-    queued, and False when the start parked the issue or superseded."""
+    queued, and False when the start parked the issue or superseded.
+    """
     branch = WORKER_BRANCH.format(n=number)
     linked, head = open_ai_pull_on_branch(branch)
     if linked is None:
@@ -1498,20 +1637,26 @@ def queue_issue_leg(
     )
 
 
-def label_edges(number: int, labels_now: list[str], trusted: bool = False) -> list[str]:
-    """Derive the status edges of one label state against the state that
-    labels.json records for the issue (issue 631), and record the new state.
-    An edge is a status label that the state carries now and the recorded
-    state did not: a removal starts nothing, so only the two edge labels can
-    come back here. The webhook path calls with trusted=True for a first
-    sighting, because the forge fired the delivery for a change; the poll
-    path calls with trusted=False, so its first sighting of an issue records
-    the baseline and queues nothing, the same rule as the comments. The two
-    paths share one state, so a delivery and a poll cannot both spend one
-    edge. A label change of the agent login is recorded but starts no leg:
-    the webhook path filters the sender, and the poll path needs no filter,
-    because the human-only names of forge.humanLabels deny the agent every
-    edge label."""
+def label_diff(
+    number: int, labels_now: list[str], trusted: bool = False
+) -> tuple[list[str], bool]:
+    """Derive the status edges and the ask clear of one label state against
+    the state that labels.json records for the issue (issue 631), and record
+    the new state. An edge is a status label that the state carries now and
+    the recorded state did not: a removal starts nothing, so only the two
+    edge labels can come back here. The ask clear is the second answer: the
+    ask status sat in the recorded state and the new state holds it no more,
+    the clear that the refinement continuation writes when its report names
+    the brief final (stage 2). The webhook path calls with trusted=True for
+    a first sighting, because the forge fired the delivery for a change; the
+    poll path calls with trusted=False, so its first sighting of an issue
+    records the baseline and queues nothing, the same rule as the comments.
+    The two paths share one state, so a delivery and a poll cannot both
+    spend one edge or one clear. A label change of the agent login is
+    recorded but starts no leg: the webhook path filters the sender, and the
+    poll path needs no filter for the edges, because the human-only names of
+    forge.humanLabels deny the agent every edge label.
+    """
     with state_lock:
         state = load_json(state_path("labels.json"), {})
         entry = state.get(str(number))
@@ -1525,18 +1670,27 @@ def label_edges(number: int, labels_now: list[str], trusted: bool = False) -> li
             for label in (ROUGH_LABEL, READY_LABEL)
             if label in labels_now and label not in previous
         ]
+        ask_cleared = INPUT_LABEL in previous and INPUT_LABEL not in labels_now
         state[str(number)] = {"labels": list(labels_now)}
         store_json(state_path("labels.json"), state)
-    return edges
+    return edges, ask_cleared
 
 
-def route_label_edges(delivery: str, number: int, edges: list[str]) -> None:
+def route_label_edges(delivery: str, number: int, edges: list[str], held: bool) -> None:
     """Queue the leg that each new status edge of a person names (issue 631).
     The rough status starts the refinement leg on any issue content, and no
     readiness check runs for that spawn; the ready status takes the same
     path as a loop command, whose gate parks an issue whose brief answers no
     class. The report label and the human-only confirmation label trigger
-    nothing, so they name no edge here."""
+    nothing, so they name no edge here. The person-set change is the human
+    act that resets the bounds of the entity (stage 2, the design default
+    that the owner let stand): the wake bounds and the breed bound of every
+    pair that names the issue clear beside the routing, the same reset that
+    a human comment carries, and held names whether the entity holds the
+    needs-owner mark, so the reset removes no label that no entity holds
+    (issue #582).
+    """
+    wake_reset(number, held)
     for label in edges:
         if label == ROUGH_LABEL:
             queue_refinement_issue(delivery, number)
@@ -1550,7 +1704,8 @@ def queue_refinement_issue(delivery: str, number: int) -> None:
     the readiness gate does not run for that spawn; the gate keeps its place
     before every worker start, whatever the label says. The spawn names the
     verified trunk like a worker spawn, and the tool applies a base to a new
-    branch alone, so the state of the branch needs no read here."""
+    branch alone, so the state of the branch needs no read here.
+    """
     enqueue(
         delivery,
         "refinement",
@@ -1569,7 +1724,8 @@ def queue_answered_issue(delivery: str, number: int) -> None:
     the next question or reports the brief final and clears the ask status.
     The spawn takes the branch of the refinement leg whatever the branch
     holds, because the continuation writes no code and opens no pull request,
-    the same rule as the rough edge (machine decision 5)."""
+    the same rule as the rough edge (machine decision 5).
+    """
     cause = (
         f"A person answered on issue {number}, which holds the ask status. "
         "Fold the answers of the thread into the brief of the issue, then ask "
@@ -1586,18 +1742,158 @@ def queue_answered_issue(delivery: str, number: int) -> None:
     )
 
 
+def final_refinement(delivery: str, number: int) -> None:
+    """The ruled agent transition of the cleared ask status (issue 631,
+    stage 2). The refinement continuation cleared the ask status, and its
+    report names the brief final: the human-approved action list rules what
+    follows, all inside the breed bound. The dispatcher writes the ready
+    status itself, the label write that the hook denies to every leg, so
+    the board names the next stage with no human act; the research leg
+    starts on the research branch of the issue, beside the worker branch;
+    and the ready path runs, whose readiness gate parks an issue whose
+    brief answers no class, whatever the continuation reported. The count
+    records the fired transition once: one clean chain of an issue spends
+    one count here and one on the review of its research record, so the
+    default bound of two admits exactly one chain per human act.
+    """
+    if not breed_allowed(number):
+        return
+    advance_ready(number)
+    queue_research_issue(delivery, number)
+    queue_gated_issue(delivery, number, "")
+    breed_count(number)
+
+
+def advance_ready(number: int) -> None:
+    """Write the ready status of a final refinement (issue 631, stage 2).
+    The owner ruled the dispatcher writes the label itself, so the
+    human-only name stays in forge.humanLabels and every leg keeps its
+    denial. The write rides the tea login of the dispatcher, which no hook
+    governs: the hook binds the sessions of agents, and the dispatcher is
+    the loop service. The record of the label state follows the write that
+    landed, so the diff of the poll path reads no new edge in it: the poll
+    cannot see the author of a change, and without the record it would
+    route the write of the dispatcher as the person-set ready edge. A
+    failed write logs and skips the record: the transition still queues
+    its legs, the board alone names no stage, and the next poll reads the
+    state that the forge holds.
+    """
+    if not label_write(number, "--add-labels", READY_LABEL):
+        return
+    with state_lock:
+        state = load_json(state_path("labels.json"), {})
+        entry = state.get(str(number))
+        labels = (
+            [str(name) for name in entry.get("labels") or []]
+            if isinstance(entry, dict)
+            else []
+        )
+        labels = [name for name in labels if name != INPUT_LABEL]
+        if READY_LABEL not in labels:
+            labels.append(READY_LABEL)
+        state[str(number)] = {"labels": labels}
+        store_json(state_path("labels.json"), state)
+
+
+def queue_research_issue(delivery: str, number: int) -> None:
+    """Queue the research leg of one final refinement (issue 631, stage 2).
+    The leg works the research branch of the issue, beside the worker
+    branch of the same transition: the research record and the
+    implementation run in parallel, because the owner ruled no hard gate
+    sits before the worker. The spawn starts the branch at the verified
+    trunk like a worker spawn, resumes no session, and runs never windowed:
+    a chained start names no permission mode. The name of the event carries
+    the suffix of the research, so the second leg of one transition owns
+    its own delivery record beside the gated worker event.
+    """
+    cause = (
+        f"The refinement of issue {number} reported its brief final, and this "
+        "research leg started from it inside the bound. Outline the "
+        "implementation and its feasibility of the refined brief as one record "
+        "on the issue."
+    )
+    enqueue(
+        delivery + "-research",
+        "research",
+        number,
+        RESEARCH_BRANCH.format(n=number),
+        None,
+        "cleared ask status of a final refinement",
+        cause=cause,
+    )
+
+
+def breedgate() -> dict:
+    """The fired agent-chained transitions of the breed bound, one count per entity."""
+    return load_json(state_path("breedgate.json"), {})
+
+
+def breed_allowed(entity: int) -> bool:
+    """True when the entity holds an unspent chained start (issue 631, stage
+    2), the wake bound as the template: at most BREED_LIMIT fired
+    transitions of the agent on one entity until a human act resets. A
+    transition past the bound escalates once, with one comment that names
+    the owner and one needs-owner label, and every later transition of the
+    entity stays quiet.
+    """
+    with state_lock:
+        state = breedgate()
+        entry = state.get(str(entity)) or {}
+        if int(entry.get("starts") or 0) < BREED_LIMIT:
+            return True
+        if entry.get("escalated"):
+            return False
+        entry["escalated"] = True
+        state[str(entity)] = entry
+        store_json(state_path("breedgate.json"), state)
+        escalate = True
+    if escalate:
+        report_breed_bound(entity)
+    return False
+
+
+def breed_count(entity: int) -> None:
+    """Record one fired transition of the entity (issue 631, stage 2). The
+    count records the fired transition, not the legs it queues and not the
+    spawns it reaches: one transition queues the research leg and the
+    worker leg together, and a queued event that fails at spawn still spent
+    the transition, the same honesty as the wake count.
+    """
+    with state_lock:
+        state = breedgate()
+        entry = state.get(str(entity)) or {}
+        entry["starts"] = int(entry.get("starts") or 0) + 1
+        state[str(entity)] = entry
+        store_json(state_path("breedgate.json"), state)
+
+
+def report_breed_bound(entity: int) -> None:
+    """Report that the agent-chained starts of an entity passed the breed bound, and park it."""
+    body = (
+        f"dispatcher: the agent-chained starts of entity {entity} passed their "
+        f"bound of {BREED_LIMIT} transitions without a human act, so no further "
+        "leg starts on its own. jracon: this needs your decision."
+    )
+    log.error("agent-chained starts past the bound: %s", body)
+    post_comment(entity, body)
+    set_needs_owner(entity)
+
+
 # --------------------------------------------------------------- spool
 
 
 class SweepLock:
     """One sweep at a time: the receiver, the timer, and the poller all
     share this lock. A second sweep exits at once, because the first one
-    takes every event file with it."""
+    takes every event file with it.
+    """
 
     def __init__(self) -> None:
+        """Start with no handle, so the lock starts unlocked."""
         self.handle = None
 
     def __enter__(self):
+        """Try to take the exclusive lock. Return True when this run holds it."""
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         self.handle = open(state_path("sweep.lock"), "w")
         try:
@@ -1608,6 +1904,7 @@ class SweepLock:
         return self.handle is not None
 
     def __exit__(self, *_exc) -> None:
+        """Give the lock back and close its handle."""
         if self.handle is not None:
             fcntl.flock(self.handle, fcntl.LOCK_UN)
             self.handle.close()
@@ -1616,17 +1913,20 @@ class SweepLock:
 def pace_ok() -> bool:
     """True when a leg may start now: no leg started inside the spacing. The
     events stay in events/, and the next pass of the sweep timer takes them,
-    so a burst of deliveries starts its legs one pass at a time (issue #225)."""
+    so a burst of deliveries starts its legs one pass at a time (issue #225).
+    """
     last = float(load_json(state_path("pace.json"), {}).get("last") or 0)
     return time.time() - last >= SPAWN_SPACING
 
 
 def pace_spawn() -> None:
+    """Record the time of this spawn attempt, the clock of the spacing."""
     with state_lock:
         store_json(state_path("pace.json"), {"last": time.time()})
 
 
 def sweep() -> None:
+    """Take the queued events under the sweep lock, one spawn attempt per pass."""
     init_state()
     with SweepLock() as locked:
         if not locked:
@@ -1655,10 +1955,12 @@ def sweep() -> None:
 
 
 def move_event(path: Path, target: str) -> None:
+    """Move one event file to a target directory of the state."""
     os.replace(path, state_path(target, path.name))
 
 
 def prune_processed() -> None:
+    """Remove the processed event files past their retention."""
     cutoff = time.time() - PROCESSED_RETENTION_DAYS * 86400
     for path in state_path("processed").glob("*.json"):
         try:
@@ -1671,11 +1973,23 @@ def prune_processed() -> None:
 def process_event(event: dict, path: Path) -> bool:
     """Turn one queued event into at most one spawn attempt. Return True when
     this pass spent its attempt on the event, also an attempt that failed, and
-    False when the event stays queued for a later pass."""
+    False when the event stays queued for a later pass.
+    """
     kind = event.get("kind")
     entity = as_int(event.get("entity")) or 0
     branch = str(event.get("branch") or "")
-    if kind not in ("worker", "nudge", "reviewer", "refinement") or not branch:
+    if (
+        kind
+        not in (
+            "worker",
+            "nudge",
+            "reviewer",
+            "refinement",
+            "research",
+            "research-review",
+        )
+        or not branch
+    ):
         log.warning("event %s has no usable shape, drop", path.name)
         move_event(path, "failed")
         return True
@@ -1712,6 +2026,7 @@ def process_event(event: dict, path: Path) -> bool:
             entity,
             bool(event.get("windowed")),
             runtime,
+            kind,
         )
         # the session record of the branch (issue #524): the envelope of the
         # latest spawn names the transcript UUID that a later worker or
@@ -1738,6 +2053,7 @@ def process_event(event: dict, path: Path) -> bool:
 
 
 def inflight() -> dict:
+    """The in-flight entries of the loop, one record per running branch."""
     return load_json(state_path("inflight.json"), {})
 
 
@@ -1750,7 +2066,8 @@ def claim_slot(branch: str) -> bool:
     the stall grace releases its entry with one comment on its entity (issue
     #665). A listing that fails, names no state, or names no matching
     session changes nothing, so the TTL stays the backstop. An older entry
-    is a crashed leg and is dropped."""
+    is a crashed leg and is dropped.
+    """
     with state_lock:
         entry = inflight().get(branch)
         if entry is None:
@@ -1796,7 +2113,8 @@ def leg_is_dead(entry: dict, state: str) -> bool:
     `failed` and `stopped` name a session that ended of either kind, so
     they release every entry. An empty word answers False: a read that
     fails, and a listing that names no state word keep the entry, and the
-    TTL stays their backstop."""
+    TTL stays their backstop.
+    """
     if not state:
         return False
     windowed = entry.get("windowed")
@@ -1820,7 +2138,8 @@ def leg_is_stalled(entry: dict, branch: str, state: str) -> bool:
     leg_is_dead. An entry that names no entity comments nothing, so it
     holds too. A transcript that the read cannot find answers no progress,
     so the grace judges nothing and the entry holds: a failed read must not
-    release a live leg."""
+    release a live leg.
+    """
     if state != "working":
         return False
     windowed = entry.get("windowed")
@@ -1842,7 +2161,8 @@ def report_stalled_leg(branch: str, entry: dict) -> None:
     that arrived while the block held and were superseded. The comment
     rides the release, and the entry is off the map when it lands, so the
     self-trigger rule of an agent comment releases nothing: the comment
-    starts no leg and wakes nothing."""
+    starts no leg and wakes nothing.
+    """
     entity = as_int(entry.get("entity"))
     if entity is None:
         return
@@ -1878,11 +2198,14 @@ def take_slot(
     entity: int,
     windowed: bool = False,
     runtime=None,
+    kind: str = "",
 ) -> None:
+    """Record the in-flight entry of one branch with its session and its runtime."""
     with state_lock:
         state = inflight()
         state[branch] = {
             "entity": entity,
+            "kind": kind,
             "session": session,
             "session_id": session_id,
             "windowed": windowed,
@@ -1895,6 +2218,7 @@ def take_slot(
 
 
 def release_inflight(branch: str) -> None:
+    """Remove the in-flight entry of one branch, and stop the session that it names."""
     with state_lock:
         state = inflight()
         entry = state.pop(branch, None)
@@ -1908,28 +2232,35 @@ def release_entity(entity: int) -> list:
     """Free every in-flight entry whose entity matches, and return the freed
     entries as (branch, entry) pairs. A comment of the agent login on an
     entity is the declared end of its leg, so the entry no longer blocks the
-    next event of that entity. The TTL stays the backstop for a leg that
-    crashed without a comment. The caller reads the freed entries for the
-    wake rule (issue #525): only the comment that releases an entry is the
-    final comment of a leg, so only that comment may wake the next leg. The
-    dead-session release of a sweep can free the entry of a plain leg inside
-    the delivery window of its final comment (issue #612): the release parks
-    the entry in the wake hold, and this read answers the parked pairs when
-    the map holds no live entry of the entity, so the wake of that comment
-    still lands. The read consumes the parked records of the entity in every
-    case, and it stops no session of a parked pair: the release that parked
-    the entry stopped it already. The comment that frees a live entry may
-    also come from a session that a release freed and could not stop (issue
-    #696): the comment is the declared end of the successor legs of the
-    entity as much as of the leg that wrote it, and no rule tells the two
-    apart, so the release keeps its shape and the entity names the exception
-    (name_stop_fail_release)."""
+    next event of that entity. The research branches are no part of this
+    release (issue 631, stage 2): the research leg and the worker leg of one
+    issue run in parallel on their own branches, and the marked comment
+    alone frees a research entry, so the closing comment of the worker never
+    stops the research mid-run. A research entry whose leg posts no marked
+    comment frees through the dead-session release of the sweep. The TTL
+    stays the backstop for a leg that crashed without a comment. The caller
+    reads the freed entries for the wake rule (issue #525): only the comment
+    that releases an entry is the final comment of a leg, so only that
+    comment may wake the next leg. The dead-session release of a sweep can
+    free the entry of a plain leg inside the delivery window of its final
+    comment (issue #612): the release parks the entry in the wake hold, and
+    this read answers the parked pairs when the map holds no live entry of
+    the entity, so the wake of that comment still lands. The read consumes
+    the parked records of the entity in every case, and it stops no session
+    of a parked pair: the release that parked the entry stopped it already.
+    The comment that frees a live entry may also come from a session that a
+    release freed and could not stop (issue #696): the comment is the
+    declared end of the successor legs of the entity as much as of the leg
+    that wrote it, and no rule tells the two apart, so the release keeps its
+    shape and the entity names the exception (name_stop_fail_release).
+    """
     with state_lock:
         state = inflight()
         free = [
             (branch, entry)
             for branch, entry in state.items()
             if as_int(entry.get("entity")) == entity
+            and not branch.startswith(RESEARCH_PREFIX)
         ]
         for branch, _ in free:
             state.pop(branch)
@@ -1945,6 +2276,69 @@ def release_entity(entity: int) -> list:
     return held
 
 
+def release_research(entity: int) -> list:
+    """Free the in-flight entries of the research branches of one entity
+    (issue 631, stage 2), and return the freed entries as (branch, entry)
+    pairs. The research mark routes here: a comment of the agent login that
+    begins with the mark is the record of a research leg or the verdict of
+    its adversarial review, and it declares the end of that leg alone. The
+    plain entries of the entity stay, so the worker leg of the same issue
+    keeps its slot and its session whatever the research side posts. The
+    wake hold answers nothing here: a parked pair of a dead research session
+    belongs to the wake rule, and the mark starts no wake.
+    """
+    with state_lock:
+        state = inflight()
+        free = [
+            (branch, entry)
+            for branch, entry in state.items()
+            if as_int(entry.get("entity")) == entity
+            and branch.startswith(RESEARCH_PREFIX)
+        ]
+        for branch, _ in free:
+            state.pop(branch)
+        if free:
+            store_json(state_path("inflight.json"), state)
+    for branch, entry in free:
+        log.info("marked comment on entity %s released branch %s", entity, branch)
+        stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
+    return free
+
+
+def research_record_comment(number: int, delivery: str) -> None:
+    """Route the marked comment of the agent login on one entity (issue 631,
+    stage 2): the research leg posted its record, or the adversarial review
+    posted its verdict. The mark frees the research entries of the entity,
+    and each freed entry of the research kind starts one adversarial review
+    inside the breed bound; a freed entry of the review kind chains nothing,
+    so the verdict ends its own thread and the person reads record and
+    verdict as the last words. The eligibility rides the freed entry, the
+    same rule as the wake: a marked comment that frees no research entry
+    starts nothing, so a stray mark of a confused leg stays quiet.
+    """
+    for branch, entry in release_research(number):
+        if str(entry.get("kind") or "") != "research":
+            continue
+        if not breed_allowed(number):
+            return
+        cause = (
+            f"The research record of issue {number} started this adversarial "
+            "review. Attack each approach of the record comment of this issue: "
+            "name what breaks it, what it costs, and what it misses, and post "
+            "one verdict comment that begins with the research mark."
+        )
+        if enqueue(
+            delivery + "-review",
+            "research-review",
+            number,
+            branch,
+            None,
+            "research record comment",
+            cause=cause,
+        ):
+            breed_count(number)
+
+
 def name_stop_fail_release(entity: int, freed: list) -> None:
     """One comment on the entity of a release that ran under a recorded stop
     failure (issue #696): a comment of the agent login released in-flight
@@ -1957,7 +2351,8 @@ def name_stop_fail_release(entity: int, freed: list) -> None:
     record whose session sits among the freed entries: the release that wrote
     that record freed the failed session itself, and the exception names a
     successor of it, not the failed session. A record past the window answers
-    nothing, and the read prunes the expired records of every entity."""
+    nothing, and the read prunes the expired records of every entity.
+    """
     stopped = {str(entry.get("session_id") or "") for _, entry in freed}
     records = [
         record
@@ -1991,7 +2386,8 @@ def background_sessions(entry=None) -> list[tuple[str, str]]:
     in-flight entry that predates the id: it bridges the session name that
     an old spawn envelope recorded and the stop call that ends the session
     (issue #144). An entry of the tier names the config directory of its
-    leg, and the listing runs against that harness instance (claude_env)."""
+    leg, and the listing runs against that harness instance (claude_env).
+    """
     try:
         result = subprocess.run(
             [CLAUDE, "agents", "--json"],
@@ -2040,7 +2436,8 @@ def session_state(session_id: str, entry=None) -> str:
     prints no JSON list, or names no matching entry answers "", and the
     caller treats "" as unknown: a failed read must not release a live leg.
     The entry names the config directory of its leg under the tier, and the
-    listing runs against that harness instance (claude_env)."""
+    listing runs against that harness instance (claude_env).
+    """
     try:
         result = subprocess.run(
             [CLAUDE, "agents", "--json", "--all"],
@@ -2091,7 +2488,8 @@ def stop_session(session, session_id, branch: str, entry=None) -> None:
     release ends the sandbox half of the leg after the session stopped
     (teardown_leg_runtime). A stop that fails leaves its session live, and
     the failed stop names itself on the entity of the leg (report_stop_fail,
-    issue #696)."""
+    issue #696).
+    """
     if session_id:
         ids = [str(session_id)]
     elif session:
@@ -2129,7 +2527,8 @@ def report_stop_fail(
     STOPFAIL_MARK, so the self-trigger rule of its own delivery releases
     nothing. An entry that names no entity comments nothing and records
     nothing: the journal alone holds the failure, the same shape as the stall
-    report."""
+    report.
+    """
     entity = as_int((entry or {}).get("entity"))
     log.error(
         "the stop of session %s of branch %s failed, the session stays live: %s",
@@ -2159,7 +2558,8 @@ def stop_by_id(session_id: str, branch: str, entry=None) -> None:
     with the entry either way, so the failure names itself on the entity of
     the leg (report_stop_fail, issue #696): a session that stays live can
     still finish its turn and comment on its entity, and the entity names the
-    release that such a comment causes."""
+    release that such a comment causes.
+    """
     try:
         result = subprocess.run(
             [CLAUDE, "stop", session_id],
@@ -2184,6 +2584,7 @@ def stop_by_id(session_id: str, branch: str, entry=None) -> None:
 
 
 def record_link(pr: int, issue) -> None:
+    """Record the issue number of one pull request in the link map of the loop."""
     with state_lock:
         links = load_json(state_path("links.json"), {})
         links[str(pr)] = issue
@@ -2194,6 +2595,7 @@ def record_link(pr: int, issue) -> None:
 
 
 def branch_sessions() -> dict:
+    """The session records of the branches, one record per branch."""
     return load_json(state_path("sessions.json"), {})
 
 
@@ -2209,7 +2611,8 @@ def record_session(
     the entry of the branch ends, because the record names the latest
     transcript alone and a stale entry would resume a session that a whole
     leg of work predates. The config directory of the tier rides the record,
-    so a resume reads the transcript from the harness instance of the leg."""
+    so a resume reads the transcript from the harness instance of the leg.
+    """
     with state_lock:
         state = branch_sessions()
         if uuid:
@@ -2237,7 +2640,8 @@ def transcript_path(worktree: str, uuid: str, config_dir: str = ""):
     directory of its branch, so that root replaces the home of the user. A
     name over 200 characters takes a truncated form with a hash suffix that
     this function does not derive: it answers None, and the caller treats
-    the transcript as absent."""
+    the transcript as absent.
+    """
     if not worktree or not uuid:
         return None
     name = re.sub(r"[^A-Za-z0-9]", "-", worktree)
@@ -2249,7 +2653,8 @@ def transcript_path(worktree: str, uuid: str, config_dir: str = ""):
 
 def transcript_exists(worktree: str, uuid: str, config_dir: str = "") -> bool:
     """True when the harness holds the transcript of one session. A
-    transcript that the 30-day cleanup removed answers False."""
+    transcript that the 30-day cleanup removed answers False.
+    """
     path = transcript_path(worktree, uuid, config_dir)
     if path is None:
         return False
@@ -2269,7 +2674,8 @@ def session_progress(branch: str) -> float:
     the tier, so the read derives the same path the resume reads. An entry
     that predates the record, and a transcript that the 30-day cleanup
     removed, answer 0.0, and the caller treats that as no readable
-    progress: the grace judges nothing, and the ttl stays the backstop."""
+    progress: the grace judges nothing, and the ttl stays the backstop.
+    """
     record = branch_sessions().get(branch)
     if not isinstance(record, dict):
         return 0.0
@@ -2293,7 +2699,8 @@ def resume_uuid(branch: str) -> str:
     session keeps its launch flags, so the waiting mode of a windowed launch
     would hang an unattended leg that the owner does not watch. A record
     whose transcript is gone resumes nothing, so the leg starts fresh with
-    the full brief."""
+    the full brief.
+    """
     entry = branch_sessions().get(branch)
     if not isinstance(entry, dict):
         return ""
@@ -2309,6 +2716,7 @@ def resume_uuid(branch: str) -> str:
 
 
 def redgate() -> dict:
+    """The red-gate state, one bound counter per pull request."""
     return load_json(state_path("redgate.json"), {})
 
 
@@ -2327,7 +2735,8 @@ def gate_delivery(
     scan, which pays one head-sha read per open ai/ pull request. The
     named form trusts the name over the commit, so a stale conclusion of an
     older commit of the named pull request reaches gate_red, and its bound
-    limits what it starts (machine decision 31 of the README)."""
+    limits what it starts (machine decision 31 of the README).
+    """
     if not sha or state not in (RED_STATE, GREEN_STATE):
         return
     if number is not None or branch:
@@ -2352,7 +2761,8 @@ def gate_red(number: int, head: str, sha: str, delivery: str) -> None:
     request clears the entry, so the next red gate gets a fresh bound. The
     count records the queued leg, not the spawned one: an event that fails
     at spawn still spends one nudge, which keeps the bound honest about
-    how often the loop tried."""
+    how often the loop tried.
+    """
     with state_lock:
         state = redgate()
         entry = state.get(str(number)) or {}
@@ -2396,7 +2806,8 @@ def gate_red(number: int, head: str, sha: str, delivery: str) -> None:
 
 def gate_green(number: int) -> None:
     """End the red episode of a pull request: a later red gate starts a
-    fresh bound."""
+    fresh bound.
+    """
     with state_lock:
         state = redgate()
         if state.pop(str(number), None) is not None:
@@ -2404,6 +2815,7 @@ def gate_green(number: int) -> None:
 
 
 def report_redgate_bound(number: int) -> None:
+    """Report that the gate of a pull request stayed red past the nudge bound, and park it."""
     body = (
         f"dispatcher: the gate of pull request {number} stayed red after "
         f"{REDGATE_LIMIT} nudge legs, so no further leg starts on its own. "
@@ -2420,13 +2832,15 @@ def report_redgate_bound(number: int) -> None:
 
 
 def wakegate() -> dict:
+    """The wake state, one spent count per entity pair."""
     return load_json(state_path("wakegate.json"), {})
 
 
 def wakehold() -> list:
     """The parked entries of the dead-session release (issue #612), one record
     per freed entry: the entity, the branch, the entry itself, and the time of
-    the release."""
+    the release.
+    """
     held = load_json(state_path("wakehold.json"), [])
     return held if isinstance(held, list) else []
 
@@ -2434,7 +2848,8 @@ def wakehold() -> list:
 def wake_hold_fresh(record: dict) -> bool:
     """True when one parked record sits inside the wake window (issue #612).
     A record older than the window answers no comment, so a late stray
-    comment wakes no leg."""
+    comment wakes no leg.
+    """
     try:
         return time.time() - float(record.get("since") or 0) < WAKE_HOLD
     except (TypeError, ValueError):
@@ -2449,7 +2864,8 @@ def hold_wake(entity: int, branch: str, entry: dict) -> None:
     release_entity folds the parked pairs in when the in-flight map holds no
     live entry of the entity. The record answers the first comment of the
     agent login on the entity and lives no longer than the wake window, so
-    the record of one release wakes no leg that a later comment names."""
+    the record of one release wakes no leg that a later comment names.
+    """
     with state_lock:
         records = [record for record in wakehold() if wake_hold_fresh(record)]
         records.append(
@@ -2475,7 +2891,8 @@ def take_wake_hold(entity: int) -> list:
     login that frees a live entry of the same entity spends the record too,
     because that comment matched a live leg and the parked entry names a leg
     that already ended. The read prunes the expired records of every entity,
-    so the file holds only the open windows."""
+    so the file holds only the open windows.
+    """
     with state_lock:
         records = wakehold()
         fresh = [record for record in records if wake_hold_fresh(record)]
@@ -2495,7 +2912,8 @@ def take_wake_hold(entity: int) -> list:
 def stopfail() -> dict:
     """The released sessions whose stop failed (issue #696), one list of
     records per entity: the session id, the branch, the reason of the failed
-    stop, and the time of it."""
+    stop, and the time of it.
+    """
     held = load_json(state_path("stopfail.json"), {})
     return held if isinstance(held, dict) else {}
 
@@ -2503,7 +2921,8 @@ def stopfail() -> dict:
 def stop_fail_fresh(record: dict) -> bool:
     """True when one stop-failure record sits inside the window (issue #696).
     A record older than the window answers nothing: a session that the
-    harness ended long ago names no release of its entity."""
+    harness ended long ago names no release of its entity.
+    """
     try:
         return time.time() - float(record.get("since") or 0) < STOPFAIL_HOLD
     except (TypeError, ValueError):
@@ -2513,7 +2932,8 @@ def stop_fail_fresh(record: dict) -> bool:
 def prune_stop_fail(records: dict) -> dict:
     """The stop-failure records with every expired record gone (issue #696):
     the read keeps only the open windows and drops every key that no record
-    fills, the same prune as the wake hold."""
+    fills, the same prune as the wake hold.
+    """
     fresh = {}
     for key, value in records.items():
         kept = (
@@ -2532,7 +2952,8 @@ def record_stop_fail(entity: int, session_id: str, branch: str, reason: str) -> 
     record. The record names the session for the exception of a later
     release, and the window of the record bounds how long a comment of the
     session can change what the dispatcher says about a release of its
-    entity."""
+    entity.
+    """
     with state_lock:
         records = prune_stop_fail(stopfail())
         mine = [
@@ -2557,7 +2978,8 @@ def stop_fail_records(entity: int) -> list:
     prunes the expired records of every entity, and it consumes nothing: a
     released session can post more than one comment after its release, and
     every comment of the agent login on the entity that releases in-flight
-    entries names the exception while the window holds."""
+    entries names the exception while the window holds.
+    """
     with state_lock:
         records = stopfail()
         fresh = prune_stop_fail(records)
@@ -2571,7 +2993,8 @@ def pull_body(number: int) -> str:
     """The body of a pull request, or the empty string when the read fails.
     The Refs reader of the wake needs it (issue #525). A failed read makes
     the wake find no target, and the no-target comment names the pull
-    request, so the failure stays visible."""
+    request, so the failure stays visible.
+    """
     try:
         pull = tea_read("pulls", str(number))
     except (OSError, ValueError, subprocess.SubprocessError) as err:
@@ -2588,7 +3011,8 @@ def wake_released(entity: int, freed: list, delivery: str) -> None:
     pull request: the composition handoff. A release that freed a reviewer
     entry beside a worker entry rules by the reviewer entry, because the
     worker entry of the same release is the debris of a crashed leg. One
-    wake per comment: no path here queues a second event."""
+    wake per comment: no path here queues a second event.
+    """
     if any(branch.startswith(REVIEWER_PREFIX) for branch, _ in freed):
         wake_verdict(entity, delivery)
         return
@@ -2601,7 +3025,8 @@ def wake_verdict(pr: int, delivery: str) -> None:
     """The verdict continuation (issue #525): wake the worker nudge of the
     pull request whose reviewer verdict released its branch. The pair of the
     bound is the pull request on both sides, so a verdict-and-fix cycle on
-    one pull request spends one bound."""
+    one pull request spends one bound.
+    """
     head = pr_head(pr)
     if not head.startswith(AI_PREFIX):
         report_no_wake(
@@ -2632,7 +3057,8 @@ def wake_handoff(entity: int, branch: str, delivery: str) -> None:
     keyword of the open pull request of the released branch names. A closing
     keyword names the work of the same branch, so it wakes nothing (issue
     #356, L7). The target queues through the branch-state rule of a human
-    comment on an issue, readiness gate included."""
+    comment on an issue, readiness gate included.
+    """
     linked, _head = open_ai_pull_on_branch(branch)
     if linked is None:
         report_no_wake(entity, f"branch {branch} holds no open pull request")
@@ -2662,7 +3088,8 @@ def wake_allowed(waker: int, target: int) -> bool:
     (issue #525), the red-gate rule as the template: at most WAKE_LIMIT
     agent wakes per entity pair until a human act resets. A wake past the
     bound escalates once, with one comment that names the owner and one
-    needs-owner label, and every later wake of the pair stays quiet."""
+    needs-owner label, and every later wake of the pair stays quiet.
+    """
     key = f"{waker}-{target}"
     with state_lock:
         state = wakegate()
@@ -2683,7 +3110,8 @@ def wake_allowed(waker: int, target: int) -> bool:
 def wake_count(waker: int, target: int) -> None:
     """Record one queued wake of the pair (issue #525). The count records
     the queue, not the spawn, so the bound stays honest about how often the
-    loop tried, the same rule as the red gate."""
+    loop tried, the same rule as the red gate.
+    """
     with state_lock:
         state = wakegate()
         key = f"{waker}-{target}"
@@ -2698,13 +3126,17 @@ def wake_reset(entity: int, held: bool) -> None:
     or the closure of its pull request, clears the bound of every pair that
     names the entity and removes the needs-owner label of each waker, so the
     next wake of each cleared pair gets a fresh bound and no thread shows an
-    open stop after the person acted. The entity itself loses its label only
-    when it holds one: the caller passes the label state from the delivery
-    or the listing that carried the comment, so a human comment on an entity
-    that never stopped writes no label change (issue #582). The removal of
-    each waker stays unconditional, because the wakegate state cannot see a
-    label that a red-gate trip set on a waker, and a pair names the entity
-    only after a wake spent it."""
+    open stop after the person acted. The same act clears the breed bound of
+    the entity (issue 631, stage 2): the chained transitions count against
+    the human acts of their entity, and a person-set label edge reaches this
+    reset through the routing of its edge. The entity itself loses its label
+    only when it holds one: the caller passes the label state from the
+    delivery or the listing that carried the comment, so a human comment on
+    an entity that never stopped writes no label change (issue #582). The
+    removal of each waker stays unconditional, because the wakegate state
+    cannot see a label that a red-gate trip set on a waker, and a pair names
+    the entity only after a wake spent it.
+    """
     with state_lock:
         state = wakegate()
         keys = [key for key in state if str(entity) in key.split("-")]
@@ -2713,6 +3145,10 @@ def wake_reset(entity: int, held: bool) -> None:
             state.pop(key)
         if keys:
             store_json(state_path("wakegate.json"), state)
+        breed = breedgate()
+        if str(entity) in breed:
+            breed.pop(str(entity))
+            store_json(state_path("breedgate.json"), breed)
     for waker in wakers:
         clear_needs_owner(waker)
     if held:
@@ -2720,6 +3156,7 @@ def wake_reset(entity: int, held: bool) -> None:
 
 
 def report_wake_bound(waker: int, target: int) -> None:
+    """Report that the agent wakes of one pair passed the bound, and park the waker."""
     body = (
         f"dispatcher: the wake from entity {waker} to entity {target} passed its "
         f"bound of {WAKE_LIMIT} agent wakes without a human act, so no further leg "
@@ -2731,6 +3168,7 @@ def report_wake_bound(waker: int, target: int) -> None:
 
 
 def report_no_wake(entity: int, reason: str) -> None:
+    """Report that the final comment of a leg named a wake that no rule derives."""
     body = (
         f"dispatcher: the final comment of the leg on entity {entity} began with "
         f"{WAKE_COMMAND}, but no wake target derives from it: {reason}. No leg woke. "
@@ -2753,7 +3191,8 @@ def refresh_clone() -> bool:
     the sweep verifies the base itself: no fetch, no spawn. The fetch also
     gives the reviewer branch the fresh tip it points at. The retries
     follow the spawn schedule, so a short outage costs no leg; an outage
-    that outlasts them fails the event loudly instead."""
+    that outlasts them fails the event loudly instead.
+    """
     main = Path.home() / "projects" / PROJECT_DIR / "main"
     if not main.is_dir():
         log.error("no project clone at %s, so no base can be verified", main)
@@ -2792,7 +3231,8 @@ def serving_trunk() -> str:
     fetch of the project tool, so the answer must name a branch the sweep
     verified. An empty answer (no origin/HEAD, a failed read) names no
     trunk: the caller then passes no base flag, and the spawn keeps its own
-    guard."""
+    guard.
+    """
     if TRUNK:
         return TRUNK
     main = Path.home() / "projects" / PROJECT_DIR / "main"
@@ -2815,7 +3255,8 @@ def report_stale_base(kind: str, entity: int, branch: str) -> None:
     """Tell the entity that a leg did not start, because the clone could not
     reach origin. Loud instead of silent: the spawn of a stale base was the
     three-person-hour failure mode of issue #100. A new comment or push
-    requeues the leg once the host fetches again."""
+    requeues the leg once the host fetches again.
+    """
     body = (
         f"dispatcher: the {kind} leg on {branch} did not start. The fetch of the project "
         "clone failed after every retry, so the base of the branch could not be verified "
@@ -2833,7 +3274,8 @@ def prepare_review_branch(branch: str, head: str) -> None:
     and the forge hook then stops every later push of the worker with a
     prompt, which a headless leg cannot answer. The upstream lets the
     reviewer pull the tip itself. The refs are current here: the sweep
-    fetched the clone before this call (refresh_clone)."""
+    fetched the clone before this call (refresh_clone).
+    """
     main = Path.home() / "projects" / PROJECT_DIR / "main"
 
     def git(*args: str) -> subprocess.CompletedProcess:
@@ -2855,7 +3297,8 @@ def tea_read(*args: str):
     the leg to its own read of the entity. The sentence of the empty set is
     no failure (issue #421): a list verb answers it with exit 0, and the
     read treats it as the empty list, so the payload of an empty comment
-    set stays a payload."""
+    set stays a payload.
+    """
     out = subprocess.run(
         [TEA, *args, "--output", "json", "--repo", REPO],
         capture_output=True,
@@ -2873,8 +3316,9 @@ def tea_read(*args: str):
 
 def entity_payload(kind: str, entity: int, issue) -> dict:
     """Fetch the entity of a leg at spawn time, after the fetch of the clone
-    and before the spawn command (issue #311). A worker or refinement leg
-    reads its issue with its comments. A nudge or reviewer leg reads the
+    and before the spawn command (issue #311). A worker, refinement,
+    research, or research-review leg reads its issue with its comments. A
+    nudge or reviewer leg reads the
     pull request, its
     comments, its review comments, and the linked issue with its comments
     when the number resolves: the event carries it, or the closing keyword
@@ -2883,12 +3327,13 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
     read time, the rendered reads, the linked issue, and the cut reason:
     an empty reason fits, "unavailable" names a failed fetch or an answer
     that holds no JSON, and "cap" names a payload past PAYLOAD_LIMIT. A cut
-    answer carries no reads, and the prompt names the cut instead."""
+    answer carries no reads, and the prompt names the cut instead.
+    """
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     reads = []
     linked = None
     try:
-        if kind in ("worker", "refinement"):
+        if kind in ("worker", "refinement", "research", "research-review"):
             reads.append(
                 (
                     f"tea issues {entity} --comments",
@@ -2935,7 +3380,8 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
 def payload_cut_note(payload: dict) -> str:
     """The sentence that names a cut payload (issue #311). The cut is whole,
     and the sentence says why, so the leg knows why it must read the entity
-    itself."""
+    itself.
+    """
     if payload.get("cut") == "cap":
         reason = f"the payload passed the size cap of {PAYLOAD_LIMIT} bytes"
     else:
@@ -2945,7 +3391,8 @@ def payload_cut_note(payload: dict) -> str:
 
 def payload_tail(payload: dict) -> str:
     """The payload block at the end of a prompt, with one delimiter on each
-    side, so the leg knows which bytes are data (issue #311)."""
+    side, so the leg knows which bytes are data (issue #311).
+    """
     if payload.get("cut"):
         return ""
     return (
@@ -2963,7 +3410,8 @@ def prompt_stop(windowed: bool, entity_word: str) -> str:
     answer, and only a denial blocks it. The windowed variant also rules the
     park (issue #505): the leg asks its park question in the session, it
     posts no park comment while it waits, and a session that ends with no
-    answer falls back to the park comment of the factory skill."""
+    answer falls back to the park comment of the factory skill.
+    """
     if windowed:
         return (
             "This leg runs windowed: a person watches the view window of this session "
@@ -2994,7 +3442,8 @@ def resume_note(resume: str, changed: str) -> str:
     already read, and it must know that its denial history came with it: a
     command that the prior leg saw denied may be allowed now, because the
     permission rules may have changed since it ran. changed names where the
-    delta since the prior leg sits."""
+    delta since the prior leg sits.
+    """
     if not resume:
         return ""
     return (
@@ -3013,7 +3462,8 @@ def trunk_sentences() -> str:
     branch of the repository (issue #571). The catch-up merge of the worker
     role pulls the serving trunk, so a leg of such an instance must know the
     name. An instance that serves the default branch names no trunk, so its
-    prompts keep the single-trunk shape of the skill."""
+    prompts keep the single-trunk shape of the skill.
+    """
     if not TRUNK:
         return ""
     return (
@@ -3026,7 +3476,8 @@ def trunk_sentences() -> str:
 def issue_source(entity: int, payload: dict, resume: str) -> str:
     """The entity payload sentences of a leg that works an issue: the payload
     read, or the cut fallback, and the sentences of a resumed leg (issue
-    #311, issue #524). The worker leg and the refinement leg share them."""
+    #311, issue #524). The worker leg and the refinement leg share them.
+    """
     if payload.get("cut"):
         source = (
             payload_cut_note(payload)
@@ -3053,7 +3504,8 @@ def report_label_sentence(issue) -> str:
     forge replaces the status that the issue holds through the exclusivity
     of the status scope. A nudge leg works a pull request, so the sentence
     names the issue of the payload when it resolves, and the issue that the
-    body of the pull request names when it does not."""
+    body of the pull request names when it does not.
+    """
     target = (
         f"issue {issue}"
         if issue
@@ -3070,6 +3522,7 @@ def report_label_sentence(issue) -> str:
 def worker_prompt(
     entity: int, branch: str, payload: dict, windowed: bool = False, resume: str = ""
 ) -> str:
+    """The brief of a worker leg: the entity source, the worker role rules, and the payload tail."""
     source = issue_source(entity, payload, resume)
     pull_base = (
         f"Open the pull request against the serving trunk {TRUNK} with "
@@ -3091,6 +3544,11 @@ def worker_prompt(
         + report_label_sentence(entity)
         + "The body must hold "
         f"the owner brief of the factory skill, one Closes line for issue {entity}, and the test evidence. "
+        "When a park comment of this leg lands on the issue, whether the leg parks at "
+        "once or the person ended a windowed session with no answer, write the ask "
+        f"status {INPUT_LABEL} beside it with: tea issues edit {entity} --add-labels "
+        f"{INPUT_LABEL}, so a plain answer of a person starts the refinement "
+        "continuation that folds it. "
         "Stop after you comment on the issue with the pull request number and what you verified. "
         + prompt_stop(windowed, "issue")
         + payload_tail(payload)
@@ -3111,7 +3569,11 @@ def refinement_prompt(
     the ask status starts the same leg as a continuation (machine decision
     36): the cause names the answers of a person on the thread, the leg folds
     them into the brief, and its report either asks the next question or
-    names the brief final and clears the ask status."""
+    names the brief final and clears the ask status. The clear is an edge
+    itself (stage 2): the ruled chain of the dispatcher starts from it, so
+    the prompt names what follows, and the leg knows that its clear is not
+    the last word of the thread.
+    """
     source = issue_source(entity, payload, resume)
     started = (
         f"{cause} "
@@ -3129,8 +3591,10 @@ def refinement_prompt(
         ask_rule += (
             "When the report asks no question, the brief is final: clear the ask "
             f"status with: tea issues edit {entity} --remove-labels {INPUT_LABEL}, so "
-            "the board names no wait that ended. The next stage stays with a person: "
-            "the ready status runs the gate and the worker. "
+            "the board names no wait that ended. The clear is the edge of the next "
+            "stage, and the dispatcher takes it from there, inside the bound of "
+            "issue 631: it writes the ready status itself, runs the readiness gate, "
+            "starts the worker leg, and starts one research leg on this issue. "
         )
     ask_rule += "The hook allows the ask status and the report label, and it denies every human-only label. "
     return (
@@ -3157,6 +3621,92 @@ def refinement_prompt(
     )
 
 
+def research_prompt(entity: int, branch: str, payload: dict, cause: str = "") -> str:
+    """The brief of a research leg (issue 631, stage 2). The cleared ask
+    status of a final refinement started the leg inside the breed bound, and
+    the leg writes no code: it outlines the implementation and its
+    feasibility of the refined brief as one record comment on its issue.
+    The record begins with the research mark, the word that tells the
+    dispatcher that the record sits: the marked comment frees the research
+    entry of the branch and starts one adversarial review of the approaches,
+    inside the same bound. The leg resumes no session, so a repeated
+    research run reads the issue fresh, and it runs never windowed, because
+    a chained start names no permission mode.
+    """
+    source = issue_source(entity, payload, "")
+    started = (
+        cause + " "
+        if cause
+        else f"The final refinement of issue {entity} started this leg. "
+        "Outline the implementation and its feasibility of the refined brief. "
+    )
+    return (
+        f"You are a research leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
+        f"Work issue {entity} of this repository. "
+        + started
+        + "This leg writes no code. Do not commit, do not push, and do not open a pull request. "
+        "Read the refined brief of the issue and its thread, then outline each viable approach "
+        "for the implementation: what the approach builds on, what it costs, and where it risks "
+        "failure. Keep the record short enough that a person reads it in one sitting. "
+        + source
+        + "Follow the factory skill, role worker, with the deltas of the research role: "
+        "no code, one record. "
+        "Post one record comment on the issue that holds your approaches. Begin the comment "
+        f"with the research mark {RESEARCH_MARK} as its first word, so the dispatcher starts "
+        "the adversarial review of your approaches and a person reads record and verdict. "
+        "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
+        "substitution, no shell variable. "
+        "Stop after the record comment. "
+        + prompt_stop(False, "issue")
+        + payload_tail(payload)
+    )
+
+
+def research_review_prompt(
+    entity: int, branch: str, payload: dict, cause: str = ""
+) -> str:
+    """The brief of the adversarial review of a research record (issue 631,
+    stage 2). The marked record comment of the research leg started this
+    leg inside the breed bound. The review attacks each approach of the
+    record and posts one verdict comment that begins with the same mark: a
+    marked verdict frees the review entry of the branch and chains nothing,
+    so the person reads record and verdict as the last words of the thread.
+    The review writes no code and fixes nothing: it names what breaks each
+    approach, what it costs, and what it misses. The leg resumes no session,
+    because an adversarial review reads independently of the author it
+    attacks.
+    """
+    source = issue_source(entity, payload, "")
+    started = (
+        cause + " "
+        if cause
+        else f"The research record of issue {entity} started this leg. "
+        "Attack each approach of the record comment. "
+    )
+    return (
+        f"You are an adversarial review leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
+        f"Work issue {entity} of this repository. "
+        + started
+        + "This leg writes no code and fixes nothing. Do not commit, do not push, and do not "
+        "open a pull request. "
+        "Read the research record comment of the issue, the comment that begins with the "
+        f"research mark {RESEARCH_MARK}, then attack each approach it outlines: name what "
+        "breaks it, what it costs, and what it misses. Weigh the approaches against each "
+        "other, and name the one you would implement and why. "
+        + source
+        + "Follow the factory skill, role worker, with the deltas of the review of research: "
+        "no code, one verdict. "
+        "Post one verdict comment on the issue that holds your findings. Begin the comment "
+        f"with the research mark {RESEARCH_MARK} as its first word, so the dispatcher reads "
+        "the end of this review thread and chains nothing. "
+        "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
+        "substitution, no shell variable. "
+        "Stop after the verdict comment. "
+        + prompt_stop(False, "issue")
+        + payload_tail(payload)
+    )
+
+
 def nudge_prompt(
     entity: int,
     branch: str,
@@ -3165,6 +3715,7 @@ def nudge_prompt(
     windowed: bool = False,
     resume: str = "",
 ) -> str:
+    """The brief of a nudge leg: the cause, the entity source of the pull request, and the nudge rules."""
     cause = cause or f"A person asked for more work on pull request {entity}. "
     if payload.get("cut"):
         source = (
@@ -3217,6 +3768,7 @@ def nudge_prompt(
 
 
 def reviewer_prompt(entity: int, branch: str, issue, payload: dict) -> str:
+    """The brief of a reviewer leg: the read steps of the entity, the review rules, and the verdict form."""
     if payload.get("cut"):
         issue_part = (
             f"its issue {issue}, with: tea issues {issue} --comments"
@@ -3279,7 +3831,8 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
     linked issue of both and the nudge branch, the same fields the event
     path records at enqueue time. A pull read that fails fails the command,
     because the nudge prompt would name no branch. The hand spawner must see
-    the failure, not paste a broken brief."""
+    the failure, not paste a broken brief.
+    """
     if kind == "worker":
         payload = entity_payload(kind, entity, None)
         sys.stdout.write(
@@ -3290,6 +3843,18 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
         payload = entity_payload(kind, entity, None)
         sys.stdout.write(
             refinement_prompt(entity, WORKER_BRANCH.format(n=entity), payload)
+        )
+        return 0
+    if kind == "research":
+        payload = entity_payload(kind, entity, None)
+        sys.stdout.write(
+            research_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
+        )
+        return 0
+    if kind == "research-review":
+        payload = entity_payload(kind, entity, None)
+        sys.stdout.write(
+            research_review_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
         )
         return 0
     try:
@@ -3331,18 +3896,24 @@ def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=F
     A worker, nudge, or refinement leg of a branch with a recorded session
     resumes it (issue #524): the prompt carries the sentences of a resumed
     leg, and the command carries --resume with the transcript UUID. A
-    reviewer leg and a windowed leg resume nothing — the reviewer reads
-    independently, and a resumed session keeps its launch flags, so the
+    reviewer leg, a research leg, a research-review leg, and a windowed leg
+    resume nothing — the reviewer and the adversarial review read
+    independently, the research leg reads its issue fresh for the token cost
+    that dedicated it (issue 631, stage 4), and a resumed session keeps its
+    launch flags, so the
     waiting mode of a windowed launch may never reach a session that a plain
     leg started under dontAsk (machine decision 29 of the README). The
-    refinement leg is never windowed (machine decision 34), and its spawn
+    refinement leg is never windowed (machine decision 34), and neither is a
+    research leg nor its review, because a chained start names no permission
+    mode. The research spawn
     names the verified trunk like a worker spawn, because the tool applies a
     base to a new branch alone.
 
     Under the sandbox tier (issue 607) the runtime names the per-leg state
     of the branch — the harness config directory, the agent socket, the
     template instances — and None answers a spawn of the code before the
-    tier, so the caller records only what exists."""
+    tier, so the caller records only what exists.
+    """
     payload = entity_payload(kind, entity, issue)
     resume = ""
     if kind in ("worker", "nudge", "refinement") and not windowed:
@@ -3359,6 +3930,16 @@ def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=F
         elif kind == "refinement":
             prompt, plan = (
                 refinement_prompt(entity, branch, payload, resume, cause),
+                WORKER_PLAN,
+            )
+        elif kind == "research":
+            prompt, plan = (
+                research_prompt(entity, branch, payload, cause),
+                WORKER_PLAN,
+            )
+        elif kind == "research-review":
+            prompt, plan = (
+                research_review_prompt(entity, branch, payload, cause),
                 WORKER_PLAN,
             )
         else:
@@ -3378,17 +3959,20 @@ def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=F
         "--permission-mode",
         WINDOWED_PERMISSION_MODE if windowed else PERMISSION_MODE,
     ]
-    if kind in ("worker", "refinement"):
-        # the serving trunk (issue #571, issue #637): the worker branch and
-        # the refinement branch start at the tip of the trunk, which rule 4
+    if kind in ("worker", "refinement", "research"):
+        # the serving trunk (issue #571, issue #637): the worker branch, the
+        # refinement branch, and the research branch start at the tip of the
+        # trunk, which rule 4
         # verified with its own fetch before this call. --verified-trunk
         # asserts that verification, so the project tool runs no fetch of
         # its own — the sandbox tier denies that fetch by design (issue
         # #607), and the old unnamed spawn exited 12 on every new branch.
         # The flag records no projectBase, and an instance that cannot name
         # its trunk passes no base, so the spawn keeps its own guard. A nudge
-        # branch exists already, and rule 6 prepares the reviewer branch, so
-        # neither names a base; on the worktree of an existing branch the
+        # branch exists already, rule 6 prepares the reviewer branch, and the
+        # research-review branch of an issue exists through the research leg
+        # that ran on it, so none of the three names a base; on the worktree
+        # of an existing branch the
         # tool applies no base, so the flag of a refinement branch is inert
         # there
         trunk = serving_trunk()
@@ -3418,29 +4002,34 @@ def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=F
                 )
                 time.sleep(delay)
         return code, envelope, None, failure_cause
-    # the sandbox tier (issue 607): the spawn starts a leg-unit template
-    # instance on the system manager, whose properties the tier module
-    # authored (modules/services/sandbox-tier.nix). The per-spawn argv and
-    # env ride the request file of the leg state, and the ExecStart of the
-    # template execs them (modules/services/dispatcher/leg-run.py), so no
-    # property travels through the spawn call. The instance name is the
-    # branch slug alone, because the state directory of the branch is the
-    # only path the template can hand its executor (%i is the whole
-    # instance string), and one branch holds one leg at a time (claim_slot).
-    # The stop before the starts clears a leftover of a crashed leg: the
-    # start of an active unit would run nothing and the envelope read would
-    # answer the old spawn, so an active leftover must die first; the stop
-    # of an already dead instance answers success or a logged warning. The
-    # forking type and the cgroup exit type of the template make the unit
-    # outlive the spawn: the initial process exits after the envelope, and
-    # the supervisor of the leg and its sessions stay in the cgroup; the
-    # unit ends when the last process leaves (systemd.service(5),
-    # ExitType=). The stdout and stderr of the unit land in files of the
-    # leg state, because the envelope carries the exit code in meta, so the
-    # file replaces the pipe for both
+    # the sandbox tier (issue 607): the spawn starts an instance of the
+    # leg-unit template pair of this dispatcher instance on the system
+    # manager, whose properties the tier module authored
+    # (modules/services/sandbox-tier.nix, generated from
+    # lib/dispatcher-instances.nix). The per-spawn argv and env ride the
+    # request file of the leg state, and the ExecStart of the template execs
+    # them (modules/services/dispatcher/leg-run.py), so no property travels
+    # through the spawn call. The template name carries the project segment
+    # (PROJECT_UNIT_SEGMENT), so the spawn starts the root-authored pair
+    # whose bounds carry this instance's project, and the polkit grant
+    # answers those template names alone. The instance name is the branch
+    # slug alone, because the state directory of the branch is the only path
+    # the template can hand its executor (%i is the whole instance string),
+    # and one branch holds one leg at a time (claim_slot). The stop before
+    # the starts clears a leftover of a crashed leg: the start of an active
+    # unit would run nothing and the envelope read would answer the old
+    # spawn, so an active leftover must die first; the stop of an already
+    # dead instance answers success or a logged warning. The forking type
+    # and the cgroup exit type of the template make the unit outlive the
+    # spawn: the initial process exits after the envelope, and the
+    # supervisor of the leg and its sessions stay in the cgroup; the unit
+    # ends when the last process leaves (systemd.service(5), ExitType=).
+    # The stdout and stderr of the unit land in files of the leg state,
+    # because the envelope carries the exit code in meta, so the file
+    # replaces the pipe for both
     slug = leg_slug(branch)
-    agent_unit = f"leg-agent@{slug}"
-    unit = f"leg-unit@{slug}"
+    agent_unit = f"leg-agent-{PROJECT_UNIT_SEGMENT}@{slug}"
+    unit = f"leg-unit-{PROJECT_UNIT_SEGMENT}@{slug}"
     try:
         result = subprocess.run(
             [SYSTEMCTL_BIN, "stop", unit, agent_unit],
@@ -3565,7 +4154,8 @@ def clear_spawn_envelopes(runtime: dict, branch: str) -> None:
     ExecStart, and a stale success envelope would record its old session id
     with code 0. The empty write bounds one read to one start: a start that
     runs nothing leaves the files empty, the read names no code, and the
-    spawn reports a plain failure."""
+    spawn reports a plain failure.
+    """
     for name in ("spawn.out", "spawn.err"):
         try:
             (Path(runtime["base"]) / name).write_text("", encoding="utf-8")
@@ -3590,7 +4180,8 @@ def run_spawn(
     phase that failed and its error line (issue 621). The phase of the
     plain scope is the spawn itself. The phase of the file mode is the leg
     unit start job when the start command itself failed, and the spawn
-    itself when the start job succeeded and the unit answered no envelope."""
+    itself when the start job succeeded and the unit answered no envelope.
+    """
     try:
         result = subprocess.run(
             command, capture_output=True, text=True, timeout=SPAWN_TIMEOUT
@@ -3663,7 +4254,8 @@ def report_failure(
 ) -> None:
     """One failure comment on the entity. The detail carries the error code
     of an envelope that answered; the cause carries the phase that failed
-    and its error line when the spawn died before the envelope (issue 621)."""
+    and its error line when the spawn died before the envelope (issue 621).
+    """
     detail = ""
     if isinstance(envelope, dict):
         error = envelope.get("error") or {}
@@ -3690,7 +4282,8 @@ def exception_phase(exc: BaseException) -> str:
     """The dispatcher phase that raised: the deepest frame of the traceback
     that names this file, so an exception inside prepare_leg_runtime names
     that function and not the library call inside it. The name rides the
-    failure comment of the event (issue 621)."""
+    failure comment of the event (issue 621).
+    """
     phase = ""
     tb = exc.__traceback__
     while tb is not None:
@@ -3706,7 +4299,8 @@ def report_event_exception(event: dict, exc: BaseException) -> None:
     the loop contract says a blocked leg reports its block on its entity,
     so the comment names the phase that raised and the error line beside
     the envelope error of the first instance (issue 621, the second). An
-    event with no usable shape reports nothing."""
+    event with no usable shape reports nothing.
+    """
     if not isinstance(event, dict):
         return
     entity = as_int(event.get("entity")) or 0
@@ -3726,6 +4320,10 @@ def report_event_exception(event: dict, exc: BaseException) -> None:
 
 
 class Receiver(BaseHTTPRequestHandler):
+    """The webhook receiver: one thread per delivery, with a request deadline
+    and a signature check before any payload work.
+    """
+
     server_version = "genixis-dispatcher/1"
     # StreamRequestHandler.setup() applies this to the socket. A read that
     # exceeds it raises socket.timeout, and handle_one_request() answers by
@@ -3733,6 +4331,7 @@ class Receiver(BaseHTTPRequestHandler):
     timeout = READ_TIMEOUT
 
     def handle(self) -> None:
+        """Run one connection under the request deadline, and end quietly on a dead connection."""
         # one deadline for the whole request, whatever the sending pattern.
         # Every socket timeout bounds a single operation, so a client that
         # dribbles one byte at a time stays under all of them. The timer
@@ -3780,12 +4379,14 @@ class Receiver(BaseHTTPRequestHandler):
         self.request_timer.cancel()
 
     def do_GET(self) -> None:
+        """Answer the health check."""
         if self.path == "/healthz":
             self._reply(200, "ok\n")
         else:
             self._reply(404, "not found\n")
 
     def do_POST(self) -> None:
+        """Check one delivery, queue its payload, and sweep the spool."""
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > BODY_LIMIT:
             self._reply(400, "bad length\n")
@@ -3831,12 +4432,14 @@ class Receiver(BaseHTTPRequestHandler):
         sweep()
 
     def log_message(self, fmt: str, *args) -> None:  # journal, not stderr noise
+        """Route the access log of the stdlib server to the journal."""
         log.info("%s - %s", self.address_string(), fmt % args)
 
 
 def signature(headers, body: bytes, secret: bytes) -> str:
     """Compare the HMAC-SHA256 of the raw body with the header, in
-    constant time. Returns "ok" or a different string, never the digest."""
+    constant time. Returns "ok" or a different string, never the digest.
+    """
     expected = hmac.new(secret, body, hashlib.sha256).hexdigest()
     for header in ("X-Forgejo-Signature", "X-Gitea-Signature", "X-Hub-Signature-256"):
         given = headers.get(header)
@@ -3850,6 +4453,7 @@ def signature(headers, body: bytes, secret: bytes) -> str:
 
 
 def serve() -> None:
+    """Run the webhook receiver until the process ends."""
     if not SECRET_FILE:
         log.error("DISPATCHER_WEBHOOK_SECRET_FILE is not set")
         sys.exit(2)
@@ -3878,7 +4482,8 @@ def poll() -> None:
     cursor without the prc map is no usable baseline (issue #525): it
     predates the pull request comments, and its issue entries cover the
     gated issues of the old listing only, so the widened surface would read
-    the whole history as new once."""
+    the whole history as new once.
+    """
     init_state()
     cursor_path = state_path("poll-cursor.json")
     cursor = load_json(cursor_path, {"issues": {}, "prs": [], "ci": {}})
@@ -3939,13 +4544,31 @@ def poll() -> None:
             # path. The first sighting of an issue records its baseline, the
             # same rule as the comments, and the only edge labels are
             # human-only in forge.humanLabels, so the diff needs no filter
-            # on the author of the change
-            edges = label_edges(number, label_names(detail_data.get("labels")))
+            # on the author of the change: the ready label that the
+            # dispatcher itself writes records its state with the write, so
+            # this diff never sees it. The ask clear routes as the ruled
+            # transition of stage 2 when no edge came with it: a re-set that
+            # adds a status routes its edge alone, and a person that clears
+            # the ask status by hand fires the chain on this path alone, the
+            # deviation that the record names, because the poll reads no
+            # author. The event name of a pass carries the time of it, so a
+            # second edge of the same issue inside the prune window of the
+            # processed records still queues its leg
+            poll_labels = label_names(detail_data.get("labels"))
+            poll_name = f"poll-label-{number}-{int(time.time())}"
+            edges, ask_cleared = label_diff(number, poll_labels)
             if not baseline and edges:
-                route_label_edges(f"poll-label-{number}", number, edges)
+                route_label_edges(
+                    poll_name,
+                    number,
+                    edges,
+                    NEEDS_OWNER_LABEL in poll_labels,
+                )
+            elif not baseline and ask_cleared:
+                final_refinement(poll_name, number)
             # the ask status of the detail read rules the answer edge below,
             # the same surface as the webhook path (machine decision 36)
-            asks = INPUT_LABEL in label_names(detail_data.get("labels"))
+            asks = INPUT_LABEL in poll_labels
             seen = as_int(cursor["issues"].get(str(number))) or 0
             for comment in comments:
                 comment_id = as_int(comment.get("id")) or 0
@@ -3958,8 +4581,16 @@ def poll() -> None:
                     # and the replacement leg of the same entity may already
                     # hold the slot when the poll reads the report. A
                     # stop-failure report releases nothing for the same cause
-                    # (issue #696)
-                    freed = None if is_dispatcher_note(body) else release_entity(number)
+                    # (issue #696). The research mark (issue 631, stage 2)
+                    # frees the research entries of the entity alone and
+                    # starts the adversarial review, the same surface as the
+                    # webhook path
+                    if is_dispatcher_note(body):
+                        continue
+                    if is_research_record(body):
+                        research_record_comment(number, f"poll-{comment_id}")
+                        continue
+                    freed = release_entity(number)
                     if freed and is_wake_command(body):
                         wake_released(number, freed, f"poll-{comment_id}")
                     continue
@@ -4139,7 +4770,8 @@ def release_branch(branch: str) -> int:
     machinery as every other release, and it wakes nothing: the wake rule
     reads only the comment of the agent login. A queued event of the branch
     runs on the next sweep pass. The command starts no leg and reads no
-    forge entity, so it works whatever the harness and the forge answer."""
+    forge entity, so it works whatever the harness and the forge answer.
+    """
     entry = inflight().get(branch)
     if not isinstance(entry, dict):
         print(f"no in-flight entry holds the branch {branch}")
@@ -4154,6 +4786,7 @@ def release_branch(branch: str) -> int:
 
 
 def main(argv: list[str]) -> int:
+    """Route one command line to serve, sweep, poll, release, or the prompt printer."""
     logging.basicConfig(
         level=os.environ.get("DISPATCHER_LOG", "INFO"),
         format="%(levelname)s %(name)s %(message)s",

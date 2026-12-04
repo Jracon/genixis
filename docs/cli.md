@@ -47,7 +47,13 @@ Tools without their own plain-word command sit in `packages.nix`: ast-grep, bitw
 
 mkdocs-material renders markdown in a browser page. It draws Mermaid diagrams, its search field filters the pages, and each edit of a served file reloads its page. The tool sits in `packages.nix`. This repository tracks one `mkdocs.yml` at its root, and its `docs_dir` names `docs/`, so `mkdocs serve` from a checkout serves the docs tree on localhost. The file holds no `nav`, because mkdocs builds the `nav` from the directory tree. A new page needs no edit of the file.
 
-Any other directory serves the same way: give it one `mkdocs.yml` with `docs_dir` set to that directory, and run `mkdocs serve` there. The tracked tree holds no diagram source: the register rejects it, and plain reads stay first-class (docs/decisions.md, rejected list).
+The default bind of `mkdocs serve` is `localhost:8000`, and it answers a browser on the same host only. A reader at another machine reaches the served tree through one of these paths:
+
+1. Pass `-a` with the tailnet address of the host that serves. On `services`, run `mkdocs serve -a services:8000`. Open `http://services:8000` in the browser. Short host names resolve through MagicDNS on the tailnet (docs/services.md).
+2. Tunnel the port to the browsing host over ssh. On the browsing host, run `ssh -N -L 8000:localhost:8000 services`. Open `http://localhost:8000` in the browser.
+3. Run `mkdocs serve` in a checkout on the browsing host.
+
+Any other directory serves the same way: give it one `mkdocs.yml` with `docs_dir` set to that directory, and run `mkdocs serve` there. The tracked tree allows mermaid diagram source where a structure outgrows prose: the register record allows it (docs/adr/architecture-diagrams-allowed.md), the source stays a plain read, and the viewer draws the fence.
 
 ## Editor
 

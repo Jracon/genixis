@@ -24,6 +24,8 @@ in
       else
         "/home/${username}"
     );
-    stateVersion = "25.05";
+    # the migration baseline, not the version of Home Manager in use;
+    # raising it opts every home into the state migrations of the release notes
+    stateVersion = "26.11";
   };
 }

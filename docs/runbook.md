@@ -84,6 +84,7 @@ The check of a restore reads the data as available and well-formed (docs/backups
 1. A produced project, for example Minecraft_Recomposed, owns its git allow rules. A move of the rules needs its own issue in that repository; this repository holds no tracking entity for it (the audit record on issue 218, part 2, entry 8).
 2. Set `forge.humanLabels` by hand in each clone of a produced project, or a spawned session there stops at the label-edit prompt (the audit record on issue 218, part 2, entry 11).
 3. Give the project the tools of its stack through its devshell. Allow the commands of those tools in the tracked `.claude/settings.json` of the project. State each allowed command in the AGENTS.md of the project (docs/agent-context.md).
+4. Hold no env GIT_SSH_COMMAND in the `main/.claude/settings.local.json` of a repository that the dispatcher serves. A legacy agent env block there overrides the transport of a spawned leg in every shell of its session, and the first leg of the repository fails every fetch over ssh (issue 766). The spawn refuses with exit code 7 and names the file. Remove the key, then start the leg again. The identity resolution of the project tool holds the rule (docs/project.md).
 
 ## Give a Machine the Forge Name Without the Chain
 
