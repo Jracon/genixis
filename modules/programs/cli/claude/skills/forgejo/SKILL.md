@@ -107,8 +107,8 @@ working repository is the `owner/repo` of the URL of `origin`.
 project. Use it to open an issue for a change in the global instructions, a global skill, or the global allowlist.
 
 Three forms run with no prompt under conditions: an edit that changes labels only, an edit of the title or the body
-of an entity that the login of the session owns, and a squash merge into a composition branch. `reference.md` beside
-this file states each condition.
+of an entity that the login of the session owns, and a squash merge into a composition branch. `reference.md`
+states each condition.
 
 The hook asks about every other form of the verbs above: `close`, `reopen`, `tea comments edit`, `tea labels update`,
 `tea labels delete`, and each merge form that no rule allows. It also asks about a command that selects another
@@ -160,7 +160,13 @@ bodies.
 
 ## The reference file
 
-`reference.md` beside this file holds the full lists of the allowed, asked, and denied commands and the deep rules
-behind them: human-only labels, edits of an entity that the login owns, merges into a composition branch, pipes and
-chains, the sessions that `project spawn` starts, and every rule of `git push`. Read the section that names your
-command before you run it.
+The reference file of this skill is `~/.claude/skills/forgejo/reference.md` in the skills home. Read the file at
+that path. In a session that loads this skill from the skills home, the file sits beside this `SKILL.md`. A spawned
+leg loads this skill from the config directory of the leg instead. That path sits outside the working directories
+of the session of the leg. The session denies a read of the file beside the loaded copy. The skills home path
+serves the read in every session that the skills serve (docs/agent-context.md, User Settings Layer, item 6).
+
+The file holds the full lists of the allowed, asked, and denied commands and the deep rules behind them: human-only
+labels, edits of an entity that the login owns, merges into a composition branch, pipes and chains, the sessions
+that `project spawn` starts, and every rule of `git push`. Read the section that names your command before you run
+it.
