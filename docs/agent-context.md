@@ -100,8 +100,8 @@ The https path changes no boundary. A push keeps ssh and its project rule, `git 
 ## Forge Hook Answers
 
 1. The hook delegates each command to the tea wrapper, which reads the working repository, the branch, the remotes, and the login from git and tea.
-2. It allows the read verbs and the create verbs of the working repository, the `--help` forms, and the read verbs of gh. One exception holds in every project: the hook allows `tea issues create` for the repository `jracon/genixis`, where the issues of the global instructions live.
-3. It asks about the entity edits, closes, reopens, merges, and label changes, a command that names another repository or login, a command that holds a dollar, a backtick, or a substitution, a tea, gh, or push command inside another command, and a description file outside the scratch directory of the worktree.
+2. It allows the read verbs and the create verbs of the working repository, the `--help` forms, and the read verbs of gh. Two exceptions hold in every project: the hook allows `tea issues create` and `tea comments add` with `--repo jracon/genixis`, the repository where the issues of the global instructions and the cross-instance reports of a leg live (issue 778).
+3. It asks about the entity edits, closes, reopens, merges, and label changes, a command that names another repository or login outside the two exceptions above, a command that holds a dollar, a backtick, or a substitution, a tea, gh, or push command inside another command, and a description file outside the scratch directory of the worktree.
 4. It denies the delete of a comment, a merge of a pull request through gh, a merge into a trunk branch, a create verb or an edit that names a human-only label, and a push that overwrites or removes branches.
 5. A spawned session gets a deny for a compound command (a pipe, a chain, a loop, or a substitution), so it splits the command into one plain command for each shell call. A headless session turns every ask into a deny, so the session reports on its entity and stops. The settings of a spawn carry the marker, and a replan of an ide window restores it from the recorded session kind of the window (docs/project.md).
 6. Full verb tables and deep rules sit in the forgejo skill and its reference file.
@@ -161,7 +161,8 @@ The table maps each command form that this repository names for agent work to th
 | `tea comments list <n>` | hook allow, user rule | factory skill |
 | `tea labels list`, `tea whoami` | hook allow | factory skill |
 | `tea comments add <n> <body>` | hook allow | AGENTS.md |
-| `tea issues create --repo jracon/genixis` | hook allow, the one exception | forgejo skill |
+| `tea issues create --repo jracon/genixis` | hook allow, cross-instance exception | forgejo skill |
+| `tea comments add <n> <body> --repo jracon/genixis` | hook allow, cross-instance exception | factory skill, forgejo skill |
 | `tea issues create --description-file .scratch/<file>` | hook allow, in the working repository | factory skill |
 | `tea issues create --repo jracon/genixis --description-file .scratch/<file>` | user rule, hook allow | factory skill |
 | `tea-wrapper tea <command>`, `tea-wrapper --dry-run tea <command>` | no rule; the wrapper serves the owner at a terminal, and the hook asks about it in a session (issue 556) | docs/runbook.md, forgejo skill |
