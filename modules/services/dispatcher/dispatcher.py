@@ -3205,7 +3205,8 @@ def report_no_wake(entity: int, reason: str) -> None:
 def main_clone() -> Path:
     """The main checkout of the project clone. Every git call of the
     dispatcher runs there (security note 3), so the trunk set and the
-    selection record of a branch sit in the one config the sweep reads."""
+    selection record of a branch sit in the one config the sweep reads.
+    """
     return Path.home() / "projects" / PROJECT_DIR / "main"
 
 
@@ -3214,7 +3215,8 @@ def clone_config_values(key: str) -> list[str]:
     answers --get-all with one line per value and exit 1 when the key holds
     no value, so a missing key is the empty list, never a failure: a
     project that names no trunk keeps the default branch as its only
-    trunk."""
+    trunk.
+    """
     try:
         result = subprocess.run(
             [GIT, "config", "--get-all", key],
@@ -3235,7 +3237,8 @@ def trunk_set() -> list[str]:
     """The named trunks of the project, in the order of the config (issue
     640): the multi-valued key project.trunks of the project clone. The
     first value is the primary trunk, the selection of a leg that names no
-    trunk. The empty list serves the default branch alone."""
+    trunk. The empty list serves the default branch alone.
+    """
     return clone_config_values("project.trunks")
 
 
@@ -3391,7 +3394,8 @@ def report_missing_trunk(kind: str, entity: int, branch: str, trunk: str) -> Non
     """Tell the entity that a leg did not start, because a named trunk of
     the project holds no remote ref after the fetch (issue 640). The set
     of the project names the trunk, so the cure sits in the clone config,
-    not in the network: remove the name, or push the branch."""
+    not in the network: remove the name, or push the branch.
+    """
     body = (
         f"dispatcher: the {kind} leg on {branch} did not start. The trunk {trunk} is "
         "named in the git config of the project clone (project.trunks), but the clone "

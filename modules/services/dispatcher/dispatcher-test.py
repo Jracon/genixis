@@ -525,7 +525,8 @@ def write_scenario(scenario: dict) -> None:
 def write_git_config(mapping: dict) -> None:
     """Set the clone-config scenario of the git stub: each key maps to its
     list of values, the shape of the multi-valued project.trunks key and of
-    the single projectBase record of a branch (issue 640)."""
+    the single projectBase record of a branch (issue 640).
+    """
     git_config_file.write_text(json.dumps(mapping), encoding="utf-8")
 
 
