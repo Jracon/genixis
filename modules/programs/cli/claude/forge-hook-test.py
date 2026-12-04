@@ -100,7 +100,7 @@ CASES = [
         "allow",
         "feat/x",
     ),
-    # the one exception: issue creation in jracon/genixis from any project
+    # the cross-instance exception: issue creation in jracon/genixis from any project
     ("tea issues create --repo jracon/genixis --title t", "allow", "feat/x"),
     (
         "tea issues create --repo jracon/genixis --description-file .scratch/body.md --title t",
@@ -413,6 +413,56 @@ HEADLESS_CASES = [
     ("git push origin area/composition", "ask", "1", None),
 ]
 
+# the machine route of issue 778: a leg of a produced project comments on an entity of
+# jracon/genixis, so these cases run in a fixture whose working repository is another
+# repository (see the mc fixture in main)
+PRODUCED_CASES = [
+    # the comment verbs on jracon/genixis: allow, in each flag shape
+    ("tea comments add 777 'report: both cargo gates pass'", "allow"),
+    ("tea comments add 777 'report' --repo jracon/genixis", "allow"),
+    ("tea comments 777 'report' --repo jracon/genixis", "allow"),
+    ("tea comments add 777 'report' --repo=jracon/genixis", "allow"),
+    ("tea comments add 777 'report' -r jracon/genixis", "allow"),
+    ("tea comment a 777 'report' --repo jracon/genixis", "allow"),
+    # the issue-create exception of the same repository, now from a produced project
+    ("tea issues create --repo jracon/genixis --title t", "allow"),
+    # each other repository asks, and the reads of jracon/genixis ask with it
+    ("tea comments add 777 'report' --repo other/repo", "ask"),
+    ("tea comments list 777 --repo jracon/genixis", "ask"),
+    ("tea issues 777 --comments --repo jracon/genixis", "ask"),
+    # a repository flag between the entity and the verb hides the verb, so the route
+    # gives no allow for that form
+    ("tea comment --repo jracon/genixis 777 'report'", "ask"),
+    # the fixed verdicts keep their shape on the route repository
+    ("tea comments delete 5 --repo jracon/genixis", "deny"),
+]
+
+# the route must hold headless: the allow of the comment route stays an allow under
+# the markers of a spawned headless session, and a foreign repository still denies
+PRODUCED_HEADLESS_CASES = [
+    ("tea comments add 777 'report' --repo jracon/genixis", "allow"),
+    ("tea comments add 777 'report' --repo other/repo", "deny"),
+]
+
+# the wrapper envelope of the route, judged in the produced-project fixture
+PRODUCED_WRAP_CASES = [
+    (
+        "check-permissions -- tea comments add 777 'report' --repo jracon/genixis",
+        0,
+        "allow",
+    ),
+    (
+        "check-permissions -- tea comments add 777 'report' --repo other/repo",
+        7,
+        "ask",
+    ),
+    (
+        "check-permissions -- tea issues create --repo jracon/genixis --title t",
+        0,
+        "allow",
+    ),
+]
+
 # (command line of the wrapper, expected exit code, expected verdict in the envelope); each case runs
 # the wrapper itself in the throwaway repository, with the stub tea on PATH and forge.humanLabels set,
 # on feat/x; the exit codes follow the vendored table: 0 for an allow and for no opinion, 2 for a wrong
@@ -705,6 +755,20 @@ def main():
             tmp, "remote", "add", "origin", "https://forgejo.example/jracon/genixis.git"
         )
         git(tmp, "config", "project.defaultBranch", "main")
+        # the fixture of a produced project: the working repository is another
+        # repository, so the cross-instance route of issue 778 needs this fixture
+        mc = os.path.join(os.path.dirname(tmp), "mc")
+        os.mkdir(mc)
+        git(mc, "init", "-q", "-b", "main")
+        git(mc, "commit", "-q", "--allow-empty", "-m", "first")
+        git(
+            mc,
+            "remote",
+            "add",
+            "origin",
+            "https://forgejo.example/jracon/Minecraft_Recomposed.git",
+        )
+        git(mc, "config", "project.defaultBranch", "main")
         git(tmp, "branch", "feat/x")
         git(tmp, "branch", "ui/nav")
         git(tmp, "config", "branch.ui/nav.projectBase", "ui/trunk")
@@ -764,6 +828,19 @@ def main():
                 failures += 1
         env.pop(SPAWN_ENV, None)
         env.pop(HEADLESS_ENV, None)
+        # the machine route of issue 778, judged in the produced-project fixture
+        for command, expected in PRODUCED_CASES:
+            if not check(mc, env, command, expected, " (produced project)"):
+                failures += 1
+        for command, expected in PRODUCED_HEADLESS_CASES:
+            env[SPAWN_ENV] = "1"
+            env[HEADLESS_ENV] = "1"
+            if not check(
+                mc, env, command, expected, " (produced project, headless)"
+            ):
+                failures += 1
+        env.pop(SPAWN_ENV, None)
+        env.pop(HEADLESS_ENV, None)
         # the wrapper cases need the labels key and the branch of the plain cases again
         git(tmp, "switch", "-q", "feat/x")
         git(tmp, "config", "forge.humanLabels", "status/verified")
@@ -776,6 +853,9 @@ def main():
                 failures += 1
         for command, expected, needle in WRAP_RUN_CASES:
             if not check_wrapper_run(tmp, env, command, expected, needle):
+                failures += 1
+        for command, expected, verdict in PRODUCED_WRAP_CASES:
+            if not check_wrapper_envelope(mc, env, command, expected, verdict):
                 failures += 1
         other = subprocess.run(
             [sys.executable, HOOK],
@@ -798,8 +878,11 @@ def main():
         + len(CASES_WHOAMI_NOHASH)
         + len(SPAWN_CASES)
         + len(HEADLESS_CASES)
+        + len(PRODUCED_CASES)
+        + len(PRODUCED_HEADLESS_CASES)
         + len(WRAP_CASES)
         + len(WRAP_RUN_CASES)
+        + len(PRODUCED_WRAP_CASES)
         + 1
     )
     print(f"{total - failures} of {total} cases pass")

@@ -19,7 +19,9 @@ import time
 
 ALLOW, DENY, ASK = "allow", "deny", "ask"
 
-# the one repository that every project may open issues in (see the global CLAUDE.md)
+# the one repository that every project may open issues in and comment on: the issues
+# of the global instructions and the cross-instance reports of a leg live in it (see
+# the global CLAUDE.md and the factory skill)
 ISSUE_REPO = "jracon/genixis"
 
 # options that choose another repository, login, or server
@@ -292,6 +294,12 @@ def select_flags(args, repo_flags):
             reasons.append(f"{name} selects another login or remote")
         i += 1
     return repos, reasons
+
+
+def names_repo(args, repo_flags, repo):
+    """True when a repo flag of the command names `repo`."""
+    found, _ = select_flags(args, repo_flags)
+    return repo in found
 
 
 def other_repo(args, ctx, repo_flags, allowed_extra=None, check_positional=True):
@@ -592,7 +600,7 @@ def tea(args, ctx):
         elif verb in ("delete", "rm"):
             return DENY, "tea comments delete: agents never delete comments"
         elif verb in ("add", "a") or (verb or "").isdigit():
-            kind = "write"
+            kind = "comment"
         elif verb in ("edit", "e"):
             kind = "ask"
     elif entity == "labels":
@@ -607,7 +615,10 @@ def tea(args, ctx):
 
     if has_dollar(args):
         return ASK, "the command uses a shell variable"
-    extra = ISSUE_REPO if kind == "issue-create" else None
+    # the cross-instance route: the one repository that every project opens issues in
+    # and comments on, also when the working repository is another repository
+    cross = kind in ("issue-create", "comment")
+    extra = ISSUE_REPO if cross else None
     reason = other_repo(
         args, ctx, REPO_FLAGS, extra, check_positional=kind in ("read", None)
     )
@@ -622,13 +633,17 @@ def tea(args, ctx):
         )
     if kind == "own-edit":
         return edit(args[2:], ctx, entity)
-    if kind in ("read", "write", "issue-create"):
+    if kind in ("read", "write", "issue-create", "comment"):
         reason = outside_scratch(args)
         if reason:
             return ASK, f"tea {positional[0]} {verb or ''}".strip() + f": {reason}"
+        scope = " in the working repository"
+        route = cross and ISSUE_REPO != ctx.slug
+        if route and names_repo(args, REPO_FLAGS, ISSUE_REPO):
+            scope = f" on {ISSUE_REPO}, the cross-instance route of every project"
         return (
             ALLOW,
-            f"tea {positional[0]} {verb or ''}".strip() + " in the working repository",
+            f"tea {positional[0]} {verb or ''}".strip() + scope,
         )
     return None, None
 
