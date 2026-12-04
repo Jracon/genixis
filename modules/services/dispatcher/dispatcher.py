@@ -3981,7 +3981,11 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
         branch = WORKER_BRANCH.format(n=entity)
         sys.stdout.write(
             worker_prompt(
-                entity, branch, payload, windowed, trunk=named_trunk(selected_trunk(branch))
+                entity,
+                branch,
+                payload,
+                windowed,
+                trunk=named_trunk(selected_trunk(branch)),
             )
         )
         return 0
