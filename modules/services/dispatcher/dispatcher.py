@@ -76,7 +76,11 @@ PROJECT_DIR = os.environ.get("DISPATCHER_PROJECT", "genixis")
 # a record outside the set is a base of another kind, so it selects
 # nothing. The selection feeds the three points of a leg: the base of the
 # spawn, the base of the pull request, and the branch that the catch-up
-# merge pulls (rule 3 and machine decision 30)
+# merge pulls (rule 3 and machine decision 30). One instance serves one
+# repository, so the set of its clone serves every trunk of the
+# repository: a second instance of one repository is barred, because the
+# branch names of the loop are one per repository (machine decision
+# 25)
 WORKER_PLAN = os.environ.get("DISPATCHER_WORKER_PLAN", "zai")
 REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
 # dontAsk turns a command that no rule allows into a denial the leg sees, so

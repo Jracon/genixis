@@ -334,9 +334,11 @@ a labeled entity as on any other.
    a copy under a new id with one note line (issue #524, machine decision 29).
    A reviewer event and a windowed event add nothing, and a record whose
    transcript the cleanup removed resumes nothing: that leg starts fresh with
-   the full brief. A worker event of an instance whose serving trunk differs
-   from the default branch adds `--from <serving trunk>` (`DISPATCHER_TRUNK`),
-   so the branch starts at the tip of the trunk (issue #571). A nudge branch
+   the full brief. A worker event whose selected trunk is not empty adds
+   `--from <selected trunk>`, so the branch starts at the tip of the trunk
+   (issues #571 and 640). The trunk set of the project and the selection of
+   the leg sit in the git config of the clone (machine decision 30). A nudge
+   branch
    exists already, and rule 6 prepares the reviewer branch, so neither names a
    base. Every other part of the command stays the same. The prompts
    name the `factory` skill. The scope keeps the background-session machinery of
@@ -344,8 +346,12 @@ a labeled entity as on any other.
 4. Before every spawn, the sweep fetches `origin` in `main/` of the project clone
    (`refresh_clone`). The fetch follows the retry schedule of the spawn. A fetch that
    fails after every retry fails the event and comments on the entity: no leg starts
-   on a base that the clone cannot verify against the origin of the serving trunk
-   (issue #100). The fetch also gives the reviewer branch its fresh tip. The
+   on a base that the clone cannot verify against the origin of the named trunks
+   (issues #100 and 640). The fetch also gives the reviewer branch its fresh tip.
+   After the fetch, the sweep verifies each named trunk of the project against
+   the remote refs of the clone. A trunk that no remote ref holds fails the
+   event and comments on the entity: the comment names the trunk and the
+   `project.trunks` key, and no spawn happens (issue #640). The
    spawn itself refuses the same case with exit code 12, so the guard has two
    layers.
 5. The envelope of the phase 3 binary decides the outcome. Exit codes 11 and 12 are
@@ -592,9 +598,10 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
    (issue #388). A hand spawn and a looped spawn then deliver the same brief shape.
 3. Start a worker leg: `project spawn genixis ai/issue-N --plan zai --headless
    --permission-mode acceptEdits "<printed prompt>"`. A windowed leg takes
-   `--permission-mode default` and the printed windowed brief. A project whose
-   serving trunk differs from its default branch takes `--from <trunk>` in the
-   same command, the value of the `DISPATCHER_TRUNK` knob of its instance.
+   `--permission-mode default` and the printed windowed brief. A project that
+   names trunks takes `--from <trunk>` in the same command: read the set with
+   `git config --get-all project.trunks` in `main/` of the project clone, and
+   read the selection rules in machine decision 30.
    Stay near the session and answer its prompts.
 4. Start a reviewer leg: point `ai/review-N` at `origin/ai/issue-N`, set its upstream,
    then spawn it the same way.
@@ -656,12 +663,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
 
 1. The worker branch of an instance that serves the default branch spawns without
    `--from`: the dispatcher runs from the home of `dev`, so the branch starts at
-   the default branch, and no `projectBase` is written. An instance whose serving
-   trunk differs passes `--from <serving trunk>` (issue #571). The tool then
-   records the trunk as the `projectBase` of the branch, and that record is
-   correct: the pull request of the leg opens against the same trunk, and the ask
-   rule of the forge hook for a push to a `projectBase` branch touches a branch
-   that no leg pushes. Preparing the worker branch with plain git, the pattern
+   the default branch, and no `projectBase` is written. A leg whose selected
+   trunk is not empty passes `--from <selected trunk>` (issues #571 and 640).
+   The tool then records the trunk as the `projectBase` of the branch, and that
+   record is correct: the pull request of the leg opens against the same trunk,
+   and the ask rule of the forge hook for a push to a `projectBase` branch
+   touches a branch that no leg pushes. The record also names the selection of
+   every later leg of the branch (machine decision 30). Preparing the worker
+   branch with plain git, the pattern
    of rule 6, lost: it copies a base
    path that the tool already owns, and a trunk name that no ref holds would need
    its own failure handling, while `--from` answers through the exit-code table
@@ -976,23 +985,34 @@ The phase text leaves these open. The brief of the pull request repeats them.
     before it relied on the flag. The `prompt` entry point prints the fresh
     brief of a hand spawn: a hand spawner that wants a resumed leg passes
     `--resume` by hand.
-30. The serving trunk of an instance (issue #571) is one knob,
-    `DISPATCHER_TRUNK`, empty by default: the default branch of the repository
-    serves, and the units of this repository set nothing, because their default
-    branch is their trunk. A produced project can hold a second live trunk
-    beside its default branch: Minecraft_Recomposed holds `1.0.0/jarmod/trunk`
-    as the default branch and `1.0.0/native/trunk` beside it (read with
-    `git ls-remote` on 2026-11-20). One instance serves one repository and one
-    trunk, because the branch names of the loop are one per repository: a
-    second instance of the same repository would collide with the first on
-    every branch name, and machine decision 25 bars a second instance of one
-    repository. The trunk rules three points of the legs: the worker spawn
-    starts at the trunk (`--from`, rule 3 and machine decision 1), the worker
-    prompt names the trunk as the base of the pull request (`tea pulls create
-    --base <trunk>`), and the worker and nudge prompts name `origin/<trunk>` as
-    the branch that the catch-up merge pulls. The readiness gate, the red gate,
-    and the wake rule read no trunk, and an instance with an empty knob keeps
-    the single-trunk shape of every prompt.
+30. The trunk set of a project (issue 640) is the multi-valued key
+    `project.trunks` in the git config of `main/` of the project clone. The
+    owner ruled this surface on the issue (comment of 2026-12-04). The key sits
+    beside the `project.defaultBranch` override and the projectBase record of
+    a branch, and its values are machine-local: each host configures its own
+    clone. The first value is the primary trunk. A project that names no trunk
+    keeps the default branch as its only trunk, and this repository names
+    none. A produced project can name several trunks: Minecraft_Recomposed
+    holds `1.0.0/jarmod/trunk` as the default branch and `1.0.0/native/trunk`
+    beside it (read with `git ls-remote` on 2026-11-20). The selection of one
+    leg is the projectBase of its branch, when that record names a member of
+    the set. The spawn records the trunk it started from there, and a person
+    names the selection for a fresh branch with one `git config` command in
+    `main/` of the clone. A record outside the set is a base of another kind,
+    a composition branch, so it selects nothing. A leg with no record inside
+    the set takes the primary trunk. The selection feeds the three points of
+    a leg: the worker spawn starts at the trunk (`--from`, rule 3 and machine
+    decision 1), the worker prompt names the trunk as the base of the pull
+    request (`tea pulls create --base <trunk>`), and the worker and nudge
+    prompts name `origin/<trunk>` as the branch that the catch-up merge
+    pulls. The sweep fetches the clone and verifies each named trunk before a
+    spawn (rule 4). A trunk that no remote ref holds fails the event loudly.
+    The retired shape was one knob, `DISPATCHER_TRUNK`, one trunk per
+    instance. An instance that served a non-default trunk migrates by naming
+    the trunk in `project.trunks` of its clone. An issue-level override of
+    the selection can ride later, where a need appears (issue 640,
+    alternative 3). The readiness gate, the red gate, and the wake rule read
+    no trunk.
 31. The gate mapping of issue #583 trusts the name of the delivery over its
     commit. The workflow run delivery names its pull request or its branch in
     `run.prettyref`, and the mapping resolves through the listing of the open
