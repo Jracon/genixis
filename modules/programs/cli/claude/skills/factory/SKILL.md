@@ -270,8 +270,11 @@ Forms that run with no prompt:
    <n>`, `tea labels list`, and `tea whoami`.
 2. The write verbs of `tea` in the working repository: `tea comments add <n> <body>`,
    `tea comments <n> <body>`, and `tea issues create` and `tea pulls create` with
-   `--description-file` under `.scratch/`. The form `tea issues create --repo
-   jracon/genixis` runs in every project.
+   `--description-file` under `.scratch/`. Two forms run in every project, also when
+   the working repository is another repository: `tea issues create --repo
+   jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis`. The
+   second form is the route of a cross-instance report: a leg of any instance
+   reports headless on an entity of `jracon/genixis` with it (issue 778).
 3. An edit of the title or the body of an entity that the login of the session wrote.
    The `forgejo` skill states the exact options.
 4. The read verbs of `gh`: `gh issue list`, `gh issue status`, `gh issue view`,
@@ -285,7 +288,8 @@ Forms that stop a headless leg. Never run them:
    `tea comments edit`, `tea labels update`, `tea labels delete`, `tea pulls merge`,
    and each edit of an entity outside the third form above.
 2. A `tea` command with `--login`, `--owner`, `--org`, `--remote`, `-R`, or `-l`, or
-   with a repository flag that names another repository.
+   with a repository flag that names a repository other than the working repository.
+   The two cross-instance forms of the no-prompt list above are the only exception.
 3. A command with `$`, a backtick, or a command substitution anywhere in it, also in
    the text of a title or a body.
 4. A `tea`, `gh`, or `git push` command inside another command, for example `bash -c`,

@@ -161,11 +161,11 @@ jobs:
               start=$(date +%s%N)
               eval "$command" > /dev/null
               end=$(date +%s%N)
-              echo "$command $(( (end - start) / 1000000000 ))"
+              echo "$(( (end - start) / 1000000000 )) $command"
             done
-          done | sort | awk '
-              { cmd = $1; for (i = 2; i < NF; i++) cmd = cmd " " $i
-                n[cmd]++; if (n[cmd] == 2) med[cmd] = $NF }
+          done | sort -k2 -k1,1n | awk '
+              { cmd = $2; for (i = 3; i <= NF; i++) cmd = cmd " " $i
+                n[cmd]++; if (n[cmd] == 2) med[cmd] = $1 }
               END { for (c in med) printf "%s  median %ss\n", c, med[c] }'
           echo "-- baseline, recorded $(jq -r .recorded "$baseline") on $(jq -r .host "$baseline") by $(jq -r .method "$baseline"):"
           jq -r '.commands | to_entries[] | "\(.key): median \(.value.median_seconds)s"' "$baseline"

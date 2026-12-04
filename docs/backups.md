@@ -22,7 +22,7 @@ One timer on `services` writes one archive each day (modules/services/backup/):
 
 1. The timer starts the oneshot unit `backups.service` once a day, through the shared daily timer shape (lib/oci-containers.nix).
 2. The unit runs as root and links each source under its member name in one staging directory.
-3. One pipe carries the archive. `tar` collects the four links with the `-h` option into one stream, so each source lands under its member name. `age` encrypts the stream with the public half of the recipient key. No unencrypted archive lands on the disk (issue 528).
+3. One pipe carries the archive. `tar` collects the five links, `leg-state` among them, with the `-h` option into one stream, so each source lands under its member name. `age` encrypts the stream with the public half of the recipient key. No unencrypted archive lands on the disk (issue 528).
 4. The stream lands under `/mnt/backups` as `backups-YYYY-MM-DD.tar.age.part`. The unit moves it to `backups-YYYY-MM-DD.tar.age` after `age` wrote the complete stream, so the final name never holds a partial archive.
 5. Before each archive lands, the unit removes every stray `backups-*.tar` and every stray `.part` of an earlier failed run. So a failed run leaves no unencrypted archive, and no stray survives a later run (issue 528).
 6. The unit keeps the newest 30 archives and removes the older ones.
@@ -37,7 +37,7 @@ The landing sits on the same host. It survives the loss or the corruption of a s
 
 Context: docs/services.md claimed that the agent-generated state joins a backup set, and no mechanism wrote one (issue 377). A backup design is a novel decision, so the owner stated it under the authorship scheme (docs/adr/glue-novel-boundary.md; docs/adr/socratic-contract.md).
 
-Decision, made by the owner on 2026-11-18 on issue 377: the set covers the three agent-state members and the forge data. The archives land on a local second mount of `services`, age-encrypted at rest. A restore passes when the data is available and well-formed: the archive of the date exists, it decrypts with the private half of the recipient key, and it lists the four members. The design lands in this file, and the restore steps sit in docs/runbook.md.
+Decision, made by the owner on 2026-11-18 on issue 377: the set covers the three agent-state members and the forge data. The archives land on a local second mount of `services`, age-encrypted at rest. A restore passes when the data is available and well-formed: the archive of the date exists, it decrypts with the private half of the recipient key, and it lists the five members, `leg-state` among them. The design lands in this file, and the restore steps sit in docs/runbook.md.
 
 Options that lost:
 

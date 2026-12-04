@@ -103,8 +103,11 @@ The hook allows the read verbs of the tables above in the working repository, th
 the read verbs of `gh`, and a `tea` or `gh` command that ends in `--help`, when no flag stands before `--help`. The
 working repository is the `owner/repo` of the URL of `origin`.
 
-`tea issues create --repo jracon/genixis` is the one exception to the working repository. The hook allows it in every
-project. Use it to open an issue for a change in the global instructions, a global skill, or the global allowlist.
+Two commands are the exceptions to the working repository: the hook allows `tea issues create --repo
+jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis` in every project, also when the working
+repository is another repository. Use the first form to open an issue for a change in the global instructions, a
+global skill, or the global allowlist. Use the second form when a leg of another project reports on an entity of
+`jracon/genixis`, for example a cross-instance report of the factory loop (issue 778).
 
 Three forms run with no prompt under conditions: an edit that changes labels only, an edit of the title or the body
 of an entity that the login of the session owns, and a squash merge into a composition branch. `reference.md`
@@ -112,7 +115,8 @@ states each condition.
 
 The hook asks about every other form of the verbs above: `close`, `reopen`, `tea comments edit`, `tea labels update`,
 `tea labels delete`, and each merge form that no rule allows. It also asks about a command that selects another
-repository or login, a command with `$`, a backtick, or a command substitution, a command inside another command, for
+repository or login outside the two exceptions above, a command with `$`, a backtick, or a command substitution,
+a command inside another command, for
 example `bash -c` or `tea-wrapper`, and a `--description-file` path outside `.scratch/` of the worktree. The full list
 of these forms sits in `reference.md`.
 

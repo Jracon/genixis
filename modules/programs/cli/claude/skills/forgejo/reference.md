@@ -39,8 +39,11 @@ The hook allows these commands in the working repository. The working repository
 12. `gh pr checks`, `gh pr diff`, `gh pr list`, `gh pr status`, and `gh pr view`.
 13. A `tea` or `gh` command that ends in `--help`, when no flag stands before `--help`.
 
-`tea issues create --repo jracon/genixis` is the one exception to the working repository. The hook allows it in every
-project. Use it to open an issue for a change in the global instructions, a global skill, or the global allowlist.
+Two commands are the exceptions to the working repository: the hook allows `tea issues create --repo
+jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis` in every project, also when the working
+repository is another repository. Use the first form to open an issue for a change in the global instructions, a
+global skill, or the global allowlist. Use the second form when a leg of another project reports on an entity of
+`jracon/genixis`, for example a cross-instance report of the factory loop (issue 778).
 
 Put the file of a `--description-file` flag under `.scratch/` of the worktree, and name the path relative to the
 worktree root. The hook asks for every other path, also `-` for stdin. Only `tea issues create`, `tea pulls
@@ -57,8 +60,9 @@ that the session can read, so the hook keeps the upload inside the scratch direc
    `tea pulls reopen` also stop at a prompt.
 3. `tea comments edit`.
 4. `tea labels update` and `tea labels delete`.
-5. A command that names a repository other than the working repository with a repository flag. The flags are
-   `--repo` and `-r` in `tea`, and `--repo` and `-R` in `gh`.
+5. A command that names, with a repository flag, a repository other than the working repository. The two exceptions
+   above are the only commands with a foreign repository flag that the hook allows. The flags are `--repo` and `-r`
+   in `tea`, and `--repo` and `-R` in `gh`.
 6. A command with `--login`, `-l`, `--remote`, `--owner`, or `--org`. A `tea` command with `-R` is also in this
    group. In `gh`, `-l` is also in this group, although it selects a label in `gh pr list`.
 7. A `gh` command, or a `tea` command that is not a write, with an argument in the form `owner/repo` or with `://`,
