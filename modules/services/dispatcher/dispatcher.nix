@@ -6,6 +6,12 @@
 }:
 
 let
+  # the one list of the dispatcher instances (lib/dispatcher-instances.nix,
+  # machine decision 25): the generator below produces one receiver service,
+  # one run service, one poll service and timer, and one sweep timer per
+  # entry, with the port and the state directory of the entry
+  instances = import ../../../lib/dispatcher-instances.nix;
+
   # the gateway of the Podman default bridge. The forgejo container sits on
   # that bridge, so its webhook deliveries reach the host here with no
   # firewall opening. Verified on the host: the default bridge is the network
@@ -13,9 +19,18 @@ let
   # `podman network inspect podman` and switch to the poll fallback when it
   # differs (see README.md in this directory)
   bridgeGateway = "10.88.0.1";
-  receiverPort = 8741;
 
+  # the state directory root of the instances. The legacy entry takes the
+  # plain root, so the live loop keeps its queue, its in-flight map, and its
+  # backup member (modules/services/backup/default.nix). Every other entry
+  # takes its name as the suffix
   stateDir = "%h/.local/state/dispatcher";
+  instanceStateDir = inst: if inst.legacy then stateDir else "${stateDir}-${inst.name}";
+
+  # the unit-name suffix of one instance. The legacy entry keeps today's
+  # names, so its journal keeps its name; every other entry takes its name
+  instanceSuffix = inst: if inst.legacy then "" else "-${inst.name}";
+
   # the user manager of a lingering user starts with no login environment,
   # so the units name the two profiles that hold project, tea, git, claude.
   # The store path of python3 comes first, so a spawned leg runs the two
@@ -32,15 +47,14 @@ let
   # option in a user unit implies a user namespace (systemd 262,
   # systemd.exec(5), ProtectHome=), where root-owned files read as nobody and
   # ssh refuses its own config (verified on services, the run of issue 93).
-  # The legs are bounded instead: the sandbox tier (modules/services/sandbox-tier.nix,
-  # issue 607) writes the properties of the transient unit of each leg, and
-  # the dispatcher passes them to systemd-run at spawn time. Inside that unit
-  # no ssh file of dev is visible, so the git transport of a leg runs through
-  # an agent that the dispatcher starts with the push key alone, and the
-  # options of the ssh command come from the dispatcher, not from a config
-  # file
+  # The legs are bounded instead: each spawned leg runs inside an instance
+  # of the leg-unit template on the system manager, whose properties the
+  # sandbox tier authored (modules/services/sandbox-tier.nix, issue 607).
+  # Inside that unit no ssh file of dev is visible, so the git transport of
+  # a leg runs through an agent that the dispatcher starts with the push
+  # key alone, and the options of the ssh command come from the dispatcher,
+  # not from a config file
   commonEnvironment = [
-    "DISPATCHER_STATE_DIR=${stateDir}"
     "PATH=${unitPath}"
     # a login shell of dev exports TMUX_TMPDIR through the Home Manager
     # session variables, so tmux puts its socket under /run/user/1000. The
@@ -50,10 +64,15 @@ let
     # the project, and no attach of the owner shows it (issue #143). %t is
     # the runtime directory of the user (systemd.unit(5), Specifiers)
     "TMUX_TMPDIR=%t"
-    # the sandbox tier of the legs (issue 607): the spec file holds the unit
-    # properties and the proxy environment, and the dispatcher reads it at
-    # spawn time. The tier module writes the file, so both land together
-    "DISPATCHER_SANDBOX_SPEC=/etc/genixis/sandbox-tier.json"
+    # the sandbox tier of the legs (issue 607): with the knob set, each
+    # spawn starts a leg-unit template instance on the system manager and
+    # passes only the per-spawn argv and env through the request file of
+    # the leg state (modules/services/dispatcher/leg-run.py). The template
+    # pairs and the polkit delegation live in the tier module
+    # (modules/services/sandbox-tier.nix), which activates with the same
+    # webhook secret condition that gates this module, so the knob and the
+    # templates land together
+    "DISPATCHER_TIER=1"
     # the git transport of a leg inside the tier: ssh to the forge through
     # the tailnet name of this host (the forge ssh port of the container
     # mapping, ssh.nix and forgejo.nix hold the other halves), the key from
@@ -64,6 +83,112 @@ let
     "DISPATCHER_FORGE_SSH_HOST=services"
     "DISPATCHER_FORGE_SSH_PORT=222"
   ];
+
+  # the env entries of one instance. The legacy entry sets the state
+  # directory of the first deployment, the repository of this flake, and the
+  # project dir of this flake, so the generated config holds no default that
+  # the code of the program could drift away from. The trunk set of the
+  # project is no env entry: it lives in the git config of the clone
+  # (machine decision 30 of the README of this directory)
+  instanceEnvironment =
+    inst:
+    [
+      "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
+      "DISPATCHER_REPO=${inst.repository}"
+      "DISPATCHER_PROJECT=${inst.projectDir}"
+    ]
+    # the committed known_hosts file of the forge, as the checkout of the
+    # legacy entry carries it (modules/programs/cli/forge-known-hosts, read
+    # through the main/ checkout of the project). The instance of a produced
+    # project carries no such file in its own checkout, so it names this
+    # copy through DISPATCHER_KNOWN_HOSTS (dispatcher.py, FORGE_KNOWN_HOSTS):
+    # both repositories ride the same forge container and the same host key.
+    # The legacy entry sets nothing, because its computed path already lands
+    # on this copy. The donor is the legacy entry, because machine decision
+    # 25 bars a second instance of one repository, so the legacy entry is
+    # the one instance whose checkout is this repository
+    ++ lib.optionals (!inst.legacy) [
+      "DISPATCHER_KNOWN_HOSTS=%h/projects/${
+        (builtins.head (builtins.filter (entry: entry.legacy) instances)).projectDir
+      }/main/modules/programs/cli/forge-known-hosts"
+    ];
+
+  instanceServices =
+    inst:
+    let
+      suffix = instanceSuffix inst;
+    in
+    {
+      "dispatcher-poll${suffix}" = {
+        Service = {
+          Environment = commonEnvironment ++ instanceEnvironment inst;
+          ExecStart = "${dispatcher} poll";
+          Type = "oneshot";
+        };
+      };
+
+      "dispatcher-receiver${suffix}" = {
+        Service = {
+          Environment =
+            commonEnvironment
+            ++ instanceEnvironment inst
+            ++ [
+              "DISPATCHER_BIND=${bridgeGateway}"
+              "DISPATCHER_PORT=${toString inst.port}"
+              "DISPATCHER_WEBHOOK_SECRET_FILE=${config.age.secrets.dispatcher_webhook.path}"
+            ];
+          ExecStart = "${dispatcher} serve";
+          # the sweep inside the receiver starts background agent sessions
+          # through `project spawn --headless`, each inside a transient user
+          # scope (issue #93), so the session machinery sits beside this
+          # unit. A restart must still not kill that machinery: the daemon
+          # that a leg started before the scopes existed lives on in the
+          # cgroup of this unit, so only the python process is killed
+          KillMode = "process";
+          Restart = "on-failure";
+          RestartSec = "5s";
+        };
+        Install.WantedBy = [ "default.target" ];
+      };
+
+      "dispatcher-run${suffix}" = {
+        Service = {
+          Environment = commonEnvironment ++ instanceEnvironment inst;
+          ExecStart = "${dispatcher} run";
+          Type = "oneshot";
+        };
+      };
+    };
+
+  instanceTimers =
+    inst:
+    let
+      suffix = instanceSuffix inst;
+    in
+    {
+      "dispatcher-poll${suffix}" = {
+        Timer = {
+          OnBootSec = "2min";
+          OnUnitActiveSec = "2min";
+          Unit = "dispatcher-poll${suffix}.service";
+        };
+        # the fallback of the receiver: off by default, because the timer
+        # carries no Install entry. When the bridge facts fail, the owner
+        # stops the receiver of the instance and starts this timer
+        # (systemctl --user, as dev). See README.md in this directory
+      };
+
+      "dispatcher-sweep${suffix}" = {
+        Timer = {
+          OnBootSec = "2min";
+          OnUnitActiveSec = "1min";
+          Unit = "dispatcher-run${suffix}.service";
+        };
+        # always on: it sweeps events the receiver of the instance queued
+        # but could not process, so a crash costs at most one minute
+        Install.WantedBy = [ "timers.target" ];
+      };
+    };
 in
 {
   # the service exists only when the owner has created the secret file with
@@ -73,7 +198,7 @@ in
     age.secrets.dispatcher_webhook = {
       file = ./webhook.age;
 
-      # the receiver runs as a user service of dev, so the secret file must
+      # the receivers run as user services of dev, so the secret file must
       # be readable for dev and for no other non-root user
       group = "users";
       mode = "0400";
@@ -84,74 +209,16 @@ in
     users.users.dev.linger = true;
 
     # traffic from a container to the bridge gateway enters the input chain
-    # of the host, so the forgejo container reaches the receiver only with a
+    # of the host, so a forgejo container reaches a receiver only with a
     # firewall rule. The rule names the bridge interface, so no other network
-    # can reach the port.
-    networking.firewall.interfaces.podman0.allowedTCPPorts = [ receiverPort ];
+    # can reach the port, and it lists the port of every instance of the
+    # list, because every webhook delivery rides that interface
+    networking.firewall.interfaces.podman0.allowedTCPPorts = map (inst: inst.port) instances;
 
     home-manager.users.dev.systemd.user = {
-      services = {
-        dispatcher-poll = {
-          Service = {
-            Environment = commonEnvironment;
-            ExecStart = "${dispatcher} poll";
-            Type = "oneshot";
-          };
-        };
+      services = lib.foldl' (units: inst: units // instanceServices inst) { } instances;
 
-        dispatcher-receiver = {
-          Service = {
-            Environment = commonEnvironment ++ [
-              "DISPATCHER_BIND=${bridgeGateway}"
-              "DISPATCHER_PORT=${toString receiverPort}"
-              "DISPATCHER_WEBHOOK_SECRET_FILE=${config.age.secrets.dispatcher_webhook.path}"
-            ];
-            ExecStart = "${dispatcher} serve";
-            # the sweep inside the receiver starts background agent sessions
-            # through `project spawn --headless`, each inside a transient user
-            # scope (issue #93), so the session machinery sits beside this
-            # unit. A restart must still not kill that machinery: the daemon
-            # that a leg started before the scopes existed lives on in the
-            # cgroup of this unit, so only the python process is killed
-            KillMode = "process";
-            Restart = "on-failure";
-            RestartSec = "5s";
-          };
-          Install.WantedBy = [ "default.target" ];
-        };
-
-        dispatcher-run = {
-          Service = {
-            Environment = commonEnvironment;
-            ExecStart = "${dispatcher} run";
-            Type = "oneshot";
-          };
-        };
-      };
-
-      timers = {
-        # the fallback of the receiver: off by default. When the bridge
-        # facts fail, the owner stops the receiver and starts this timer
-        # (systemctl --user, as dev). See README.md in this directory
-        dispatcher-poll = {
-          Timer = {
-            OnBootSec = "2min";
-            OnUnitActiveSec = "2min";
-            Unit = "dispatcher-poll.service";
-          };
-        };
-
-        # always on: it sweeps events the receiver queued but could not
-        # process, so a crash costs at most one minute
-        dispatcher-sweep = {
-          Timer = {
-            OnBootSec = "2min";
-            OnUnitActiveSec = "1min";
-            Unit = "dispatcher-run.service";
-          };
-          Install.WantedBy = [ "timers.target" ];
-        };
-      };
+      timers = lib.foldl' (units: inst: units // instanceTimers inst) { } instances;
     };
   };
 }

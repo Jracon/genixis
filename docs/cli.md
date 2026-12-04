@@ -47,7 +47,13 @@ Tools without their own plain-word command sit in `packages.nix`: ast-grep, bitw
 
 mkdocs-material renders markdown in a browser page. It draws Mermaid diagrams, its search field filters the pages, and each edit of a served file reloads its page. The tool sits in `packages.nix`. This repository tracks one `mkdocs.yml` at its root, and its `docs_dir` names `docs/`, so `mkdocs serve` from a checkout serves the docs tree on localhost. The file holds no `nav`, because mkdocs builds the `nav` from the directory tree. A new page needs no edit of the file.
 
-Any other directory serves the same way: give it one `mkdocs.yml` with `docs_dir` set to that directory, and run `mkdocs serve` there. The tracked tree holds no diagram source: the register rejects it, and plain reads stay first-class (docs/decisions.md, rejected list).
+The default bind of `mkdocs serve` is `localhost:8000`, and it answers a browser on the same host only. A reader at another machine reaches the served tree through one of these paths:
+
+1. Pass `-a` with the tailnet address of the host that serves. On `services`, run `mkdocs serve -a services:8000`. Open `http://services:8000` in the browser. Short host names resolve through MagicDNS on the tailnet (docs/services.md).
+2. Tunnel the port to the browsing host over ssh. On the browsing host, run `ssh -N -L 8000:localhost:8000 services`. Open `http://localhost:8000` in the browser.
+3. Run `mkdocs serve` in a checkout on the browsing host.
+
+Any other directory serves the same way: give it one `mkdocs.yml` with `docs_dir` set to that directory, and run `mkdocs serve` there. The tracked tree allows mermaid diagram source where a structure outgrows prose: the register record allows it (docs/adr/architecture-diagrams-allowed.md), the source stays a plain read, and the viewer draws the fence.
 
 ## Editor
 
@@ -60,6 +66,22 @@ Editor rules, at their realization in modules/programs/cli/neovim.nix and the lu
 5. Pickers run through fzf-lua, and the file manager is yazi (editing.lua).
 6. Tests run through neotest with the go adapter, and the debugger through nvim-dap with dap-go (test.lua; dap.lua).
 7. To add a language: put its server or formatter into extraPackages, add the server to lsp.lua, add the formatter to editing.lua, and add the grammar to the treesitter plugins.
+
+### VSCodium profiles
+
+modules/programs/gui/vscodium.nix declares seven VSCodium profiles:
+
+1. `default` holds the shared extensions and settings: Claude Code, direnv, vscode-icons, Open Remote SSH, and EditorConfig.
+2. `nix` adds the Nix IDE extension, set to use nixd.
+3. `go` adds the Go extension.
+4. `python` adds basedpyright and ruff. Ruff formats python on save. The python settings sit in modules/programs/gui/vscodium/python.json.
+5. `lua` adds lua language server and StyLua.
+6. `shell` adds ShellCheck and shfmt.
+7. `genixis` holds the union of the five language profiles, plus Prettier and Caddyfile support.
+
+A profile of VSCodium does not inherit extensions or settings from `default`. Home Manager writes one settings.json and one extensions.json for each profile (mkVscodeModule.nix of Home Manager, `profileDir`). The Nix file therefore prepends the shared extensions and settings to each profile, so each extension and each shared setting is written once. The two update-check options are valid on the `default` profile only, and the value `true` writes no setting into any profile: Home Manager writes `update.mode` and `extensions.autoCheckUpdates` only when the value is `false`.
+
+A folder gets its profile in the editor UI, outside Nix. Open the folder, choose Profiles in the Manage menu (the gear), choose the profile, and select Switch. Open the folder under that profile once, and VSCodium opens it under that profile again. A sub-tree, for example modules/services/dispatcher/, can open under `python` alone, and the genixis checkout opens under `genixis`.
 
 ## DevShell
 

@@ -39,8 +39,11 @@ The hook allows these commands in the working repository. The working repository
 12. `gh pr checks`, `gh pr diff`, `gh pr list`, `gh pr status`, and `gh pr view`.
 13. A `tea` or `gh` command that ends in `--help`, when no flag stands before `--help`.
 
-`tea issues create --repo jracon/genixis` is the one exception to the working repository. The hook allows it in every
-project. Use it to open an issue for a change in the global instructions, a global skill, or the global allowlist.
+Two commands are the exceptions to the working repository: the hook allows `tea issues create --repo
+jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis` in every project, also when the working
+repository is another repository. Use the first form to open an issue for a change in the global instructions, a
+global skill, or the global allowlist. Use the second form when a leg of another project reports on an entity of
+`jracon/genixis`, for example a cross-instance report of the factory loop (issue 778).
 
 Put the file of a `--description-file` flag under `.scratch/` of the worktree, and name the path relative to the
 worktree root. The hook asks for every other path, also `-` for stdin. Only `tea issues create`, `tea pulls
@@ -57,8 +60,9 @@ that the session can read, so the hook keeps the upload inside the scratch direc
    `tea pulls reopen` also stop at a prompt.
 3. `tea comments edit`.
 4. `tea labels update` and `tea labels delete`.
-5. A command that names a repository other than the working repository with a repository flag. The flags are
-   `--repo` and `-r` in `tea`, and `--repo` and `-R` in `gh`.
+5. A command that names, with a repository flag, a repository other than the working repository. The two exceptions
+   above are the only commands with a foreign repository flag that the hook allows. The flags are `--repo` and `-r`
+   in `tea`, and `--repo` and `-R` in `gh`.
 6. A command with `--login`, `-l`, `--remote`, `--owner`, or `--org`. A `tea` command with `-R` is also in this
    group. In `gh`, `-l` is also in this group, although it selects a label in `gh pr list`.
 7. A `gh` command, or a `tea` command that is not a write, with an argument in the form `owner/repo` or with `://`,
@@ -111,6 +115,17 @@ label is human-only.
 To read the list, run `git config --get-all forge.humanLabels`. Never add a human-only label to an issue or a pull
 request, also not with a create verb. Never remove a human-only label. Never change the key. If an entity needs a
 change of a human-only label, tell the user.
+
+A label family under one scope, for example `status/`, is exclusive on the forge: the forge replaces a label of the
+scope with the next label of the scope that a person adds, so an entity holds at most one label of the family. The
+status family of this repository carries its human-only names in the key (`status/needs-spec`, `status/agent-ready`,
+`status/verified`) and its ask and report names outside the key (`status/needs-input`, `status/needs-review`), so a
+leg writes the ask name and the report name with
+no prompt, and every edge name of the family stays denied to a leg. The dispatcher itself writes the ready name
+beside the chained starts of issue 631: the loop service runs tea outside every session, no hook governs it, and the
+key keeps the name human-only for every leg, so the denial stands for each session. The key holds the live list, and
+the read above
+answers for it.
 
 ## Edits of an owned entity
 

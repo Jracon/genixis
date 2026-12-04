@@ -12,10 +12,6 @@
     systemd-boot.configurationLimit = 5;
   };
 
-  environment.systemPackages = [
-    pkgs.isd
-  ];
-
   programs = {
     fish.enable = true;
     nix-ld.enable = true;

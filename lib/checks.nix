@@ -88,9 +88,35 @@ in
 
   # the rule set stays pinned, because the default set of a new ruff
   # release carries opinion rules, and a rule upgrade must not redden
-  # the gate on its own
+  # the gate on its own. The pydocstyle group D gates the docstrings of
+  # the corpus (issue 710), and each ignore of the group names its
+  # reason in one line below, the pattern of lib/yamllint.yaml: the
+  # plain prose dialect of the corpus is the recorded standard (issue
+  # 676, candidate line 14), and the rules that fight that dialect stay
+  # off while the rest of the group shapes the docstrings. The D203 and
+  # D213 ignores pin the twin choice of two rule pairs that contradict
+  # each other, so a ruff release cannot flip the choice on its own.
+  # The probe fixture proves the teeth, the drift fixture pattern of
+  # the format rows: a module without a docstring must fail the row
   ruff = check "ruff" [ pkgs.ruff ] ''
-    ruff check --select E4,E7,E9,F ${self}/modules/programs/cli/claude ${self}/modules/services/dispatcher
+    set -eu
+    # D203 is off: the inverted twin of D211 (a blank line before a
+    # class docstring), and the corpus sets no blank line
+    # D205 is off: the corpus wraps each summary across lines as one
+    # paragraph, and a forced blank line after the first line would cut
+    # a wrapped sentence in two
+    # D213 is off: the inverted twin of D212 (the summary starts on the
+    # second line), and the corpus opens each summary on the first line
+    # D401 is off: the corpus describes in plain prose ("The ...",
+    # "True when ..."), and the imperative mood is the rejected class
+    # of the standards record (issue 676, issue 710)
+    flags="--select E4,E7,E9,F,D --ignore D203,D205,D213,D401"
+    printf 'X = 1\n' >"$TMPDIR/probe.py"
+    if ruff check $flags "$TMPDIR/probe.py" >/dev/null; then
+      echo "FAIL self-test: ruff reports no missing docstring on the probe module" >&2
+      exit 1
+    fi
+    ruff check $flags ${self}/modules/programs/cli/claude ${self}/modules/services/dispatcher
   '';
 
   # the python format gate of the harnesses: ruff format runs with its
@@ -358,16 +384,24 @@ in
         for f in docs/*.md; do
           grep -q "$f" AGENTS.md || { echo "unlisted: $f"; missing=1; }
         done
+        # each record is named by its slug line, because no index line
+        # carries a path pointer: the file name is the slug
+        # (docs/adr/fielded-record-layout.md)
         for f in docs/adr/*.md; do
-          grep -q "$f" docs/decisions.md || { echo "unindexed: $f"; missing=1; }
+          slug=$(basename "$f" .md)
+          grep -qE "^- [0-9]{4}-[0-9]{2}-[0-9]{2} - $slug: " docs/decisions.md \
+            || { echo "unindexed: $f"; missing=1; }
         done
         for f in $(find modules -name README.md); do
           grep -q "$f" AGENTS.md || { echo "unlisted: $f"; missing=1; }
         done
         # a citation carries no line number, and each sub-list item is
-        # lettered; docs/decisions.md is exempt, because the index and the
-        # rejected list are append-only, and the record files of docs/adr
-        # sit outside the glob of this loop for the same reason
+        # lettered. docs/decisions.md is exempt, because its index is
+        # append-only and a rejected entry that an amendment overturns
+        # leaves the rejected list when its supersession record lands
+        # (docs/adr/overturned-entry-leaves-rejected-list.md), and the
+        # append-only record files of docs/adr sit outside the glob of
+        # this loop
         for f in docs/*.md AGENTS.md; do
           case "$f" in docs/decisions.md) continue ;; esac
           grep -nE '\.(md|nix|go|py|lua|sh|awk|json|ya?ml|toml|age|pub):[0-9]+' "$f" && missing=1 || true
@@ -413,8 +447,8 @@ in
   # that trade has no ruling (issue 587, alternative 2). The
   # stranded-citation fixtures prove the teeth, the drift fixture
   # pattern of the format rows: a copy of the reference whose Machine
-  # decisions list lost its two last items strands the citations of
-  # item 29, a copy of the dispatcher code whose wrapped citation
+  # decisions list lost every item from 29 up strands the citations
+  # of item 29, a copy of the dispatcher code whose wrapped citation
   # names a number past the end of the list strands the citation of
   # the comment block, and a copy whose docstring citation does the
   # same for the plain-text scan, and the resolver must fail on each
@@ -560,8 +594,9 @@ in
       }
 
       # the teeth of the reference: a copy of the reference whose
-      # Machine decisions list lost its two last items strands the
-      # citations of item 29, and the resolver must fail on the copy
+      # Machine decisions list lost every item from 29 up strands
+      # the citations of item 29, and the resolver must fail on
+      # the copy
       awk '
         /^## / { section = $0 }
         section == "## Machine decisions" && /^[0-9]+\. / {
@@ -605,87 +640,185 @@ in
       resolve "$ref" ${toString surfaces}
     '';
 
-  # the wire-contract gate of the sandbox tier spec (issue 619): the tier
-  # module writes /etc/genixis/sandbox-tier.json and the dispatcher loader
-  # reads it, and the two sides live in different languages, so no import
-  # binds the key names. The first switched host shipped a camelCase key
-  # that the loader does not name, every leg ran on the plain scope, and
-  # the first after run of the probe harness quoted the open state. The
-  # check feeds the evaluated text of the file of the services host to the
-  # real loader of the tree, the evaluated-tree read of port-claims, so a
-  # key drift on either side fails the gate before a rebuild ships it. The
-  # drift fixture proves the teeth: a copy of the text whose key the loader
-  # does not name must fail the probe. The second guard reads the allow
-  # entries of the loaded properties and requires an address prefix of
-  # each: the transient-unit property path of systemd-run parses prefixes
-  # only, so a symbolic token of the unit-file grammar, valid in a unit
-  # file, kills the spawn before its unit exists, the death of the first
-  # tier spawn of 2026-11-21 10:52 on the token localhost. The second
-  # fixture replays that line. The third guard reads the read-only binds
-  # and requires one that names the agenix token symlink under /run/user:
-  # the plan token of a leg is an agenix secret, the plans bind carries
-  # the symlink alone, and ProtectHome=tmpfs hides its target under
-  # /run/user, so a spec without the bind kills the plan check of every
-  # spawn inside the unit, the GENERAL_ERROR of the first tier run after
-  # the rebuild of 2026-11-21 12:47. The third fixture replays that line.
-  # The deny side holds no such guard: its
-  # token any parses on the property path, and the agent unit of the host
-  # carries it live
-  sandbox-spec =
+  # the wire-contract gate of the sandbox tier units (issue 607): the tier
+  # module authors the leg template pairs and the polkit delegation, one pair
+  # per dispatcher instance of lib/dispatcher-instances.nix, the dispatcher
+  # starts and stops their instances, and the two sides live in different
+  # languages, so no import binds the shape. The leg units run on the system
+  # manager, because only it enforces the IP firewall, and the delegation is
+  # scoped to the template names of the pairs and the two verbs, so every
+  # clause of that scope is load-bearing. The check reads the evaluated unit
+  # files of the services host and the evaluated polkit rules, the
+  # evaluated-tree read of port-claims, so a drift of the tier side fails the
+  # gate before a rebuild ships it. The guards on each leg unit: User=dev,
+  # the forking service with the cgroup exit type that keeps the unit alive
+  # while the supervisor of the leg runs (issue 634), the deny entry, one
+  # address prefix of each allow entry (the transient-unit property path of
+  # systemd-run parses prefixes only, and the symbolic token localhost killed
+  # the first tier spawn of 2026-11-21 10:52 before its unit existed), the
+  # read-only agenix token bind under /run/user (ProtectHome=tmpfs hides the
+  # target, and the plans check of the first tier run after the rebuild of
+  # 2026-11-21 12:47 died on the dangling link), the request executor in
+  # ExecStart, and the append output paths of the spawn streams. Each unit
+  # must carry one finite MemoryHigh bound and one finite MemoryMax bound,
+  # because the units run on the system manager and the user-slice cap of
+  # the spawn-storm layers bounds no leg (issue 672). The agent unit must
+  # carry the deny entry with no allow entry, because both access lists
+  # default to empty and the agent answers no network address. The
+  # guards on the rules: the action, the subject, the unit lookup, the
+  # verb lookup with the
+  # start-and-stop-only gate (SetUnitProperties rides the same action with
+  # the verb set-property, and a grant without the verb gate would let a
+  # dev process rewrite the bounds of a running leg), and the template name
+  # regex. The gate runs the guards and the six fixtures over every
+  # generated pair, and the attribute lookup of the unit files fails the
+  # evaluation when the tier drops a pair of the list, so the coverage of
+  # the list is by construction. Six fixtures prove the teeth: a symbolic
+  # allow token, a tokenless bind, a rules file without the verb gate, a
+  # rules file that names every unit, a leg unit without its MemoryMax
+  # bound, and a leg unit with MemoryMax at infinity, the live state of the
+  # incident of issue 672
+  leg-units =
     let
-      specText =
-        self.nixosConfigurations.services.config.environment.etc."genixis/sandbox-tier.json".text;
-      specFile = pkgs.writeText "sandbox-tier-spec.json" specText;
+      servicesHost = self.nixosConfigurations.services.config;
+      dispatcherInstances = import ./dispatcher-instances.nix;
+      rulesFile =
+        pkgs.writeText "10-nixos.rules"
+          servicesHost.environment.etc."polkit-1/rules.d/10-nixos.rules".text;
+      # the unit files of the template pair of one instance: the attribute
+      # lookup fails the evaluation when the tier drops a pair of the list,
+      # so the gate covers every generated pair by construction
+      pairUnits =
+        inst:
+        let
+          legUnit = servicesHost.systemd.units."leg-unit-${inst.projectDir}@.service".unit;
+          agentUnit = servicesHost.systemd.units."leg-agent-${inst.projectDir}@.service".unit;
+        in
+        {
+          legUnit = "${legUnit}/leg-unit-${inst.projectDir}@.service";
+          agentUnit = "${agentUnit}/leg-agent-${inst.projectDir}@.service";
+        };
+      # the fixtures and the probes of one pair: each fixture rewrites the
+      # unit file or the rules file of the pair into the broken state, and
+      # the probe must fail on every rewrite before the plain probe runs
+      pairGate =
+        inst:
+        let
+          units = pairUnits inst;
+        in
+        ''
+          sed -e 's/IPAddressAllow=127/IPAddressAllow=localhost/' ${units.legUnit} >"$TMPDIR/${inst.name}-symbolic.service"
+          if probe "$TMPDIR/${inst.name}-symbolic.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed an allow entry that holds a symbolic token (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's|-/run/user/[0-9]*/agenix/zai_token|-/nix/store|' ${units.legUnit} >"$TMPDIR/${inst.name}-tokenless.service"
+          if probe "$TMPDIR/${inst.name}-tokenless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no agenix token (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's/verb != "start".*verb != "stop"/true/' ${rulesFile} >"$TMPDIR/${inst.name}-verbless.rules"
+          if probe ${units.legUnit} ${units.agentUnit} "$TMPDIR/${inst.name}-verbless.rules" "$rules_names"; then
+            echo "FAIL self-test: the probe passed a rules file without the verb gate (${inst.name})" >&2
+            exit 1
+          fi
+          # the pattern holds no parentheses: the sed of the gate treats a
+          # parenthesis as a group opener, so the regex text of the rules
+          # matches only through the plain prefix (verified on the gate, sed
+          # 4.10: a pattern with parentheses matched nothing)
+          sed -e 's/leg-.*@/.*@/' ${rulesFile} >"$TMPDIR/${inst.name}-anyunit.rules"
+          if probe ${units.legUnit} ${units.agentUnit} "$TMPDIR/${inst.name}-anyunit.rules" "$rules_names"; then
+            echo "FAIL self-test: the probe passed a rules file that names every unit (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e '/^MemoryMax=/d' ${units.legUnit} >"$TMPDIR/${inst.name}-unbounded.service"
+          if probe "$TMPDIR/${inst.name}-unbounded.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit without a memory bound (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's/^MemoryMax=.*/MemoryMax=infinity/' ${units.legUnit} >"$TMPDIR/${inst.name}-infinite.service"
+          if probe "$TMPDIR/${inst.name}-infinite.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed an infinite memory bound (${inst.name})" >&2
+            exit 1
+          fi
+          probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
+        '';
     in
-    check "sandbox-spec" [ pkgs.python3 ] ''
+    check "leg-units" [ pkgs.python3 ] ''
       set -eu
+      rules_names='org.freedesktop.systemd1.manage-units
+      subject.user
+      action.lookup("unit")
+      action.lookup("verb")
+      verb != "start" && verb != "stop"
+      leg-(unit|agent)-[A-Za-z0-9_]+@'
       probe() {
-        DISPATCHER_SANDBOX_SPEC="$1" python3 -c '
+        python3 -c '
           import ipaddress
+          import re
           import sys
-          sys.path.insert(0, "${self}/modules/services/dispatcher")
-          import dispatcher
-          loaded = dispatcher.SANDBOX
-          if not isinstance(loaded, dict) or not loaded.get("properties"):
-              sys.exit("the loader accepted no unit properties of the spec")
-          if not isinstance(loaded.get("environment"), dict) or not loaded["environment"]:
-              sys.exit("the loader accepted no environment of the spec")
-          for prop in loaded["properties"]:
-              if prop.startswith("IPAddressAllow="):
-                  for entry in prop.partition("=")[2].split():
+          unit = open(sys.argv[1], encoding="utf-8").read()
+          agent = open(sys.argv[2], encoding="utf-8").read()
+          rules = open(sys.argv[3], encoding="utf-8").read()
+          for line in unit.splitlines():
+              if line.startswith("IPAddressAllow="):
+                  for entry in line.partition("=")[2].split():
                       try:
                           ipaddress.ip_network(entry, strict=False)
                       except ValueError:
                           sys.exit(
-                              f"the allow entry {entry} of the spec is no address prefix"
+                              f"the allow entry {entry} of the leg unit is no address prefix"
                           )
-          if not any(
-              prop.startswith("BindReadOnlyPaths=")
-              and prop.partition("=")[2].lstrip("-").startswith("/run/user/")
-              and "/agenix/" in prop
-              for prop in loaded["properties"]
+          for name in (
+              "User=dev",
+              "Type=forking",
+              "ExitType=cgroup",
+              "IPAddressDeny=any",
+              "leg-run.py",
+              "spawn.out",
+              "spawn.err",
           ):
-              sys.exit(
-                  "the spec binds no read-only agenix token under /run/user"
-              )
-        '
+              if name not in unit:
+                  sys.exit(f"the leg unit names no {name}")
+          if not any(
+              line.startswith("BindReadOnlyPaths=")
+              and "/run/user/" in line
+              and "/agenix/" in line
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit binds no read-only agenix token under /run/user")
+          for name in ("IPAddressDeny=any", "User=dev"):
+              if name not in agent:
+                  sys.exit(f"the agent unit names no {name}")
+          if "IPAddressAllow=" in agent:
+              sys.exit("the agent unit names an allow entry")
+          if not any(
+              line.startswith("BindPaths=") and "/.claude-legs/" in line
+              for line in agent.splitlines()
+          ):
+              sys.exit("the agent unit binds no leg state")
+          for text, label in ((unit, "leg unit"), (agent, "agent unit")):
+              for name in ("MemoryHigh", "MemoryMax"):
+                  entries = [
+                      line.partition("=")[2]
+                      for line in text.splitlines()
+                      if line.startswith(name + "=")
+                  ]
+                  if len(entries) != 1:
+                      sys.exit(f"the {label} names {len(entries)} {name} bounds")
+                  if not re.fullmatch(r"[0-9]+[KMGTPE]?", entries[0]):
+                      sys.exit(
+                          f"the {name} bound of the {label} is no finite size: {entries[0]}"
+                      )
+          for name in sys.argv[4].splitlines():
+              name = name.strip()
+              if name not in rules:
+                  sys.exit(f"the polkit rules name no {name}")
+          if "set-property" in rules:
+              sys.exit("the polkit rules grant the set-property verb")
+        ' "$1" "$2" "$3" "$4"
       }
-      sed -e s/unit_properties/unitProperties/ ${specFile} >"$TMPDIR/drift.json"
-      if probe "$TMPDIR/drift.json"; then
-        echo "FAIL self-test: the probe passed a spec whose keys the loader does not name" >&2
-        exit 1
-      fi
-      sed -e 's/IPAddressAllow=[^"]*/IPAddressAllow=localhost/' ${specFile} >"$TMPDIR/symbolic.json"
-      if probe "$TMPDIR/symbolic.json"; then
-        echo "FAIL self-test: the probe passed an allow entry that holds a symbolic token" >&2
-        exit 1
-      fi
-      sed -e 's/BindReadOnlyPaths=-\{0,1\}\/run\/user\/[^"]*/BindReadOnlyPaths=\/nix\/store/' ${specFile} >"$TMPDIR/tokenless.json"
-      if probe "$TMPDIR/tokenless.json"; then
-        echo "FAIL self-test: the probe passed a spec that binds no agenix token" >&2
-        exit 1
-      fi
-      probe ${specFile}
+      ${builtins.concatStringsSep "\n" (map pairGate dispatcherInstances)}
     '';
 
   # the spell gate of the tree: codespell sweeps the files of the
@@ -697,7 +830,7 @@ in
     codespell --config ${./codespellrc} ${self}
   '';
 
-  # an input age is a signal, not a failure: the nightly update renews the
+  # an input age is a signal, not a failure: the scheduled update renews the
   # lock, and a growing age names an update that stopped (issue 355, M8)
   input-age =
     report "input-age"
@@ -707,7 +840,7 @@ in
       ]
       ''
         jq -r '.nodes | to_entries[] | select(.value.locked.lastModified != null) | "\(.value.locked.lastModified) \(.key)"' ${self}/flake.lock \
-          | sort -k1,1nr \
+          | sort -k1,1n \
           | awk -v now="$(date +%s)" '{ printf "%4d days  %s  %s\n", int((now - $1) / 86400), strftime("%Y-%m-%d", $1), $2 }' \
           > "$out"
       '';
@@ -1585,4 +1718,592 @@ in
                 }
               }' > "$out"
       '';
+
+  # the shape report of the five code surfaces: the machine half of the size
+  # notice that the standards record proposes (issue 676, candidate line 5).
+  # For each surface the report names the largest files, the net line delta
+  # against the committed state, and the one-caller candidates of the earn
+  # test (docs/design.md, Necessity Test 2). The state file is the previous
+  # report output, the pattern of .forgejo/perf-baseline.json: a refresh
+  # builds the state output of the check and copies it over the file, and a
+  # person commits the refresh. The counts are syntactic for python and
+  # textual for the other surfaces, so a count can hide or mint a candidate,
+  # and a reader judges each line. The report never fails its derivation
+  # and reads no network (issue 713)
+  code-shape =
+    let
+      stateFile = "${self}/.forgejo/code-shape-state.json";
+    in
+    pkgs.runCommand "code-shape"
+      {
+        outputs = [
+          "out"
+          "state"
+        ];
+        nativeBuildInputs = [ pkgs.python3 ];
+      }
+      ''
+        python3 - ${self} ${stateFile} "$out" "$state" ${self.lastModifiedDate} <<'PY'
+        import ast
+        import json
+        import re
+        import sys
+        from collections import defaultdict
+        from pathlib import Path
+
+        root = Path(sys.argv[1])
+        state_path = Path(sys.argv[2])
+        out_path = sys.argv[3]
+        state_out_path = sys.argv[4]
+        stamp = sys.argv[5]
+        recorded = stamp[:4] + "-" + stamp[4:6] + "-" + stamp[6:8]
+
+        EXT = {"go": ".go", "lua": ".lua", "nix": ".nix", "python": ".py", "shell": ".sh"}
+        SURFACES = ("go", "lua", "nix", "python", "shell")
+        TOP = 5
+        GO_MODULE = "genixis/project/"
+        SELF_MARK = "$" + "{self}"
+
+        GO_FUNC = re.compile(r"(?m)^func ([A-Za-z_][A-Za-z0-9_]*)\(")
+        GO_IMPORT_BLOCK = re.compile(r"(?m)^import \(\n(.*?)\)", re.S)
+        GO_IMPORT_ONE = re.compile(r"(?m)^import \"([^\"]+)\"")
+        NIX_LAMBDA = re.compile(r"(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_'-]*)[ \t]*=[ \t]*([A-Za-z0-9_{}.,@ \t]+):")
+        NIX_LAMBDA_NEXT = re.compile(r"(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_'-]*)[ \t]*=[ \t]*\n[ \t]*[A-Za-z{][A-Za-z0-9_{}.,@ \t]*:")
+        SH_FUNC = re.compile(r"(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(\)[ \t]*\{")
+        LUA_FUNC = re.compile(r"(?m)^[ \t]*(?:local[ \t]+)?function[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(")
+        LUA_MFUNC = re.compile(r"(?m)^[ \t]*function[ \t]+M\.([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(")
+        LUA_ASSIGN = re.compile(r"(?m)^[ \t]*M\.([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*function")
+        LUA_REQUIRE = re.compile(r"require\(\s*[\"']([A-Za-z0-9_.]+)[\"']\s*\)")
+        NIX_PATH_TOKEN = re.compile(r"\.{1,2}/[A-Za-z0-9_./-]+\.nix|[$][{]self[}][A-Za-z0-9_./-]*\.nix")
+
+        def read_text(path):
+            return path.read_text(encoding="utf-8", errors="replace")
+
+        def strip_line_comments(body, marker):
+            kept = []
+            for line in body.splitlines():
+                pos = line.find(marker)
+                if pos >= 0:
+                    line = line[:pos]
+                kept.append(line)
+            return "\n".join(kept)
+
+        def go_strip(body):
+            out = []
+            i = 0
+            n = len(body)
+            mode = "code"
+            while i < n:
+                c = body[i]
+                nxt = body[i + 1] if i + 1 < n else ""
+                if mode == "code":
+                    if c == "/" and nxt == "/":
+                        mode = "line"
+                        i += 2
+                        continue
+                    if c == "/" and nxt == "*":
+                        mode = "block"
+                        i += 2
+                        continue
+                    if c == "\"":
+                        mode = "dq"
+                        i += 1
+                        continue
+                    if c == "`":
+                        mode = "raw"
+                        i += 1
+                        continue
+                    out.append(c)
+                    i += 1
+                elif mode == "line":
+                    if c == "\n":
+                        mode = "code"
+                        out.append(c)
+                    i += 1
+                elif mode == "block":
+                    if c == "*" and nxt == "/":
+                        mode = "code"
+                        i += 2
+                        continue
+                    if c == "\n":
+                        out.append(c)
+                    i += 1
+                elif mode == "dq":
+                    if c == "\\":
+                        i += 2
+                        continue
+                    if c == "\"":
+                        mode = "code"
+                    i += 1
+                else:
+                    if c == "`":
+                        mode = "code"
+                    i += 1
+            return "".join(out)
+
+        files = {}
+        text = {}
+        rel = {}
+        counts = {}
+        code = {}
+        for surface in SURFACES:
+            paths = [p for p in sorted(root.rglob("*" + EXT[surface])) if p.is_file()]
+            files[surface] = paths
+            for p in paths:
+                rel[p] = str(p.relative_to(root))
+                text[p] = read_text(p)
+                counts[p] = len(text[p].splitlines())
+        for p in files["go"]:
+            code[p] = go_strip(text[p])
+        for p in files["shell"]:
+            code[p] = strip_line_comments(text[p], "#")
+        for p in files["lua"]:
+            code[p] = strip_line_comments(text[p], "--")
+        for p in files["nix"]:
+            code[p] = text[p]
+
+        def function_defs(surface):
+            defs = defaultdict(int)
+            for p in files[surface]:
+                body = code.get(p, text[p])
+                found = []
+                if surface == "go":
+                    found = GO_FUNC.findall(body)
+                elif surface == "nix":
+                    found = [m.group(1) for m in NIX_LAMBDA.finditer(body)]
+                    found += NIX_LAMBDA_NEXT.findall(body)
+                elif surface == "shell":
+                    found = SH_FUNC.findall(body)
+                elif surface == "lua":
+                    found = LUA_FUNC.findall(body) + LUA_MFUNC.findall(body) + LUA_ASSIGN.findall(body)
+                for name in found:
+                    defs[(name, p)] += 1
+            return defs
+
+        def textual_candidates(surface):
+            defs = function_defs(surface)
+            names = sorted({name for (name, p) in defs})
+            occ = defaultdict(int)
+            for p in files[surface]:
+                body = code.get(p, text[p])
+                for name in names:
+                    hits = len(re.findall(r"\b" + re.escape(name) + r"\b", body))
+                    if hits:
+                        occ[(name, p)] = hits
+            out = []
+            for name in names:
+                total = 0
+                caller = None
+                for p in files[surface]:
+                    net = occ.get((name, p), 0) - defs.get((name, p), 0)
+                    if net > 0:
+                        total += net
+                        caller = p
+                if total == 1:
+                    out.append((name, rel[caller]))
+            return out
+
+        def python_candidates():
+            trees = {}
+            for p in files["python"]:
+                try:
+                    trees[p] = ast.parse(text[p])
+                except SyntaxError:
+                    trees[p] = None
+            defs = {}
+            for p, tree in trees.items():
+                if tree is None:
+                    continue
+                for node in tree.body:
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        defs.setdefault(node.name, []).append(p)
+            refs = defaultdict(int)
+            where = defaultdict(set)
+
+            def walk(node, enclosing, p):
+                for child in ast.iter_child_nodes(node):
+                    name = None
+                    if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+                        name = child.id
+                    elif isinstance(child, ast.Attribute):
+                        name = child.attr
+                    if name in defs and name not in enclosing:
+                        refs[name] += 1
+                        where[name].add(rel[p])
+                    inner = enclosing
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        inner = enclosing | {child.name}
+                    walk(child, inner, p)
+
+            for p, tree in trees.items():
+                if tree is not None:
+                    walk(tree, set(), p)
+            out = []
+            for name in sorted(defs):
+                if refs[name] == 1:
+                    out.append((name, sorted(where[name])[0]))
+            return out
+
+        def python_module_candidates():
+            stems = {p.stem for p in files["python"]}
+            importers = defaultdict(set)
+            for p in files["python"]:
+                try:
+                    tree = ast.parse(text[p])
+                except SyntaxError:
+                    continue
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            head = alias.name.split(".")[0]
+                            if head in stems:
+                                importers[head].add(rel[p])
+                    elif isinstance(node, ast.ImportFrom):
+                        if node.module and node.level == 0:
+                            head = node.module.split(".")[0]
+                            if head in stems:
+                                importers[head].add(rel[p])
+            out = []
+            for stem in sorted(stems):
+                users = importers.get(stem, set())
+                if len(users) == 1:
+                    out.append((stem, sorted(users)[0]))
+            return out
+
+        def go_package_candidates():
+            importers = defaultdict(set)
+            for p in files["go"]:
+                raw = text[p]
+                paths = list(GO_IMPORT_ONE.findall(raw))
+                for block in GO_IMPORT_BLOCK.findall(raw):
+                    for line in block.splitlines():
+                        paths += re.findall(r"\"([^\"]+)\"", line)
+                for imp in paths:
+                    if imp.startswith(GO_MODULE):
+                        importers[imp[len(GO_MODULE):]].add(rel[p])
+            out = []
+            for pkg in sorted(importers):
+                users = importers[pkg]
+                if len(users) == 1:
+                    out.append((pkg, sorted(users)[0]))
+            return out
+
+        def nix_module_candidates():
+            referrers = defaultdict(set)
+            for p in files["nix"]:
+                for tok in NIX_PATH_TOKEN.findall(code[p]):
+                    if tok.startswith("."):
+                        target = (p.parent / tok).resolve()
+                    else:
+                        target = (root / tok[len(SELF_MARK):]).resolve()
+                    if target != p and target in text:
+                        referrers[target].add(p)
+            out = []
+            for p in files["nix"]:
+                users = referrers.get(p, set())
+                if len(users) == 1:
+                    out.append((rel[p], rel[next(iter(users))]))
+            return out
+
+        def lua_module_candidates():
+            importers = defaultdict(set)
+            for p in files["lua"]:
+                for mod in LUA_REQUIRE.findall(text[p]):
+                    if mod.startswith("genixis."):
+                        importers[mod].add(rel[p])
+            out = []
+            for p in files["lua"]:
+                mod = "genixis." + p.stem
+                users = importers.get(mod, set())
+                if len(users) == 1:
+                    out.append((mod, next(iter(users))))
+            return out
+
+        state = {}
+        if state_path.is_file():
+            try:
+                loaded = json.loads(read_text(state_path))
+            except ValueError:
+                loaded = {}
+            if isinstance(loaded, dict):
+                surfaces_state = loaded.get("surfaces", {})
+                if isinstance(surfaces_state, dict):
+                    state = surfaces_state
+
+        def delta_text(delta):
+            if delta >= 0:
+                return "+" + str(delta)
+            return str(delta)
+
+        lines = []
+        lines.append("code shape of the tree, against the state of " + recorded)
+        lines.append("method: a one-caller candidate holds exactly one reference outside its own")
+        lines.append("definition. Python counts references in its syntax tree; go, nix, shell, and")
+        lines.append("lua count identifier occurrences with each definition subtracted (go over")
+        lines.append("comment-free and string-free text, shell and lua without line comments, nix")
+        lines.append("over raw text, and the shell surface holds no module system). The counts are")
+        lines.append("approximations: a reader judges each candidate (docs/design.md, Necessity")
+        lines.append("Test 2, issue 713).")
+        lines.append("")
+        for surface in SURFACES:
+            total = sum(counts[p] for p in files[surface])
+            prev = state.get(surface)
+            head = "no previous state"
+            if isinstance(prev, dict) and isinstance(prev.get("lines"), int):
+                head = "delta " + delta_text(total - prev["lines"])
+            lines.append("== " + surface + ": " + str(len(files[surface])) + " files, " + str(total) + " lines, " + head)
+            largest = sorted(
+                ((counts[p], rel[p]) for p in files[surface]),
+                key=lambda pair: (-pair[0], pair[1]),
+            )[:TOP]
+            lines.append("  largest files:")
+            for size, name in largest:
+                lines.append("  " + str(size).rjust(6) + "  " + name)
+            if surface == "python":
+                functions = python_candidates()
+                modules = python_module_candidates()
+            elif surface == "go":
+                functions = textual_candidates(surface)
+                modules = go_package_candidates()
+            elif surface == "nix":
+                functions = textual_candidates(surface)
+                modules = nix_module_candidates()
+            elif surface == "lua":
+                functions = textual_candidates(surface)
+                modules = lua_module_candidates()
+            else:
+                functions = textual_candidates(surface)
+                modules = []
+            lines.append("  one-caller functions: " + str(len(functions)))
+            for name, user in functions:
+                lines.append("    " + name + "  <-  " + user)
+            if surface != "shell":
+                lines.append("  one-caller modules: " + str(len(modules)))
+                for name, user in modules:
+                    lines.append("    " + name + "  <-  " + user)
+            lines.append("")
+        Path(out_path).write_text("\n".join(lines), encoding="utf-8")
+        fresh = {
+            "recorded": recorded,
+            "surfaces": {
+                surface: {
+                    "files": len(files[surface]),
+                    "lines": sum(counts[p] for p in files[surface]),
+                }
+                for surface in SURFACES
+            },
+        }
+        Path(state_out_path).write_text(json.dumps(fresh, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        PY
+      '';
+
+  # the drift report of the permission rules against the command inventory
+  # (issue 715): the naming law states each allowed command in the AGENTS.md
+  # of the repository and updates the command inventory in the same commit
+  # (docs/agent-context.md, Run and Change the Rules), and no machine signal
+  # held the two sides together, so a dead rule or a stale row surfaced only
+  # at audit time: the stale tea comment rules lived until the audit of issue
+  # 509 removed them, and the store Read grant lived until the probes of
+  # issue 598 showed the gap. The report reads the Bash rules of the two
+  # settings layers, the project layer of .claude/settings.json and the user
+  # layer of modules/programs/cli/claude.nix, and the rows of the command
+  # inventory of docs/agent-context.md, and it names each rule that no row
+  # cites for the layer of the rule and each row that names no live rule of
+  # the layer that it cites. A row names a rule when the head of the rule,
+  # the text before its first wildcard, and the head of one backticked form
+  # of the row, the text before its first placeholder, are equal, or one
+  # holds the other as a prefix: the table writes a varying argument as a
+  # placeholder, the rule writes it as a wildcard, and the prefix reach
+  # covers the class rows, which name a bare tool or a verb family. The
+  # layer citation reads the Allowed-by cell of the row: a cell that names
+  # no rule covers a form that no settings layer allows, and the hook layer
+  # stays outside, because this report covers the Bash rules of the settings
+  # files. The Read and Edit rule forms stay outside, because their naming
+  # lives in the prose and in the Read Rule Matrix (issue 715, scope). The
+  # report never fails its derivation and reads no network, because a
+  # finding needs a reader to judge which side must move, the posture of
+  # decision D8 of issue 350. The two drift fixtures prove the teeth, the
+  # fixture pattern of the format rows: a settings copy that holds an allow
+  # rule that no row names must yield its finding, and an inventory copy
+  # that holds a row that cites the project layer for a form that no rule
+  # matches must yield its finding
+  permission-drift = report "permission-drift" [ pkgs.python3 ] ''
+    python3 - "$out" ${self}/.claude/settings.json ${self}/modules/programs/cli/claude.nix ${self}/docs/agent-context.md <<'PY'
+    import json
+    import re
+    import sys
+
+    out_path, settings_path, nix_path, doc_path = sys.argv[1:5]
+
+    RULE_STRING = re.compile(r'"(Bash\([^"]*\))"')
+    PLACEHOLDER = re.compile(r"<[^>]*>|…")
+    FORM = re.compile(r"`([^`]+)`")
+
+    # the list openers of the permissions value of the user layer, in their
+    # literal shape: a rule string belongs to the list whose opener precedes
+    # it, and the opener of another list ends the rule scan of the list
+    # before it
+    NIX_OPENERS = [
+        ("allow = [", ("user", "allow")),
+        ("deny = [", ("user", "deny")),
+        ("additionalDirectories = [", None),
+        ("hooks.PreToolUse = [", None),
+    ]
+
+    def read(path):
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+
+    # the Bash rules of the project layer: the settings file is json, and
+    # each rule string carries the Bash(...) shape
+    def rules_of_settings(text):
+        doc = json.loads(text)
+        rules = []
+        for kind in ("allow", "deny"):
+            for entry in doc.get("permissions", {}).get(kind, []):
+                if entry.startswith("Bash(") and entry.endswith(")"):
+                    rules.append((("project", kind), entry[5:-1]))
+        return rules
+
+    # the Bash rules of the user layer: the module is nix, and a text scan
+    # reads each rule string with the list it sits in
+    def rules_of_user_layer(text):
+        marks = [(text.find(marker), side) for marker, side in NIX_OPENERS if text.find(marker) >= 0]
+        marks.sort(key=lambda mark: mark[0])
+        rules = []
+        for hit in RULE_STRING.finditer(text):
+            side = None
+            for at, mark_side in marks:
+                if at < hit.start():
+                    side = mark_side
+            if side is not None:
+                rules.append((side, hit.group(1)[5:-1]))
+        return rules
+
+    # the rows of the command inventory: the table under the heading of the
+    # inventory, one record per row line, with the backticked forms of the
+    # command cell and the Allowed-by cell
+    def rows_of_inventory(text):
+        section = text.split("## The Command Inventory", 1)[1]
+        rows = []
+        in_table = False
+        for line in section.splitlines():
+            if line.startswith("|"):
+                in_table = True
+                cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+                if len(cells) < 2 or cells[0] in ("Command form", "---"):
+                    continue
+                rows.append((FORM.findall(cells[0]), cells[1]))
+            elif in_table:
+                break
+        return rows
+
+    # the sides that a row cites: a cell that names no rule covers a form
+    # that no settings layer allows, and the deny citation of a cell names
+    # the deny rules that close flags of an allowed tool
+    def cites(cell):
+        if "no rule" in cell:
+            return []
+        sides = []
+        if "project rule" in cell:
+            sides.append(("project", "allow"))
+        if "user rule" in cell:
+            sides.append(("user", "allow"))
+        if "deny rule" in cell:
+            sides.append(("user", "deny"))
+        return sides
+
+    def rule_head(pattern):
+        return pattern.split("*", 1)[0].rstrip()
+
+    def form_head(form):
+        hit = PLACEHOLDER.search(form)
+        return form[: hit.start()].rstrip() if hit else form
+
+    # one head names the other when they are equal or one holds the other as
+    # a prefix: the table writes a varying argument as a placeholder, the
+    # rule writes it as a wildcard, and a class row names a bare tool or a
+    # verb family that the rule head extends
+    def names(head_a, head_b):
+        return head_a == head_b or head_a.startswith(head_b) or head_b.startswith(head_a)
+
+    def analyze(settings_text, nix_text, doc_text):
+        rules = rules_of_settings(settings_text) + rules_of_user_layer(nix_text)
+        rows = [(forms, cell, cites(cell)) for forms, cell in rows_of_inventory(doc_text)]
+        unnamed = []
+        for side, pattern in rules:
+            head = rule_head(pattern)
+            if not any(
+                side in cited and any(names(head, form_head(form)) for form in forms)
+                for forms, cell, cited in rows
+            ):
+                unnamed.append((side, pattern))
+        dead = []
+        for forms, cell, cited in rows:
+            for side in cited:
+                if not any(
+                    rule_side == side
+                    and any(names(rule_head(pattern), form_head(form)) for form in forms)
+                    for rule_side, pattern in rules
+                ):
+                    dead.append((forms, side))
+        return unnamed, dead
+
+    def render(unnamed, dead):
+        lines = [
+            "drift between the permission rules and the command inventory",
+            "method: a row names a rule when the row cites the layer of the rule, and the head of",
+            "the rule (the text before its first wildcard) and the head of one form of the row (the",
+            "text before its first placeholder) are equal, or one holds the other as a prefix. A",
+            "finding needs a reader: the row, the rule, or the match can be the side that must",
+            "move (issue 715, docs/agent-context.md).",
+            "",
+            "== rules that no row of the command inventory names",
+        ]
+        for layer in ("project", "user"):
+            for kind in ("allow", "deny"):
+                group = sorted(p for (l, k), p in unnamed if (l, k) == (layer, kind))
+                lines.append(layer + " " + kind + " (" + str(len(group)) + "):")
+                lines.extend("  Bash(" + pattern + ")" for pattern in group)
+        lines.append("")
+        lines.append("== rows that name no live Bash rule of the layer that they cite")
+        if dead:
+            for forms, (layer, kind) in dead:
+                listed = ", ".join("`" + form + "`" for form in forms)
+                lines.append("  " + listed + ": cites " + layer + " " + kind + ", and no rule of that layer matches")
+        else:
+            lines.append("  (none)")
+        return "\n".join(lines) + "\n"
+
+    settings_text = read(settings_path)
+    nix_text = read(nix_path)
+    doc_text = read(doc_path)
+    unnamed, dead = analyze(settings_text, nix_text, doc_text)
+    with open(out_path, "w", encoding="utf-8") as handle:
+        handle.write(render(unnamed, dead))
+
+    # the teeth: a settings copy that holds an allow rule that no row names
+    # must yield the rule, and an inventory copy that holds a row that cites
+    # the project layer for a form that no rule matches must yield the row.
+    # The live findings never fail the derivation; a fixture that yields no
+    # finding breaks the matcher and fails it
+    settings = json.loads(settings_text)
+    settings["permissions"]["allow"].append("Bash(zz-drift-fixture no-row *)")
+    fixture_unnamed, _ = analyze(json.dumps(settings), nix_text, doc_text)
+    if (("project", "allow"), "zz-drift-fixture no-row *") not in fixture_unnamed:
+        sys.exit("FAIL self-test: the fixture rule with no row yields no finding")
+    table_head = "| Command form | Allowed by | Named by |\n| --- | --- | --- |\n"
+    _, fixture_dead = analyze(
+        settings_text,
+        nix_text,
+        doc_text.replace(
+            table_head,
+            table_head + "| `zz-drift-fixture <arg>` | project rule | fixture |\n",
+            1,
+        ),
+    )
+    if not any(side == ("project", "allow") for _, side in fixture_dead):
+        sys.exit("FAIL self-test: the fixture row with no rule yields no finding")
+    PY
+  '';
 }

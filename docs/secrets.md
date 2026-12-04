@@ -15,7 +15,7 @@ One rules file, agenix-rules.nix, maps each encrypted file to its recipients:
 
 1. User secrets, for every user key (`dev`, `jademeskill`, `root`): `.ssh/config.age` and `modules/programs/cli/claude/zai_token.age`.
 2. Secrets of the host `services`: the dispatcher webhook, the caddy environment, the dawarich pair, the forgejo runner token, the invidious triple, the mealie, monica, and vaultwarden environments, the monica database, the radicale pair, the wger pair.
-3. Secrets of the host `media`: the gluetun environment, the recyclarr config, the gamevault pair, the romm pair.
+3. Secrets of the host `media`: the gluetun environment, the recyclarr environment, the gamevault pair, the romm pair.
 4. One secret crosses two hosts: the tailscale client secret names both `media` and `services`.
 
 Public halves sit in the repository: `.ssh/agenix/hosts/<host>.pub` for the two hosts and `.ssh/agenix/users/<user>.pub` for the three users. readKey in agenix-rules.nix strips the trailing newline, so an empty recipient never reaches agenix.
@@ -36,7 +36,15 @@ Each host that loads the agenix module gets the agenix CLI as a system package. 
 
 ## Agenix on Darwin
 
-On Darwin, the agenix Home Manager module decrypts the secrets of a user in a launchd agent, `activate-agenix`. That module sets `KeepAlive` on the agent, and launchd starts the script again every 10 seconds, also after exit code 0. Each run replaces the secrets directory, so a reader can find no token file. modules/programs/darwin/default.nix overrides `KeepAlive` to `false` and keeps `RunAtLoad`, so the agent runs once per login.
+On Darwin, the agenix Home Manager module decrypts the secrets of a user in a launchd agent, `activate-agenix`. The module puts the decrypted files into the per-user temp directory by default. macOS treats that directory as scratch space, so the decrypted files disappeared while the user stayed logged in (issue 698). modules/programs/darwin/default.nix sets `age.secretsDir` to `~/.local/state/agenix` and `age.secretsMountPoint` to `~/.local/state/agenix.d`. No cleanup of the system removes that directory, so the decrypted files stay readable for the full life of the login session.
+
+The module sets `KeepAlive` on the agent, and launchd starts the script again every 10 seconds, also after exit code 0. Each run replaces the secrets directory, so a reader can find no token file. modules/programs/darwin/default.nix overrides `KeepAlive` to `false` and keeps `RunAtLoad`, so the agent runs once per login. To decrypt the secrets again without a new login, start the agent by hand:
+
+```console
+launchctl kickstart -k gui/$(id -u)/org.nix-community.home.activate-agenix
+```
+
+The module sets each decrypted file to mode 0400, so only the owner reads it. The directory that holds the decrypted files has mode 0751, so no other user lists it.
 
 ## Security Law
 
@@ -49,6 +57,7 @@ Security Law of this topic, at its application (docs/design.md holds the map):
 5. A secret that agenix cannot decrypt fails every secret of that user, so a missing key stops the whole home, not one service.
 6. Secrets topology is security spine: an agent writes it, and the owner reviews it line by line and merges it.
 7. No rotation cadence binds the tokens and keys of the inventory. The rotation of a single secret stays a manual step that its own cause starts, because the repository holds no mechanism that makes a swap of keys across machines easy. The record docs/adr/no-rotation-cadence.md states the reason and the event that reopens the decision.
+8. A capture that moves coordination text into repository content runs only after a content rule for it sits in this tree. The rule of the thread store: a thread holds only text that the forge already shows in the clear, and no secret and no session transcript enters it (docs/threads.md).
 
 ## Purpose of the Secrets
 

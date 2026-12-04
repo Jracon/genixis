@@ -1,9 +1,11 @@
 package identity
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"genixis/project/internal/backend"
@@ -20,6 +22,10 @@ func newProject(t *testing.T) (main, tree string, git *backend.Git) {
 	t.Setenv("GIT_AUTHOR_EMAIL", "test@example")
 	t.Setenv("GIT_COMMITTER_NAME", "test")
 	t.Setenv("GIT_COMMITTER_EMAIL", "test@example")
+	// a leg unit holds the tier transport as GIT_SSH_COMMAND, and the tests
+	// that resolve a settings ssh command would read it as a conflict, so
+	// every test starts from an environment that holds no transport
+	t.Setenv("GIT_SSH_COMMAND", "")
 	dir := t.TempDir()
 	main = filepath.Join(dir, "main")
 	if err := os.MkdirAll(main, 0o755); err != nil {
@@ -140,5 +146,74 @@ func TestUnknownProfileIsAnError(t *testing.T) {
 	writeSettings(t, main, `{"env": {}}`)
 	if _, err := Resolve(git, main, "reviwer"); err == nil {
 		t.Fatal("a typo in a profile name must fail")
+	}
+}
+
+// A settings ssh command beside an environment ssh command is a transport
+// conflict: the env block of the settings file overrides the variable in
+// every shell of the session, so the transport of the environment breaks
+// with no error that names it. Resolve refuses and names the file, both
+// values, and the cure (issue 766).
+func TestResolveRefusesTwoSshTransports(t *testing.T) {
+	main, _, git := newProject(t)
+	writeSettings(t, main, `{
+		"env": {
+			"GIT_SSH_COMMAND": "ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes"
+		}
+	}`)
+	t.Setenv("GIT_SSH_COMMAND", "ssh -p 222 -o User=git forge@services")
+	_, err := Resolve(git, main, Agent)
+	var conflict *TransportConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("Resolve must refuse the conflict, got %v", err)
+	}
+	for _, want := range []string{
+		"settings.local.json",
+		"GIT_SSH_COMMAND",
+		`ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes`,
+		"ssh -p 222 -o User=git forge@services",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal must name %q: %s", want, err.Error())
+		}
+	}
+}
+
+// A named profile that holds an ssh command meets the same refusal as the
+// legacy env block: the environment of the spawn already names a transport,
+// and two commands cannot share one push.
+func TestResolveRefusesAProfileTransportConflict(t *testing.T) {
+	main, _, git := newProject(t)
+	writeSettings(t, main, `{
+		"project": {
+			"identity": {
+				"bot": { "sshCommand": "ssh -i ~/.ssh/bot -o IdentitiesOnly=yes" }
+			}
+		}
+	}`)
+	t.Setenv("GIT_SSH_COMMAND", "ssh -p 222 -o User=git forge@services")
+	_, err := Resolve(git, main, "bot")
+	var conflict *TransportConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("Resolve must refuse the conflict, got %v", err)
+	}
+}
+
+// No transport in the environment: the settings ssh command resolves as
+// before, because no second transport exists that the settings layer could
+// override.
+func TestResolveKeepsTheSettingsSshCommandWithoutAnEnvTransport(t *testing.T) {
+	main, _, git := newProject(t)
+	writeSettings(t, main, `{
+		"env": {
+			"GIT_SSH_COMMAND": "ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes"
+		}
+	}`)
+	id, err := Resolve(git, main, Agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.SSHCommand != "ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes" {
+		t.Fatalf("identity = %+v", id)
 	}
 }

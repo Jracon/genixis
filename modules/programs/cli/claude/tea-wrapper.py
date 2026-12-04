@@ -19,7 +19,9 @@ import time
 
 ALLOW, DENY, ASK = "allow", "deny", "ask"
 
-# the one repository that every project may open issues in (see the global CLAUDE.md)
+# the one repository that every project may open issues in and comment on: the issues
+# of the global instructions and the cross-instance reports of a leg live in it (see
+# the global CLAUDE.md and the factory skill)
 ISSUE_REPO = "jracon/genixis"
 
 # options that choose another repository, login, or server
@@ -117,10 +119,12 @@ class Context:
     """The working repository, read from git on first use."""
 
     def __init__(self, cwd):
+        """Hold the working directory and an empty cache of git answers."""
         self.cwd = cwd or os.getcwd()
         self._cache = {}
 
     def git(self, *args):
+        """Run one git command in the working directory and cache its stdout, or None on a failure."""
         key = args
         if key not in self._cache:
             try:
@@ -138,6 +142,7 @@ class Context:
 
     @property
     def slug(self):
+        """The owner/name slug of the origin remote, or None when the remote names no URL."""
         url = self.git("remote", "get-url", "origin")
         if not url:
             return None
@@ -150,14 +155,17 @@ class Context:
 
     @property
     def branch(self):
+        """The name of the current branch, or None when git names none."""
         return self.git("branch", "--show-current") or None
 
     @property
     def remotes(self):
+        """The names of the configured remotes, as a list of words."""
         return (self.git("remote") or "").split()
 
     @property
     def defaults(self):
+        """The branch names that count as a default: main, master, the project config, and the origin head."""
         names = {"main", "master"}
         default = self.git("config", "project.defaultBranch")
         if not default:
@@ -169,6 +177,7 @@ class Context:
 
     @property
     def bases(self):
+        """The branch names that another branch started from, one projectBase entry each."""
         # a branch that another branch started from, through `project open --from`
         lines = self.git("config", "--get-regexp", r"^branch\..*\.projectbase$") or ""
         return {
@@ -178,6 +187,7 @@ class Context:
 
     @property
     def human_labels(self):
+        """The label names that only a person adds or removes, folded to lower case."""
         # labels that only a person adds or removes: each value of forge.humanLabels is a comma-separated list
         values = self.git("config", "--get-all", "forge.humanLabels") or ""
         return {
@@ -189,13 +199,16 @@ class Context:
 
     @property
     def has_human_labels(self):
+        """True when the project config carries the forge.humanLabels key, also when the value names no label."""
         # a project lets an agent change labels only when it sets the key, also when the value names no label
         return self.git("config", "--get-all", "forge.humanLabels") is not None
 
     def is_trunk(self, name):
+        """Return True when the branch name names a default branch or a trunk."""
         return name in self.defaults or name == "trunk" or name.endswith("/trunk")
 
     def is_base(self, name):
+        """Return True when the branch name names an integration branch of the projectBase entries."""
         # an integration branch, for example a composition branch: an orchestrator can push it after a prompt
         return name in self.bases
 
@@ -283,6 +296,12 @@ def select_flags(args, repo_flags):
     return repos, reasons
 
 
+def names_repo(args, repo_flags, repo):
+    """True when a repo flag of the command names `repo`."""
+    found, _ = select_flags(args, repo_flags)
+    return repo in found
+
+
 def other_repo(args, ctx, repo_flags, allowed_extra=None, check_positional=True):
     """Return a reason when the command names a repository other than the working repository."""
     repos, reasons = select_flags(args, repo_flags)
@@ -302,6 +321,7 @@ def other_repo(args, ctx, repo_flags, allowed_extra=None, check_positional=True)
 
 
 def has_dollar(args):
+    """Return True when any word of the command holds a dollar sign."""
     return any("$" in a for a in args)
 
 
@@ -580,7 +600,7 @@ def tea(args, ctx):
         elif verb in ("delete", "rm"):
             return DENY, "tea comments delete: agents never delete comments"
         elif verb in ("add", "a") or (verb or "").isdigit():
-            kind = "write"
+            kind = "comment"
         elif verb in ("edit", "e"):
             kind = "ask"
     elif entity == "labels":
@@ -595,7 +615,10 @@ def tea(args, ctx):
 
     if has_dollar(args):
         return ASK, "the command uses a shell variable"
-    extra = ISSUE_REPO if kind == "issue-create" else None
+    # the cross-instance route: the one repository that every project opens issues in
+    # and comments on, also when the working repository is another repository
+    cross = kind in ("issue-create", "comment")
+    extra = ISSUE_REPO if cross else None
     reason = other_repo(
         args, ctx, REPO_FLAGS, extra, check_positional=kind in ("read", None)
     )
@@ -610,13 +633,17 @@ def tea(args, ctx):
         )
     if kind == "own-edit":
         return edit(args[2:], ctx, entity)
-    if kind in ("read", "write", "issue-create"):
+    if kind in ("read", "write", "issue-create", "comment"):
         reason = outside_scratch(args)
         if reason:
             return ASK, f"tea {positional[0]} {verb or ''}".strip() + f": {reason}"
+        scope = " in the working repository"
+        route = cross and ISSUE_REPO != ctx.slug
+        if route and names_repo(args, REPO_FLAGS, ISSUE_REPO):
+            scope = f" on {ISSUE_REPO}, the cross-instance route of every project"
         return (
             ALLOW,
-            f"tea {positional[0]} {verb or ''}".strip() + " in the working repository",
+            f"tea {positional[0]} {verb or ''}".strip() + scope,
         )
     return None, None
 
@@ -851,6 +878,7 @@ def run_tea(argv, started):
 
 
 def main():
+    """Route one wrapper call to the permission check or to the tea run."""
     started = time.monotonic()
     argv = sys.argv[1:]
     if argv[:1] == ["check-permissions"]:

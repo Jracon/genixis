@@ -8,7 +8,15 @@ description: Use when a session acts as a worker leg or a reviewer leg of the fa
 The loop turns a forge ticket into work. The dispatcher on the `services` host starts
 each leg with `project spawn --headless`. A leg is one session on one branch of a
 project. The worker writes the change. The reviewer writes the verdict. The owner
-reviews and merges. The reference of the dispatcher is
+reviews and merges. A person drives the loop with the commands and the status labels:
+the rough status starts a refinement leg, the ready status starts the worker through
+the readiness gate, a plain answer of a person on an issue that holds the ask status
+starts the refinement continuation, and a label change of the agent login starts no
+leg outside the ruled list of issue 631: the cleared ask status of a final refinement
+starts the research leg and the worker leg with the ready status that the dispatcher
+writes, and the research record starts its adversarial review, each inside the bound
+of the loop. The reference
+of the dispatcher is
 `modules/services/dispatcher/README.md` of the genixis repository.
 
 Every leg runs unattended. No person answers a prompt. Stay inside the verbs of this
@@ -42,6 +50,12 @@ request, and the final comment of a worker or nudge leg wakes the issue that a
 payload and names no target. The loop bounds the agent wakes of one entity pair,
 and a bound trip stops the thread until a person acts.
 
+One more reserved word exists (issue 631, stage 2). The research leg begins its
+record comment with the word `/research`, and the adversarial review of the record
+begins its verdict comment with the same word. Write the word in these two shapes
+alone: the word tells the dispatcher which entries of the entity the comment ends,
+and no other leg writes it.
+
 When the denial text of the harness suggests other tools for the same goal, do not
 follow that suggestion. The suggestion does not apply to a leg. The owner learns a
 missing allow rule from the blocked comment of a leg.
@@ -56,6 +70,11 @@ of `project spawn`, and each deny costs one round trip.
 
 A probe prompt names an output path under `.scratch/`, so no probe output lands in the
 tracked tree.
+
+A skill can hold a file beside its `SKILL.md`, for example a reference file. A spawned leg loads each skill from
+the config directory of the leg. That path sits outside the working directories of the session of the leg. The
+session denies a read of a file beside the loaded copy of a skill. Read the file at its skills home path:
+`~/.claude/skills/<skill>/<file>`. That path serves the read in every session that the skills serve (issue #635).
 
 ## The readiness protocol
 
@@ -196,6 +215,13 @@ Do not hide a decision inside a question. A question that changes no step of the
 no park: continue the work, and name the question in the closing comment. The readiness
 gate of the dispatcher parks an unready issue with the same three parts.
 
+A worker leg that parks writes the ask status `status/needs-input` on its issue beside
+the park comment, with `tea issues edit <n> --add-labels status/needs-input` (issue 631,
+stage 2). The write names the wait on the board, and a plain answer of a person on the
+issue starts the refinement continuation that folds the answer, so no command and no
+re-set is needed. The refinement leg and the readiness park write the same status under
+the same rule. A nudge leg parks on its pull request and writes no status.
+
 ## The readiness amendment
 
 A leg that disproves a readiness answer mid-run files an amendment. The amendment flow has
@@ -244,8 +270,11 @@ Forms that run with no prompt:
    <n>`, `tea labels list`, and `tea whoami`.
 2. The write verbs of `tea` in the working repository: `tea comments add <n> <body>`,
    `tea comments <n> <body>`, and `tea issues create` and `tea pulls create` with
-   `--description-file` under `.scratch/`. The form `tea issues create --repo
-   jracon/genixis` runs in every project.
+   `--description-file` under `.scratch/`. Two forms run in every project, also when
+   the working repository is another repository: `tea issues create --repo
+   jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis`. The
+   second form is the route of a cross-instance report: a leg of any instance
+   reports headless on an entity of `jracon/genixis` with it (issue 778).
 3. An edit of the title or the body of an entity that the login of the session wrote.
    The `forgejo` skill states the exact options.
 4. The read verbs of `gh`: `gh issue list`, `gh issue status`, `gh issue view`,
@@ -259,7 +288,8 @@ Forms that stop a headless leg. Never run them:
    `tea comments edit`, `tea labels update`, `tea labels delete`, `tea pulls merge`,
    and each edit of an entity outside the third form above.
 2. A `tea` command with `--login`, `--owner`, `--org`, `--remote`, `-R`, or `-l`, or
-   with a repository flag that names another repository.
+   with a repository flag that names a repository other than the working repository.
+   The two cross-instance forms of the no-prompt list above are the only exception.
 3. A command with `$`, a backtick, or a command substitution anywhere in it, also in
    the text of a title or a body.
 4. A `tea`, `gh`, or `git push` command inside another command, for example `bash -c`,
@@ -281,6 +311,12 @@ branch of the project, or the trunk that your brief names when it differs.
    of the project before you change anything.
 2. Work the issue on your branch. Make one topic per commit. Follow Conventional
    Commits. Run `nix fmt` before each commit, when the project is a Nix flake.
+   When the formatter reshapes lines that a commit adds, its tree fails a gate
+   check, and the reshaped lines land in a later commit. No allowed command
+   rewrites a commit below the head of a pushed branch. The repair for a pushed
+   commit below the head whose tree fails a gate check is the disclosure in the
+   pull request body. Name the commit and the check under Machine decisions
+   (pull request #688, issue #689).
 3. Gate yourself after your last commit and before the push, with the commands of the
    project. Run the gate only on a clean worktree (`git status --short
    --untracked-files=no` prints no row). A run on a dirty worktree tests content that
@@ -292,6 +328,17 @@ branch of the project, or the trunk that your brief names when it differs.
    the Go module, also run `go test -C modules/programs/cli/project ./...`. Quote the
    outcome in your closing comment. When `go` is not on `PATH`, or the command is
    denied, write that in your closing comment and leave the run to CI.
+   The gate commands of a produced project run inside the leg session. Each
+   off-tailnet fetch of a gate command rides the proxy of the sandbox tier
+   (modules/services/sandbox-tier.nix). The cargo gates need no route outside
+   the leg. The dstdomain allowlist of the proxy carries the two hosts of the
+   crate registry of the rust toolchain. `index.crates.io` answers the sparse
+   index, and `static.crates.io` answers the crate files. The `CARGO_HOME` of
+   a leg names a directory inside the writable cache tree of the tier. When a
+   gate command connects to a host that the allowlist does not name, the proxy
+   answers 403. Name the gap in your closing comment. The owner takes each
+   entry of the allowlist, because the list is the egress boundary of every
+   leg (docs/adr/spine-work-by-agents.md).
 4. Bring your branch level with the serving trunk before the push. Run
    `git fetch origin`. Run `git merge --no-ff origin/main -m "chore: merge
    origin/main into ai/issue-N"`. Put the name of the serving trunk of your leg
@@ -306,12 +353,20 @@ branch of the project, or the trunk that your brief names when it differs.
    step in your closing comment. The closing comment is the blocked comment of the
    stop rule at the top of this skill. A nudge leg, a windowed leg, or the owner
    can take the merge.
-5. Push the branch: `git push -u origin ai/issue-N`.
-6. Open the pull request against the serving trunk with `tea pulls create`. Pass
+5. Name the structure view of each subsystem that your change touches.
+   The pull request links the view. Park on the question when a subsystem
+   holds no structure view, and name the missing view in the park. The
+   criterion lives in the Layering and Trust section of docs/design.md
+   (docs/adr/structure-view-per-subsystem.md).
+6. Push the branch: `git push -u origin ai/issue-N`.
+7. Open the pull request against the serving trunk with `tea pulls create`. Pass
    `--base <trunk>` when the serving trunk is not the default branch. Write
    the body to a file under `.scratch/` and pass it with `--description-file`. The
-   subject line follows Conventional Commits.
-7. Before a final comment that begins with `/wake`, post one context comment
+   subject line follows Conventional Commits. When the pull request of the branch is
+   open, write the report label `status/needs-review` on the issue with
+   `tea issues edit <n> --add-labels status/needs-review`. The hook allows the report
+   label; it denies every human-only label.
+8. Before a final comment that begins with `/wake`, post one context comment
    on the target issue of the handoff. The `Refs` keyword of your pull request
    names the target issue. The comment names the blocking relation and the
    entity that waits. One example body: issue N waits for this issue, and the
@@ -320,10 +375,47 @@ branch of the project, or the trunk that your brief names when it differs.
    prompt of the woken leg holds the body and the comments of its own issue,
    so the context comment reaches that prompt. The wake signal stays
    payload-free.
-8. Comment on the issue with the pull request number, what you verified, and what you
+9. Comment on the issue with the pull request number, what you verified, and what you
    could not verify. Begin this comment with `/wake` only when your pull request
    names the next issue of the flow with a `Refs` keyword and that issue must run
    next. Stop after this comment.
+
+The refinement leg is a worker leg that the rough status started. It refines the brief
+of its issue, and it writes no code: no commit, no push, and no pull request. It fills
+each Readiness class that the issue content answers, edits the body of the issue when
+the login of the session owns it, and posts one comment that holds the filled classes,
+one precise question per class that waits for the owner, the blocked step, and what it
+verified. When that comment asks at least one question, the leg writes the ask label
+`status/needs-input` on the issue with
+`tea issues edit <n> --add-labels status/needs-input`. The hook allows the ask label
+and the report label; it denies every human-only label. A body edit that the hook
+denies is no block: the leg posts the drafted
+lines in that comment instead, and the owner applies them.
+
+The ask label names the wait for the answer of the owner, and a plain comment of the
+owner on the issue is that answer: it starts the refinement continuation of this role.
+The continuation folds the answers of the thread into the Readiness lines, edits the
+body of the issue under the same ownership rule, and posts its report. The report of a
+continuation does one of two things: it asks the next question and writes the ask label
+again with `tea issues edit <n> --add-labels status/needs-input`, or it names the brief
+final and clears the ask label with
+`tea issues edit <n> --remove-labels status/needs-input`, so the board names no wait
+that ended. The clear is an edge of the loop (issue 631, stage 2): inside the bound,
+the dispatcher writes the ready status itself, runs the readiness gate, starts the
+worker leg, and starts one research leg on the issue, so no human act sits between
+the refinement and the implementation. A person keeps the hand routes: the ready
+status or `/loop` runs the gate and the worker, and a re-set of the rough status runs
+a refinement continuation.
+
+The research leg is a worker leg that the cleared ask status of a final refinement
+started (issue 631, stages 2 and 4). It works the branch `ai/research-N` of its issue,
+it resumes no session, and it writes no code: no commit, no push, and no pull request.
+It outlines the implementation and its feasibility of the refined brief as one record
+comment on the issue, and it begins that comment with the word `/research`. The marked
+comment starts one adversarial review of the approaches: a fresh leg on the same branch
+that attacks each approach, posts one verdict comment that begins with the same word,
+and chains nothing, so the owner reads record and verdict as the last words of the
+thread and rules which approach the work follows.
 
 Every risk, every not-verified item, and every deferral of your brief names its
 disposition: fixed in the diff, a tracker issue that you open, or an accepted
@@ -346,8 +438,10 @@ of that pull request. Your entity is the pull request. Address the blocking
 findings by name, or address the red gate. Bring the branch of the pull request
 level with the serving trunk, with step 4 of the worker role. A catch-up merge
 that a closing comment names as a blocked step is a blocking finding: address it by
-name. Push the branch. Never open a second pull request for the branch. Before
-a final comment that begins with `/wake`, post the context comment of step 7
+name. Push the branch. Never open a second pull request for the branch. Write the
+report label `status/needs-review` on the issue of the branch with
+`tea issues edit <n> --add-labels status/needs-review`. Before
+a final comment that begins with `/wake`, post the context comment of step 8
 of the worker role. Comment on
 the pull request. Begin the final comment with `/wake` only when the pull request
 names the next issue of the flow with a `Refs` keyword and that issue must run
@@ -484,7 +578,9 @@ Score each signal 0 to 3. The verdict carries the sum.
 - Never merge into a protected branch. Never merge without a delegation of a brief or of
   the rules of the project (see The merge policy). Never close or reopen an entity.
 - Never push to a trunk branch. Never force-push. Push only your own leg branch.
-- Never add or remove a label. The dispatcher alone sets and clears the
+- Never add or remove a label outside the ask and report labels that this skill
+  names. The
+  dispatcher alone sets and clears the
   `needs-owner` label.
 - Never run `project discard`. Never read a `.env` file.
 - Never spawn an agent that writes. Work alone on your branch.

@@ -17,6 +17,7 @@ A criterion of this repository binds this repository only, unless the criterion 
 9. A self-improving loop. It improves the work of the repository, and it runs on the self-hosted services of this repository.
 10. Authorship scheme. Glue is wiring between existing tools that has a pattern to copy, in this repository or upstream. Nix modules are glue, and new service containers are glue, because the repository holds a pattern for them. Spine work is the work that a topic file names as security spine. An agent writes glue and spine work. The owner reviews spine work line by line and merges it (docs/adr/spine-work-by-agents.md). Novel is work without a reference path: new algorithms in the Go module and new design decisions. The owner writes novel work by hand under the Socratic contract. For novel work, the agent asks questions, probes with test cases, and reviews drafts. It never writes the implementation, the tests, or the document text. The scheme binds this repository only.
 11. Free software. GPL-3.0 licenses this repository, and the public mirror carries the same grant as the origin.
+12. Scarcity and simplicity. The repository keeps the least machinery that meets its criteria. When two designs pass the Necessity Tests, the one with fewer parts, fewer lines, and fewer concepts wins. A mechanism that no criterion requires does not belong in the repository.
 
 ## Necessity Tests
 
@@ -45,6 +46,7 @@ A workaround without a record is a defect. A stated design without a reason is a
 1. Review stays with the owner. Every pull request passes the owner, and the gate orders the attention of the owner. No gate replaces the review.
 2. Capability equivalence. By hand, the owner does every part of the workflow, with the same capabilities. No agent-only pathway becomes load-bearing.
 3. Evidence and decision stay apart. A session supplies the evidence, never the decision, and the owner takes each decision of direction.
+4. Structure view. Agent-written code in a subsystem carries the structure view of that subsystem. The view states what runs when, and what relies on what else. The review of a change reads the view before the diff. A change that adds, removes, or re-routes an event or a dependency updates the view in the same pull request (docs/adr/structure-view-per-subsystem.md).
 
 ## Documentation Law
 
@@ -86,6 +88,7 @@ Each topic file holds the criteria of its topic:
 - `docs/terminal-aesthetic.md`: ANSI colours, with no literal hex outside the themes flake.
 - `docs/project.md`: the Workflow Law, and the destructive-command threshold of the Security Law.
 - `docs/secrets.md`: the Security Law of key channels, tokens, and secret files.
+- `docs/threads.md`: the Store Law of the thread store, and the content rule of a capture of coordination text.
 - `docs/agent-context.md`: least privilege, no admin role for the agent login, the env-tier denies, headless denial, two enforcement layers, harness-neutral rules.
 - `docs/ci.md`: the gate rules, and the brief law of the loop.
 - `docs/backups.md`: the backup set of the agent state and the forge data, and the check of a restore.

@@ -43,6 +43,7 @@ type commandDoc struct {
 const (
 	groupWorktrees = "Worktrees and sessions"
 	groupAsk       = "Ask and tell"
+	groupThreads   = "Threads"
 	groupWindows   = "Ide windows"
 )
 
@@ -99,13 +100,14 @@ var commandDocs = []commandDoc{
 		group:   groupWorktrees,
 		summary: "make the worktree and start a Claude session on it",
 		usage: []string{
-			"project spawn [user@host:]<dir> <branch> [--from <base>] [--as <name>]",
-			"             [--plan <name>|none] [--identity <name>] [--permission-mode <mode>]",
+			"project spawn [user@host:]<dir> <branch> [--from <base>] [--verified-trunk <branch>]",
+			"             [--as <name>] [--plan <name>|none] [--identity <name>] [--permission-mode <mode>]",
 			"             [--headless] [--resume <uuid>] <prompt...>",
 		},
-		prose: "Makes the worktree like add, then starts a Claude Code session in it. The words after <branch> are the prompt. Without --headless, the window opens in the tmux session of the project, where you watch the agent and answer its permission prompts. With --headless, the session runs in the background, the command prints one JSON envelope with the session name, the session id that claude --bg printed, the full session UUID that the session listing answers, and the worktree path, and a view window named after the branch opens in the tmux session of the project and attaches by the session id; a background session cannot ask for permission, so it waits at every other prompt. With --headless --resume <uuid>, the session continues the recorded conversation of that UUID instead of a fresh one: the harness continues it under its own id, or starts a copy under a new id and prints one note line, and the session keeps the launch flags of its first run. A user@host:<dir> prefix runs the spawn on that host over ssh. When the fetch of a new branch fails, spawn fails with exit code 12 and starts no session: the base of a leg must be current. When the host is short of memory, spawn refuses the same way and names the headroom and the floor: a session must not push the host into the state where it only thrashes.",
+		prose: "Makes the worktree like add, then starts a Claude Code session in it. The words after <branch> are the prompt. Without --headless, the window opens in the tmux session of the project, where you watch the agent and answer its permission prompts. With --headless, the session runs in the background, the command prints one JSON envelope with the session name, the session id that claude --bg printed, the full session UUID that the session listing answers, and the worktree path, and a view window named after the branch opens in the tmux session of the project and attaches by the session id; a background session cannot ask for permission, so it waits at every other prompt. With --headless --resume <uuid>, the session continues the recorded conversation of that UUID instead of a fresh one: the harness continues it under its own id, or starts a copy under a new id and prints one note line, and the session keeps the launch flags of its first run. A user@host:<dir> prefix runs the spawn on that host over ssh. When the fetch of a new branch fails, spawn fails with exit code 12 and starts no session: the base of a leg must be current. A spawn that names --verified-trunk fetches nothing, because its caller verified the base. When the host is short of memory, spawn refuses the same way and names the headroom and the floor: a session must not push the host into the state where it only thrashes.",
 		options: []optionDoc{
 			{flag: "--from <base>", text: "Start a new branch at <base> instead of the default branch. The command records <base> as branch.<branch>.projectBase, and close and clean count a merge into it as merged."},
+			{flag: "--verified-trunk <branch>", text: "Start a new branch at <branch> as a base the caller verified against origin. The command runs no fetch of its own, so it works where a fetch cannot read the key, inside a sandbox tier (issue 637). A local <branch> loses to origin/<branch>, and no projectBase is recorded."},
 			{flag: "--as <name>", text: "Directory name of the new worktree, instead of the branch name with / as -."},
 			{flag: "--plan <name>", text: "Start the session under the plan <name>. none starts no plan. Without the flag, the session inherits the plan of the session that runs the spawn."},
 			{flag: "--identity <name>", text: "Git identity of the leg: agent (the default), owner, or a profile that main/.claude/settings.local.json lists."},
@@ -249,6 +251,33 @@ var commandDocs = []commandDoc{
 		},
 	},
 	{
+		name:    "threads",
+		group:   groupThreads,
+		summary: "read and write the thread store of the repository",
+		usage: []string{
+			"project threads list",
+			"project threads show <slug>",
+			"project threads new <slug> --title <title> --body-file <file>",
+			"             [--author <login>] [--origin <url>] [--status open|closed]",
+			"project threads add <slug> --type <comment|verdict> --body-file <file>",
+			"             [--author <login>]",
+		},
+		prose: "Reads and writes the thread store, the threads/ tree of the repository of the current directory: the coordination records of the loop as plain markdown, one directory per thread (docs/threads.md). list prints one line per thread. show prints one thread in reading order, the body first and then each event by sequence. new writes thread.md of a new thread, and add writes the next event file of a thread. The write verbs write files only: commit the write as a normal git commit of your branch, so it lands through a pull request. The text of a write comes from the file that --body-file names, or from piped stdin; a terminal answers no text, so name the flag there. With no --author, the git identity of the checkout answers, lowered into a login.",
+		options: []optionDoc{
+			{flag: "--title <title>", text: "The subject of a new thread, on one line. new alone."},
+			{flag: "--type <comment|verdict>", text: "The type of the event that add writes: comment is one reply of the conversation, verdict is one review verdict of a pull request."},
+			{flag: "--body-file <file>", text: "Name the file that holds the markdown text of the write."},
+			{flag: "--author <login>", text: "The login of the writer. Without the flag, the git identity of the checkout answers, lowered into a login."},
+			{flag: "--origin <url>", text: "Record the address of the entity that a migration copied. new alone."},
+			{flag: "--status open|closed", text: "The status of a new thread. open is the default. new alone."},
+		},
+		examples: []exampleDoc{
+			{line: "project threads list", comment: "one line per thread of this checkout"},
+			{line: "project threads new review-702 --title \"review of 702\" --body-file .scratch/body.md --origin https://forgejo.local.jracon.xyz/jracon/genixis/pulls/702", comment: "migrate the verdict thread of a pull request"},
+			{line: "project threads add review-702 --type verdict --body-file .scratch/verdict.md", comment: "append the verdict event"},
+		},
+	},
+	{
 		name:    "convert",
 		group:   groupWorktrees,
 		summary: "move a plain repo into <repo>/main",
@@ -384,7 +413,7 @@ func printMainHelp(w io.Writer) {
 			width = len(doc.name)
 		}
 	}
-	for _, group := range []string{groupWorktrees, groupAsk, groupWindows} {
+	for _, group := range []string{groupWorktrees, groupAsk, groupThreads, groupWindows} {
 		fmt.Fprintln(w, group+":")
 		for i := range commandDocs {
 			doc := &commandDocs[i]

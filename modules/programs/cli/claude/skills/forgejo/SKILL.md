@@ -103,16 +103,20 @@ The hook allows the read verbs of the tables above in the working repository, th
 the read verbs of `gh`, and a `tea` or `gh` command that ends in `--help`, when no flag stands before `--help`. The
 working repository is the `owner/repo` of the URL of `origin`.
 
-`tea issues create --repo jracon/genixis` is the one exception to the working repository. The hook allows it in every
-project. Use it to open an issue for a change in the global instructions, a global skill, or the global allowlist.
+Two commands are the exceptions to the working repository: the hook allows `tea issues create --repo
+jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis` in every project, also when the working
+repository is another repository. Use the first form to open an issue for a change in the global instructions, a
+global skill, or the global allowlist. Use the second form when a leg of another project reports on an entity of
+`jracon/genixis`, for example a cross-instance report of the factory loop (issue 778).
 
 Three forms run with no prompt under conditions: an edit that changes labels only, an edit of the title or the body
-of an entity that the login of the session owns, and a squash merge into a composition branch. `reference.md` beside
-this file states each condition.
+of an entity that the login of the session owns, and a squash merge into a composition branch. `reference.md`
+states each condition.
 
 The hook asks about every other form of the verbs above: `close`, `reopen`, `tea comments edit`, `tea labels update`,
 `tea labels delete`, and each merge form that no rule allows. It also asks about a command that selects another
-repository or login, a command with `$`, a backtick, or a command substitution, a command inside another command, for
+repository or login outside the two exceptions above, a command with `$`, a backtick, or a command substitution,
+a command inside another command, for
 example `bash -c` or `tea-wrapper`, and a `--description-file` path outside `.scratch/` of the worktree. The full list
 of these forms sits in `reference.md`.
 
@@ -139,9 +143,11 @@ when the body of an issue or a pull request has a backtick or a `$`:
 
 `tea comments add` has no `--description-file`. Write a comment without a backtick and without a `$`.
 
-Angle brackets in a comment swallow the span between them, because Forgejo renders them as HTML. A key name or a
-ref template between angle brackets disappears from the posted comment. A title also passes through the command
-line, so it cannot hold a code span. Write key names and ref templates in plain words in comments and titles.
+Angle brackets swallow the span between them in a comment and in the body of an issue or a pull request. Forgejo
+renders angle brackets as HTML, so a key name or a ref template between the brackets disappears from the posted
+text. The `--description-file` flag does not protect the span. A title also passes through the command line, so
+it cannot hold a code span. Write key names and ref templates in plain words in comments, in titles, and in
+bodies.
 
 ## Conventions
 
@@ -158,7 +164,13 @@ line, so it cannot hold a code span. Write key names and ref templates in plain 
 
 ## The reference file
 
-`reference.md` beside this file holds the full lists of the allowed, asked, and denied commands and the deep rules
-behind them: human-only labels, edits of an entity that the login owns, merges into a composition branch, pipes and
-chains, the sessions that `project spawn` starts, and every rule of `git push`. Read the section that names your
-command before you run it.
+The reference file of this skill is `~/.claude/skills/forgejo/reference.md` in the skills home. Read the file at
+that path. In a session that loads this skill from the skills home, the file sits beside this `SKILL.md`. A spawned
+leg loads this skill from the config directory of the leg instead. That path sits outside the working directories
+of the session of the leg. The session denies a read of the file beside the loaded copy. The skills home path
+serves the read in every session that the skills serve (docs/agent-context.md, User Settings Layer, item 6).
+
+The file holds the full lists of the allowed, asked, and denied commands and the deep rules behind them: human-only
+labels, edits of an entity that the login owns, merges into a composition branch, pipes and chains, the sessions
+that `project spawn` starts, and every rule of `git push`. Read the section that names your command before you run
+it.

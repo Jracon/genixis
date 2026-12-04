@@ -17,7 +17,9 @@
 //	                      spawn without a prompt, a form this tool refuses
 //	 5 NOT_FOUND          a named project, branch, plan, or worktree is absent
 //	 7 PERMISSION_DENIED  the tool refuses for policy: discard outside a
-//	                      person's terminal, a close the closeCheck vetoes
+//	                      person's terminal, a close the closeCheck vetoes,
+//	                      a session start whose identity resolves an ssh
+//	                      command while the environment holds GIT_SSH_COMMAND
 //	11 RATE_LIMITED       reserved: a called service reports rate limiting.
 //	                      No code path emits it today; the dispatcher (phase 4)
 //	                      parses it, so the code stays in the table
