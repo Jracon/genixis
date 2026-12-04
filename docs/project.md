@@ -6,11 +6,12 @@ Project binary and ide window: the git workflow of one project directory.
 
 One project binary owns the git workflow. A project directory holds `main/`, a clone, and one git worktree per branch beside it. No state lives inside a clone, and no path is hardcoded. No second workflow tool is added while this binary answers.
 
-Commands sit in three groups (modules/programs/cli/project/help.go):
+Commands sit in four groups (modules/programs/cli/project/help.go):
 
 1. Worktrees and sessions: `open`, `add`, `spawn`, `list`, `review`, `board`, `close`, `discard`, `clean`, `convert`.
 2. Ask and tell: `ask`, `lmk`, `btw`.
-3. Ide windows: `ide` with `pop`, `close`, `reload`, and `follow`, `ide-layout`, `ide-open`, `ide-edit`, `ide-tab`, `ide-view`, `wezterm-attach`.
+3. Threads: `threads` with `list`, `show`, `new`, and `add`.
+4. Ide windows: `ide` with `pop`, `close`, `reload`, and `follow`, `ide-layout`, `ide-open`, `ide-edit`, `ide-tab`, `ide-view`, `wezterm-attach`.
 
 ## Worktrees and Sessions
 
@@ -19,7 +20,7 @@ Commands sit in three groups (modules/programs/cli/project/help.go):
 3. Two commands, `close` and `convert`, change the directory of the shell of the caller, which a child process cannot do. Each of them writes the target to the file that `PROJECT_CD_FILE` names, and the fish stub of project.nix reads it after the binary ends.
 4. Settings bytes that start a session are a frozen contract, pinned by the tests and by the environment markers `PROJECT_SPAWN_SESSION` and `PROJECT_HEADLESS_SESSION` that the forge hook reads. They hold one PostToolUse hook that runs the follow of the ide window, so the editor pane follows the files that the session writes (issue 190; ide.lua of the nvim config; cmd_ide.go).
 5. `--from <base>` starts a branch at another base and records it as `branch.<branch>.projectBase`. Commands `close` and `clean` count a merge into that base as merged. `--verified-trunk <branch>` (spawn alone) starts a branch at a base the caller verified against origin: the command runs no fetch of its own, so the claim also works inside a sandbox tier that denies the fetch (issue 637), `origin/<branch>` wins over the local `<branch>`, and no projectBase is recorded.
-6. `--identity <name>` sets the git identity of the leg: agent by default, owner, or a profile of the machine-local `main/.claude/settings.local.json`.
+6. `--identity <name>` sets the git identity of the leg: agent by default, owner, or a profile of the machine-local `main/.claude/settings.local.json`. The identity resolution refuses a transport conflict (issue 766): when the resolved identity holds an ssh command and the environment of the spawn already holds `GIT_SSH_COMMAND`, two transports exist, and the env block of the settings file overrides that variable in every shell of the session, because the harness applies the settings layers over the environment of the spawned process. The spawn stops with exit code 7, and the message names the file and both values. The refusal sits before the worktree claim, so a refused spawn leaves no worktree behind, and the dispatcher pings the owner instead of retrying.
 7. `spawn` starts a headless session in the worktree. It runs `claude --bg` with the name `project: branch`, from the worktree, inside its direnv environment when the status allows it.
 8. Machine contract of a spawned session: `claude --bg` prints the id of the session on its way out, and that id is the one handle that attaches and stops exactly this session. Both output streams land in one buffer, and the whole output reaches stderr after the run (issue 208). The envelope also carries `session_uuid`, the full session UUID that `claude agents --json` answers for the session in its `sessionId` field: the printed id is the short form, and `claude --resume` accepts the UUID alone, so a later leg can continue the session of its branch (issue 524). A listing that names no UUID leaves the field out with one warning; the id and the name keep their roles.
 9. `spawn --headless --resume <uuid>` continues the session that the UUID names: the tool passes `--resume <uuid>` to `claude --bg`, and the harness continues the session under its own id, or starts a copy under a new id with one note line (build 2.1.257 or newer). A resumed session keeps its launch flags, the permission mode among them, so the flag needs `--headless` alone and refuses the windowed route: the mode of a windowed launch may never reach a session that a plain launch started (issue 524). The dispatcher owns this path and passes the flag on worker and nudge spawns alone (modules/services/dispatcher/README.md).
@@ -34,6 +35,11 @@ Commands sit in three groups (modules/programs/cli/project/help.go):
 3. A leading `@` makes a symlink instead of a copy, and a leading `~` makes a copy that close discards without a comparison.
 4. A copy is copy-on-write where the file system supports it.
 5. This repository commits no `.worktreeinclude` today.
+
+## Thread Store
+
+1. `threads` reads and writes the thread store of the repository, and docs/threads.md holds the format, the commands, and the Store Law.
+2. The write verbs write files only. The caller commits the write, so a write lands through a pull request and the tool runs no step of the loop.
 
 ## Ide Window
 

@@ -17,8 +17,11 @@ let
   #
   # half one, the forward proxy: squid answers on the loopback alone, and its
   # dstdomain allowlist is the only route of a leg to an off-tailnet address.
-  # half two, the unit templates: the two transient-looking service templates
-  # below are the units of each leg. They live on the system manager, because
+  # half two, the unit templates: the transient-looking service template pairs
+  # below are the units of each leg, one leg-unit-<project>@ and one
+  # leg-agent-<project>@ pair per dispatcher instance
+  # (lib/dispatcher-instances.nix, machine decision 25), each pair bound to
+  # the project root of its instance. They live on the system manager, because
   # only the system manager runs as root and so enforces the IP firewall: the
   # user manager skips IPAddressDeny and IPAddressAllow for non-root (the
   # manager warning of the first tier spawn, 2026-11-21 10:52), so the raw
@@ -26,26 +29,34 @@ let
   # the owner ruled the system manager with delegation (issue 607, the record
   # of 2026-11-24). The dispatcher, a user service, starts and stops the
   # instances through systemctl, and the polkit delegation below grants that
-  # for the two template names alone. A StartUnit call carries no unit
-  # properties, so a leg-named grant cannot be abused to smuggle a User= or
-  # an opened IPAddressAllow into a leg unit; the transient-unit property path
-  # of systemd-run could, which is why the tier uses template instances. The
-  # per-spawn data of a leg rides the request file that the dispatcher writes
-  # and the ExecStart of the leg template reads
-  # (modules/services/dispatcher/leg-run.py)
+  # for the template names of the generated pairs alone. A StartUnit call
+  # carries no unit properties, so a leg-named grant cannot be abused to
+  # smuggle a User= or an opened IPAddressAllow into a leg unit; the
+  # transient-unit property path of systemd-run could, which is why the tier
+  # uses template instances. The per-spawn data of a leg rides the request
+  # file that the dispatcher writes and the ExecStart of the leg template
+  # reads (modules/services/dispatcher/leg-run.py)
+
+  # the instances of the dispatcher (machine decision 25): one template pair
+  # per entry, each pair bound to the project root of its entry
+  dispatcherInstances = import ../../lib/dispatcher-instances.nix;
 
   # the home of dev, the user whose legs the tier bounds
   devHome = config.home-manager.users.dev.home.homeDirectory;
   devUid = config.users.users.dev.uid;
-  # the project root of the loop: the checkout with main/ and the worktrees
-  # beside it, the project memory, and the per-leg state that the dispatcher
-  # writes (modules/services/dispatcher/dispatcher.py, prepare_leg_runtime)
-  projectRoot = "${devHome}/projects/genixis";
-  # the per-leg state of the dispatcher (dispatcher.py, LEG_STATE_ROOT): the
+
+  # the project root of one instance: the checkout with main/ and the
+  # worktrees beside it, the project memory, and the per-leg state that the
+  # dispatcher writes (modules/services/dispatcher/dispatcher.py,
+  # prepare_leg_runtime)
+  projectRootOf = inst: "${devHome}/projects/${inst.projectDir}";
+
+  # the per-leg state of one instance (dispatcher.py, LEG_STATE_ROOT): the
   # instance name of each template unit names the branch, and the binds and
   # output paths of the templates derive the per-leg paths from %i the way
   # leg_slug derives the state directory
-  legStateRoot = "${projectRoot}/.claude-legs";
+  legStateRootOf = inst: "${projectRootOf inst}/.claude-legs";
+
   # the socket directory of the tmux server of the owner: a leg opens its
   # view window through the socket that sits there
   # (modules/services/dispatcher/dispatcher.nix, TMUX_TMPDIR). The bind names
@@ -115,13 +126,23 @@ let
     )
   );
 
-  # the fixed entries beside the plan endpoints: the forge, github, and the
-  # binary cache of nix
+  # the fixed entries beside the plan endpoints: the forge, github, the
+  # binary cache of nix, and the two hosts of the crate registry of the
+  # rust toolchain (index.crates.io answers the sparse index,
+  # static.crates.io the crate files). The rule for a later entry: the
+  # entry names a registry host of one toolchain, one ecosystem
+  # contributes one closed set of hosts, and no entry names the domain of
+  # one project, because the list is the egress boundary of every leg and
+  # a project domain would open egress that no gate reviews. The trigger
+  # for per-instance proxy scoping, the option E restructure of issue
+  # 769: the registry of a second ecosystem enters this list
   fixedEntries = [
     "forgejo.local.jracon.xyz"
     "github.com"
     ".github.com"
     "cache.nixos.org"
+    "index.crates.io"
+    "static.crates.io"
   ];
 
   # a dot entry of dstdomain covers the bare host beside each subdomain, and
@@ -153,13 +174,15 @@ let
   # the unit before any message could say why
   planToken = "/run/user/${toString devUid}/agenix/zai_token";
 
-  # the environment entries that the template carries, and so the dispatcher
+  # the environment entries that the templates carry, and so the dispatcher
   # never passes: the proxy variables, because the model endpoints of a leg
   # answer through the proxy only (the raw egress is closed by the IP
-  # firewall of the system manager), and GOPATH, which moves the module cache
-  # of the go gate into the writable cache tree, so the per-leg state of a
-  # branch holds its harness data alone and the backup member of the leg
-  # state stays small (docs/backups.md). The variables carry both cases,
+  # firewall of the system manager), and GOPATH and CARGO_HOME, which move
+  # the module cache of the go gate and the home of cargo into the writable
+  # cache tree, because the home of dev is read-only inside a leg and both
+  # toolchains write their caches under it by default, so the per-leg state
+  # of a branch holds its harness data alone and the backup member of the
+  # leg state stays small (docs/backups.md). The variables carry both cases,
   # because the toolchain of a leg reads either (curl the lowercase, the go
   # tools of tea the uppercase). no_proxy keeps the loopback out of the
   # proxy, and ssh reads none of them, so ssh to the tailnet stays direct.
@@ -175,9 +198,10 @@ let
     no_proxy = "localhost,127.0.0.1,::1";
     NO_PROXY = "localhost,127.0.0.1,::1";
     GOPATH = "${devHome}/.cache/go";
+    CARGO_HOME = "${devHome}/.cache/cargo";
   };
 
-  # the bounds that both templates share: the whole file system read-only
+  # the bounds that every template shares: the whole file system read-only
   # beside the binds, every home hidden behind an empty read-only file
   # system (systemd.exec(5), ProtectHome=), a private /tmp, no new
   # privileges, an empty capability set, and a filtered syscall set. The
@@ -207,7 +231,7 @@ let
   # starts inside the unit and the leg keeps running, and MemoryMax ends
   # a leg that passes its bound inside its unit, so one runaway leg dies
   # without a host reset. The leg-units check of lib/checks.nix guards
-  # the finite values of both templates
+  # the finite values of every template
   legMemoryBound = {
     MemoryHigh = "2G";
     MemoryMax = "3G";
@@ -222,71 +246,76 @@ let
     MemoryMax = "128M";
   };
 
-  # the writable and read-only file-system entries of the leg template. The
-  # per-leg daemon socket entry mounts the socket directory of the leg state
-  # over the hardcoded daemon root of the harness (/tmp/cc-daemon-<uid>,
-  # dispatcher.py, daemon_socket_paths and DAEMON_TMP_ROOT), so the
-  # supervisor socket lands in the leg state, stays reachable from outside
-  # the unit through the host-side link, and the rest of /tmp stays private
-  # (issue 633). systemd applies the bind entries after the private tmp is
-  # set up, the way the plan token bind lands over the home that
-  # ProtectHome=tmpfs hides
-  legBinds = {
-    BindPaths = [
-      projectRoot
-      "${devHome}/.cache"
-      "${devHome}/.local/share/direnv"
-      "-${tmuxSocketDir}"
-      nixDaemonSocket
-      "${legStateRoot}/%i/daemon-socket:/tmp/cc-daemon-${toString devUid}"
-    ];
-    ReadWritePaths = [
-      projectRoot
-      "${devHome}/.cache"
-      "${devHome}/.local/share/direnv"
-      "-${tmuxSocketDir}"
-      nixDaemonSocket
-    ];
-    BindReadOnlyPaths = [
-      "${devHome}/.claude"
-      "${devHome}/.config/project/plans"
-      "-${planToken}"
-      "${devHome}/.config/tea"
-    ];
-  };
+  # the writable and read-only file-system entries of the leg template of
+  # one instance. The per-leg daemon socket entry mounts the socket
+  # directory of the leg state over the hardcoded daemon root of the
+  # harness (/tmp/cc-daemon-<uid>, dispatcher.py, daemon_socket_paths and
+  # DAEMON_TMP_ROOT), so the supervisor socket lands in the leg state,
+  # stays reachable from outside the unit through the host-side link, and
+  # the rest of /tmp stays private (issue 633). systemd applies the bind
+  # entries after the private tmp is set up, the way the plan token bind
+  # lands over the home that ProtectHome=tmpfs hides
+  legBinds =
+    inst:
+    let
+      root = projectRootOf inst;
+    in
+    {
+      BindPaths = [
+        root
+        "${devHome}/.cache"
+        "${devHome}/.local/share/direnv"
+        "-${tmuxSocketDir}"
+        nixDaemonSocket
+        "${legStateRootOf inst}/%i/daemon-socket:/tmp/cc-daemon-${toString devUid}"
+      ];
+      ReadWritePaths = [
+        root
+        "${devHome}/.cache"
+        "${devHome}/.local/share/direnv"
+        "-${tmuxSocketDir}"
+        nixDaemonSocket
+      ];
+      BindReadOnlyPaths = [
+        "${devHome}/.claude"
+        "${devHome}/.config/project/plans"
+        "-${planToken}"
+        "${devHome}/.config/tea"
+      ];
+    };
 
-  # the template of the leg unit. Type=forking makes the unit outlive the
-  # spawn: the initial process exits after the envelope, and the supervisor
-  # of the leg and its sessions stay in the cgroup. ExitType=cgroup keeps
-  # the unit active while one process of the cgroup stays
-  # (systemd.service(5), ExitType=): the unit ends when the last process
-  # leaves. The default ExitType=main ends the unit when the process that
-  # the manager tracks as the main process exits, and Type=forking gives
-  # the manager no reliable rule for that process over a cgroup that holds
-  # the supervisor and its sessions (systemd.service(5), GuessMainPID=).
-  # The run of issue 634 lost the unit that way: the exit of the session
-  # process ended the unit, the kill phase of that stop killed the
-  # supervisor, and the harness restart of the session found no supervisor
-  # inside the unit and started the session process outside it. With the
-  # cgroup exit type the supervisor survives the exit of a session process,
-  # and the session process that the restart starts runs as a process of
-  # the supervisor, inside the cgroup of the unit. The stdout and stderr of
-  # the unit land in files of the leg state (%i expands in the append
-  # paths, load-fragment.c runs the value through unit_path_printf),
-  # because the envelope carries the exit code in meta and the files
-  # replace the pipe for both. The IP firewall holds in the kernel here:
-  # the leg reaches the loopback, the tailnet, and nothing else, so the
-  # model endpoints answer only through the proxy
-  legUnitService = {
-    description = "the leg of the factory loop, instance %i";
+  # the template of the leg unit of one instance. Type=forking makes the
+  # unit outlive the spawn: the initial process exits after the envelope,
+  # and the supervisor of the leg and its sessions stay in the cgroup.
+  # ExitType=cgroup keeps the unit active while one process of the cgroup
+  # stays (systemd.service(5), ExitType=): the unit ends when the last
+  # process leaves. The default ExitType=main ends the unit when the
+  # process that the manager tracks as the main process exits, and
+  # Type=forking gives the manager no reliable rule for that process over a
+  # cgroup that holds the supervisor and its sessions (systemd.service(5),
+  # GuessMainPID=). The run of issue 634 lost the unit that way: the exit
+  # of the session process ended the unit, the kill phase of that stop
+  # killed the supervisor, and the harness restart of the session found no
+  # supervisor inside the unit and started the session process outside it.
+  # With the cgroup exit type the supervisor survives the exit of a session
+  # process, and the session process that the restart starts runs as a
+  # process of the supervisor, inside the cgroup of the unit. The stdout
+  # and stderr of the unit land in files of the leg state (%i expands in
+  # the append paths, load-fragment.c runs the value through
+  # unit_path_printf), because the envelope carries the exit code in meta
+  # and the files replace the pipe for both. The IP firewall holds in the
+  # kernel here: the leg reaches the loopback, the tailnet, and nothing
+  # else, so the model endpoints answer only through the proxy
+  legUnitService = inst: {
+    description = "the leg of the factory loop of ${inst.name}, instance %i";
     environment = proxyEnvironment;
     serviceConfig = {
       Type = "forking";
       ExitType = "cgroup";
       User = "dev";
-      ExecStart = "${pkgs.python3}/bin/python3 ${./dispatcher/leg-run.py} ${legStateRoot}/%i";
-      StandardOutput = "append:${legStateRoot}/%i/spawn.out";
-      StandardError = "append:${legStateRoot}/%i/spawn.err";
+      ExecStart = "${pkgs.python3}/bin/python3 ${./dispatcher/leg-run.py} ${legStateRootOf inst}/%i";
+      StandardOutput = "append:${legStateRootOf inst}/%i/spawn.out";
+      StandardError = "append:${legStateRootOf inst}/%i/spawn.err";
       IPAddressDeny = "any";
       IPAddressAllow = loopbackPrefixes ++ [
         tailnetRange
@@ -294,25 +323,25 @@ let
       ];
     }
     // commonBounds
-    // legBinds
+    // legBinds inst
     // legMemoryBound;
   };
 
-  # the template of the agent unit of a leg: the agent holds the push key
+  # the template of the agent unit of one leg: the agent holds the push key
   # alone, touches nothing but its socket, and answers no network address,
   # so it runs under the shared bounds wherever they bite and carries no
   # allow entry: both access lists default to empty, so IPAddressDeny=any
   # alone leaves it no network address at all (systemd.resource-control(5),
   # the lists are empty by default). The agent never reads a file, so the
   # leg state bind serves the socket alone
-  legAgentService = {
-    description = "the ssh agent of one leg, instance %i";
+  legAgentService = inst: {
+    description = "the ssh agent of one leg of ${inst.name}, instance %i";
     serviceConfig = {
       User = "dev";
-      ExecStart = "${pkgs.openssh}/bin/ssh-agent -D -a ${legStateRoot}/%i/agent.sock";
+      ExecStart = "${pkgs.openssh}/bin/ssh-agent -D -a ${legStateRootOf inst}/%i/agent.sock";
       IPAddressDeny = "any";
-      BindPaths = [ "${legStateRoot}/%i" ];
-      ReadWritePaths = [ "${legStateRoot}/%i" ];
+      BindPaths = [ "${legStateRootOf inst}/%i" ];
+      ReadWritePaths = [ "${legStateRootOf inst}/%i" ];
     }
     // commonBounds
     // agentMemoryBound;
@@ -332,7 +361,10 @@ let
   # set-property, and a grant without the verb check would let any dev
   # process rewrite the bounds of a running leg, for example IPAddressAllow.
   # The unit check is load-bearing too: without it the grant would cover
-  # every unit of the host. The instance charset is the leg slug set, so an
+  # every unit of the host. The template name must carry the project
+  # segment beside the pair kind, letters, digits, and underscore only, so
+  # the grant covers the generated pairs alone and no other name of the
+  # leg- prefix, and the instance charset is the leg slug set, so an
   # escaped or path-like instance name cannot widen the grant
   polkitRule = ''
     polkit.addRule(function(action, subject) {
@@ -347,7 +379,7 @@ let
         if (!unit || (verb != "start" && verb != "stop")) {
             return;
         }
-        if (!/^leg-(unit|agent)@[A-Za-z0-9-]*\.service$/.test(unit)) {
+        if (!/^leg-(unit|agent)-[A-Za-z0-9_]+@[A-Za-z0-9-]*\.service$/.test(unit)) {
             return;
         }
         return polkit.Result.YES;
@@ -393,22 +425,26 @@ in
       configText = squidConfig;
     };
 
-    # the polkit daemon answers the spawn and stop calls of the receiver.
-    # The delegation grants nothing beyond the two leg template names with
-    # the two verbs, so the daemon exists for the tier alone on this host
+    # the polkit daemon answers the spawn and stop calls of the receivers.
+    # The delegation grants nothing beyond the template names of the
+    # generated pairs with the two verbs, so the daemon exists for the tier
+    # alone on this host
     security.polkit = {
       enable = true;
       extraConfig = polkitRule;
     };
 
-    # the two templates of the tier. Nothing wants them, so no instance
+    # the template pairs of the tier, one pair per dispatcher instance of
+    # lib/dispatcher-instances.nix. Nothing wants them, so no instance
     # runs at boot: the dispatcher starts each instance at spawn time and
     # the manager collects it when the cgroup empties. The templates carry
     # every bound of the tier, so the properties of a leg unit are
     # root-authored here and never arrive through a spawn call
-    systemd.services = {
-      "leg-unit@" = legUnitService;
-      "leg-agent@" = legAgentService;
-    };
+    systemd.services = builtins.foldl' (units: pair: units // pair) { } (
+      map (inst: {
+        "leg-unit-${inst.projectDir}@" = legUnitService inst;
+        "leg-agent-${inst.projectDir}@" = legAgentService inst;
+      }) dispatcherInstances
+    );
   };
 }

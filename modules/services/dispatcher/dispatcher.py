@@ -146,6 +146,15 @@ SCOPE_PREFIX = [
 # request file that the ExecStart of the template reads
 # (modules/services/dispatcher/leg-run.py)
 TIER = bool(os.environ.get("DISPATCHER_TIER"))
+# the project segment of the leg template names: one template pair per
+# dispatcher instance lives on the system manager, each pair bound to the
+# project root of its instance (modules/services/sandbox-tier.nix, generated
+# from lib/dispatcher-instances.nix), so the spawn names the template whose
+# bounds carry this instance's project. The segment is the sanitized
+# DISPATCHER_PROJECT: every character outside the polkit charset of the tier
+# (letters, digits, underscore) is dropped, so the name stays inside the
+# grant whatever the env carries
+PROJECT_UNIT_SEGMENT = re.sub(r"[^A-Za-z0-9_]", "", PROJECT_DIR)
 # the per-leg state under the project root: the config directory of the
 # harness of the leg (CLAUDE_CONFIG_DIR), the socket of its agent, and the
 # request file of the spawn. The checkout carve-out of the unit covers the
@@ -175,15 +184,28 @@ PUSH_KEY = os.environ.get("DISPATCHER_PUSH_KEY", "")
 FORGE_HOST = os.environ.get("DISPATCHER_FORGE_HOST", "forgejo.local.jracon.xyz")
 FORGE_SSH_HOST = os.environ.get("DISPATCHER_FORGE_SSH_HOST", "services")
 FORGE_SSH_PORT = os.environ.get("DISPATCHER_FORGE_SSH_PORT", "222")
-FORGE_KNOWN_HOSTS = (
-    Path.home()
-    / "projects"
-    / PROJECT_DIR
-    / "main"
-    / "modules"
-    / "programs"
-    / "cli"
-    / "forge-known-hosts"
+# the committed known_hosts file of the forge, as the checkout of this
+# repository carries it (modules/programs/cli/forge-known-hosts). The path
+# is computed from PROJECT_DIR, which is the project dir of one dispatcher
+# instance (machine decision 25): the checkout of a produced project carries
+# no such file, so DISPATCHER_KNOWN_HOSTS replaces the path when the unit
+# sets it, and that instance reads the committed copy of this repository's
+# checkout, because both repositories ride the same forge container and the
+# same host key (lib/dispatcher-instances.nix)
+FORGE_KNOWN_HOSTS = Path(
+    os.environ.get(
+        "DISPATCHER_KNOWN_HOSTS",
+        str(
+            Path.home()
+            / "projects"
+            / PROJECT_DIR
+            / "main"
+            / "modules"
+            / "programs"
+            / "cli"
+            / "forge-known-hosts"
+        ),
+    )
 )
 SSH_ADD_BIN = os.environ.get("DISPATCHER_SSH_ADD", "ssh-add")
 SYSTEMCTL_BIN = os.environ.get("DISPATCHER_SYSTEMCTL", "systemctl")
@@ -487,9 +509,9 @@ def leg_unit_environment(runtime: dict) -> list:
     the dispatcher, which a service unit does not inherit from its caller
     (systemd.exec(5), the environment of a service): without them the spawn
     finds neither its tools nor the tmux socket of the view window. The
-    proxy variables and GOPATH of the tier ride the template instead
-    (modules/services/sandbox-tier.nix, proxyEnvironment), because the tier
-    owns them.
+    proxy variables and the toolchain homes of the tier ride the template
+    instead (modules/services/sandbox-tier.nix, proxyEnvironment), because
+    the tier owns them.
     """
     environment = [
         f"CLAUDE_CONFIG_DIR={runtime['config_dir']}",
@@ -3980,29 +4002,34 @@ def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=F
                 )
                 time.sleep(delay)
         return code, envelope, None, failure_cause
-    # the sandbox tier (issue 607): the spawn starts a leg-unit template
-    # instance on the system manager, whose properties the tier module
-    # authored (modules/services/sandbox-tier.nix). The per-spawn argv and
-    # env ride the request file of the leg state, and the ExecStart of the
-    # template execs them (modules/services/dispatcher/leg-run.py), so no
-    # property travels through the spawn call. The instance name is the
-    # branch slug alone, because the state directory of the branch is the
-    # only path the template can hand its executor (%i is the whole
-    # instance string), and one branch holds one leg at a time (claim_slot).
-    # The stop before the starts clears a leftover of a crashed leg: the
-    # start of an active unit would run nothing and the envelope read would
-    # answer the old spawn, so an active leftover must die first; the stop
-    # of an already dead instance answers success or a logged warning. The
-    # forking type and the cgroup exit type of the template make the unit
-    # outlive the spawn: the initial process exits after the envelope, and
-    # the supervisor of the leg and its sessions stay in the cgroup; the
-    # unit ends when the last process leaves (systemd.service(5),
-    # ExitType=). The stdout and stderr of the unit land in files of the
-    # leg state, because the envelope carries the exit code in meta, so the
-    # file replaces the pipe for both
+    # the sandbox tier (issue 607): the spawn starts an instance of the
+    # leg-unit template pair of this dispatcher instance on the system
+    # manager, whose properties the tier module authored
+    # (modules/services/sandbox-tier.nix, generated from
+    # lib/dispatcher-instances.nix). The per-spawn argv and env ride the
+    # request file of the leg state, and the ExecStart of the template execs
+    # them (modules/services/dispatcher/leg-run.py), so no property travels
+    # through the spawn call. The template name carries the project segment
+    # (PROJECT_UNIT_SEGMENT), so the spawn starts the root-authored pair
+    # whose bounds carry this instance's project, and the polkit grant
+    # answers those template names alone. The instance name is the branch
+    # slug alone, because the state directory of the branch is the only path
+    # the template can hand its executor (%i is the whole instance string),
+    # and one branch holds one leg at a time (claim_slot). The stop before
+    # the starts clears a leftover of a crashed leg: the start of an active
+    # unit would run nothing and the envelope read would answer the old
+    # spawn, so an active leftover must die first; the stop of an already
+    # dead instance answers success or a logged warning. The forking type
+    # and the cgroup exit type of the template make the unit outlive the
+    # spawn: the initial process exits after the envelope, and the
+    # supervisor of the leg and its sessions stay in the cgroup; the unit
+    # ends when the last process leaves (systemd.service(5), ExitType=).
+    # The stdout and stderr of the unit land in files of the leg state,
+    # because the envelope carries the exit code in meta, so the file
+    # replaces the pipe for both
     slug = leg_slug(branch)
-    agent_unit = f"leg-agent@{slug}"
-    unit = f"leg-unit@{slug}"
+    agent_unit = f"leg-agent-{PROJECT_UNIT_SEGMENT}@{slug}"
+    unit = f"leg-unit-{PROJECT_UNIT_SEGMENT}@{slug}"
     try:
         result = subprocess.run(
             [SYSTEMCTL_BIN, "stop", unit, agent_unit],

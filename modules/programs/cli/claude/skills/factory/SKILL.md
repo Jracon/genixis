@@ -265,8 +265,11 @@ Forms that run with no prompt:
    <n>`, `tea labels list`, and `tea whoami`.
 2. The write verbs of `tea` in the working repository: `tea comments add <n> <body>`,
    `tea comments <n> <body>`, and `tea issues create` and `tea pulls create` with
-   `--description-file` under `.scratch/`. The form `tea issues create --repo
-   jracon/genixis` runs in every project.
+   `--description-file` under `.scratch/`. Two forms run in every project, also when
+   the working repository is another repository: `tea issues create --repo
+   jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis`. The
+   second form is the route of a cross-instance report: a leg of any instance
+   reports headless on an entity of `jracon/genixis` with it (issue 778).
 3. An edit of the title or the body of an entity that the login of the session wrote.
    The `forgejo` skill states the exact options.
 4. The read verbs of `gh`: `gh issue list`, `gh issue status`, `gh issue view`,
@@ -280,7 +283,8 @@ Forms that stop a headless leg. Never run them:
    `tea comments edit`, `tea labels update`, `tea labels delete`, `tea pulls merge`,
    and each edit of an entity outside the third form above.
 2. A `tea` command with `--login`, `--owner`, `--org`, `--remote`, `-R`, or `-l`, or
-   with a repository flag that names another repository.
+   with a repository flag that names a repository other than the working repository.
+   The two cross-instance forms of the no-prompt list above are the only exception.
 3. A command with `$`, a backtick, or a command substitution anywhere in it, also in
    the text of a title or a body.
 4. A `tea`, `gh`, or `git push` command inside another command, for example `bash -c`,
@@ -319,6 +323,17 @@ branch of the project, or the trunk that your brief names when it differs.
    the Go module, also run `go test -C modules/programs/cli/project ./...`. Quote the
    outcome in your closing comment. When `go` is not on `PATH`, or the command is
    denied, write that in your closing comment and leave the run to CI.
+   The gate commands of a produced project run inside the leg session. Each
+   off-tailnet fetch of a gate command rides the proxy of the sandbox tier
+   (modules/services/sandbox-tier.nix). The cargo gates need no route outside
+   the leg. The dstdomain allowlist of the proxy carries the two hosts of the
+   crate registry of the rust toolchain. `index.crates.io` answers the sparse
+   index, and `static.crates.io` answers the crate files. The `CARGO_HOME` of
+   a leg names a directory inside the writable cache tree of the tier. When a
+   gate command connects to a host that the allowlist does not name, the proxy
+   answers 403. Name the gap in your closing comment. The owner takes each
+   entry of the allowlist, because the list is the egress boundary of every
+   leg (docs/adr/spine-work-by-agents.md).
 4. Bring your branch level with the serving trunk before the push. Run
    `git fetch origin`. Run `git merge --no-ff origin/main -m "chore: merge
    origin/main into ai/issue-N"`. Put the name of the serving trunk of your leg
