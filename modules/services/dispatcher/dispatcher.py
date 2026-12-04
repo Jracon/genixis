@@ -63,19 +63,20 @@ REVIEWER_PREFIX = "ai/review-"
 REVIEWER_BRANCH = REVIEWER_PREFIX + "{n}"
 
 PROJECT_DIR = os.environ.get("DISPATCHER_PROJECT", "genixis")
-# the serving trunk of this instance (issue #571): the base of a worker
-# spawn, the base of the pull request of its legs, and the branch that the
-# catch-up merge pulls. A repository can hold a second live trunk beside its
-# default branch (Minecraft_Recomposed holds 1.0.0/jarmod/trunk as the
-# default branch and 1.0.0/native/trunk beside it), and an instance that
-# serves such a trunk names it here, so no leg starts on the other platform
-# or opens into it. The empty value serves the default branch of the
-# repository. The units of this repository set nothing, because its default
-# branch is its trunk. One instance serves one trunk: the branch names of
-# the loop are one per repository, so a second instance of the same
-# repository would collide with the first on every branch (machine decision
-# 25)
-TRUNK = os.environ.get("DISPATCHER_TRUNK", "")
+# the trunk set of a project (issue 640): the multi-valued key
+# project.trunks in the git config of main/ of the project clone, the
+# surface that the owner ruled on the issue (comment of 2026-12-04). The
+# key sits beside the project.defaultBranch override and the projectBase
+# record of a branch, and the first value is the primary trunk: the
+# selection of a leg that names no trunk. A project that names no trunk
+# keeps the default branch as its only trunk, the shape of this
+# repository. The selection of one leg (trunk_set and selected_trunk
+# below) is the projectBase of its branch when that record names a member
+# of the set, because the spawn records the trunk it started from there;
+# a record outside the set is a base of another kind, so it selects
+# nothing. The selection feeds the three points of a leg: the base of the
+# spawn, the base of the pull request, and the branch that the catch-up
+# merge pulls (rule 3 and machine decision 30)
 WORKER_PLAN = os.environ.get("DISPATCHER_WORKER_PLAN", "zai")
 REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
 # dontAsk turns a command that no rule allows into a denial the leg sees, so
@@ -1393,11 +1394,23 @@ def process_event(event: dict, path: Path) -> bool:
     # the pass commits to this event here: record the pace before the fetch
     # and the spawn, so a failure spends the floor like a start does
     pace_spawn()
+    # the trunk set of the project rides the clone config (issue 640), so
+    # the pass reads it before the fetch: the fetch is the last git call
+    # of a pass that names no trunk, and the set names what the pass
+    # verifies after the fetch
+    trunks = trunk_set()
     # no fetch, no spawn: a leg never starts on a base that the clone cannot
     # show current against the origin of the serving trunk (issue #100)
     if not refresh_clone():
         move_event(path, "failed")
-        report_stale_base(kind, entity, branch)
+        report_stale_base(kind, entity, branch, trunks)
+        return True
+    # a named trunk that no remote ref holds is a defect of the set, not an
+    # outage: the sweep reports it and starts no leg on it (issue 640)
+    missing = verify_trunks(trunks)
+    if missing:
+        move_event(path, "failed")
+        report_missing_trunk(kind, entity, branch, missing)
         return True
     if kind == "reviewer":
         prepare_review_branch(branch, str(event.get("head_branch") or ""))
@@ -1408,6 +1421,7 @@ def process_event(event: dict, path: Path) -> bool:
         event.get("issue"),
         event.get("cause"),
         bool(event.get("windowed")),
+        trunks,
     )
     if code == 0:
         data = (envelope or {}).get("data") or {}
@@ -2092,6 +2106,61 @@ def report_no_wake(entity: int, reason: str) -> None:
 # ------------------------------------------------------------- spawning
 
 
+def main_clone() -> Path:
+    """The main checkout of the project clone. Every git call of the
+    dispatcher runs there (security note 3), so the trunk set and the
+    selection record of a branch sit in the one config the sweep reads."""
+    return Path.home() / "projects" / PROJECT_DIR / "main"
+
+
+def clone_config_values(key: str) -> list[str]:
+    """Every value of one config key of the project clone (issue 640). Git
+    answers --get-all with one line per value and exit 1 when the key holds
+    no value, so a missing key is the empty list, never a failure: a
+    project that names no trunk keeps the default branch as its only
+    trunk."""
+    try:
+        result = subprocess.run(
+            [GIT, "config", "--get-all", key],
+            cwd=main_clone(),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("read of the config key %s failed: %s", key, err)
+        return []
+    if result.returncode != 0:
+        return []
+    return [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+
+
+def trunk_set() -> list[str]:
+    """The named trunks of the project, in the order of the config (issue
+    640): the multi-valued key project.trunks of the project clone. The
+    first value is the primary trunk, the selection of a leg that names no
+    trunk. The empty list serves the default branch alone."""
+    return clone_config_values("project.trunks")
+
+
+def selected_trunk(branch: str, trunks: list[str] | None = None) -> str:
+    """The trunk of one leg (issue 640). The projectBase of the branch names
+    the selection once the branch exists, because the spawn records the
+    trunk it started from there. A record outside the set is a base of
+    another kind, a composition branch, so it selects nothing: the loop
+    never catches up against a branch that no trunk of the project names.
+    A branch with no record inside the set takes the primary trunk, and a
+    project that names no trunk selects the empty string, the default
+    branch."""
+    trunks = trunk_set() if trunks is None else trunks
+    if not trunks:
+        return ""
+    recorded = clone_config_values("branch." + branch + ".projectBase")
+    if recorded and recorded[0] in trunks:
+        return recorded[0]
+    return trunks[0]
+
+
 def refresh_clone() -> bool:
     """Fetch origin in the project clone before any spawn (issue #100). A
     leg that starts while no fetch answers works on a base that may be
@@ -2100,7 +2169,7 @@ def refresh_clone() -> bool:
     gives the reviewer branch the fresh tip it points at. The retries
     follow the spawn schedule, so a short outage costs no leg; an outage
     that outlasts them fails the event loudly instead."""
-    main = Path.home() / "projects" / PROJECT_DIR / "main"
+    main = main_clone()
     if not main.is_dir():
         log.error("no project clone at %s, so no base can be verified", main)
         return False
@@ -2129,17 +2198,71 @@ def refresh_clone() -> bool:
     return False
 
 
-def report_stale_base(kind: str, entity: int, branch: str) -> None:
+def verify_trunks(trunks: list[str]) -> str:
+    """The first named trunk that the clone holds no remote ref for, or the
+    empty string (issue 640). The fetch of the sweep precedes this check,
+    so a trunk that no remote ref holds is a defect of the named set, not
+    an outage. The sweep reports the trunk and starts no leg on a base it
+    cannot resolve."""
+    for trunk in trunks:
+        try:
+            result = subprocess.run(
+                [
+                    GIT,
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    "refs/remotes/origin/" + trunk,
+                ],
+                cwd=main_clone(),
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as err:
+            log.warning("verify of the trunk %s failed: %s", trunk, err)
+            return trunk
+        if result.returncode != 0:
+            return trunk
+    return ""
+
+
+def report_stale_base(kind: str, entity: int, branch: str, trunks: list[str]) -> None:
     """Tell the entity that a leg did not start, because the clone could not
     reach origin. Loud instead of silent: the spawn of a stale base was the
     three-person-hour failure mode of issue #100. A new comment or push
-    requeues the leg once the host fetches again."""
+    requeues the leg once the host fetches again. The origin side names
+    the named trunks of the project when it holds them, because the fetch
+    verifies each of them (issue 640), and the serving trunk alone when it
+    names none."""
+    origin_side = (
+        "the origin of the named trunks (" + ", ".join(trunks) + ")"
+        if trunks
+        else "the origin of the serving trunk"
+    )
     body = (
         f"dispatcher: the {kind} leg on {branch} did not start. The fetch of the project "
         "clone failed after every retry, so the base of the branch could not be verified "
-        "against the origin of the serving trunk. No spawn happened. jracon: check that "
+        f"against {origin_side}. No spawn happened. jracon: check that "
         "this host reaches the "
         "forge over ssh, then comment or push again to requeue the leg."
+    )
+    log.error("leg did not start: %s", body)
+    post_comment(entity, body)
+
+
+def report_missing_trunk(kind: str, entity: int, branch: str, trunk: str) -> None:
+    """Tell the entity that a leg did not start, because a named trunk of
+    the project holds no remote ref after the fetch (issue 640). The set
+    of the project names the trunk, so the cure sits in the clone config,
+    not in the network: remove the name, or push the branch."""
+    body = (
+        f"dispatcher: the {kind} leg on {branch} did not start. The trunk {trunk} is "
+        "named in the git config of the project clone (project.trunks), but the clone "
+        f"holds no origin/{trunk} after the fetch, so no base of that trunk could be "
+        "verified. No spawn happened. jracon: remove the name from project.trunks in "
+        "main/ of the project clone, or push the branch to origin, then comment or push "
+        "again to requeue the leg."
     )
     log.error("leg did not start: %s", body)
     post_comment(entity, body)
@@ -2152,7 +2275,7 @@ def prepare_review_branch(branch: str, head: str) -> None:
     prompt, which a headless leg cannot answer. The upstream lets the
     reviewer pull the tip itself. The refs are current here: the sweep
     fetched the clone before this call (refresh_clone)."""
-    main = Path.home() / "projects" / PROJECT_DIR / "main"
+    main = main_clone()
 
     def git(*args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -2325,23 +2448,28 @@ def resume_note(resume: str, changed: str) -> str:
     )
 
 
-def trunk_sentences() -> str:
-    """The sentences that name a serving trunk which differs from the default
-    branch of the repository (issue #571). The catch-up merge of the worker
-    role pulls the serving trunk, so a leg of such an instance must know the
-    name. An instance that serves the default branch names no trunk, so its
-    prompts keep the single-trunk shape of the skill."""
-    if not TRUNK:
+def trunk_sentences(trunk: str) -> str:
+    """The sentences that name the trunk of one leg when it differs from the
+    default branch of the repository (issues #571 and 640). The catch-up
+    merge of the worker role pulls the selected trunk, so the leg must know
+    the name. A project that names no trunk, and a selection that equals
+    the empty string, keep the single-trunk shape of the skill."""
+    if not trunk:
         return ""
     return (
-        f"The serving trunk of this dispatcher instance is {TRUNK}, not the default branch "
+        f"The serving trunk of this leg is {trunk}, not the default branch "
         "of the repository. "
-        f"The catch-up merge of step 4 of the worker role pulls origin/{TRUNK}. "
+        f"The catch-up merge of step 4 of the worker role pulls origin/{trunk}. "
     )
 
 
 def worker_prompt(
-    entity: int, branch: str, payload: dict, windowed: bool = False, resume: str = ""
+    entity: int,
+    branch: str,
+    payload: dict,
+    windowed: bool = False,
+    resume: str = "",
+    trunk: str = "",
 ) -> str:
     if payload.get("cut"):
         source = (
@@ -2361,9 +2489,9 @@ def worker_prompt(
         "that the prior leg has not seen.",
     )
     pull_base = (
-        f"Open the pull request against the serving trunk {TRUNK} with "
-        f"tea pulls create --base {TRUNK}. "
-        if TRUNK
+        f"Open the pull request against the serving trunk {trunk} with "
+        f"tea pulls create --base {trunk}. "
+        if trunk
         else "Open the pull request against the default branch with tea pulls create. "
     )
     return (
@@ -2375,7 +2503,7 @@ def worker_prompt(
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         "Make one topic per commit, run nix fmt before each commit, and follow Conventional Commits. "
-        + trunk_sentences()
+        + trunk_sentences(trunk)
         + f"Push the branch with: git push -u origin {branch}. "
         + pull_base
         + "The body must hold "
@@ -2393,6 +2521,7 @@ def nudge_prompt(
     payload: dict,
     windowed: bool = False,
     resume: str = "",
+    trunk: str = "",
 ) -> str:
     cause = cause or f"A person asked for more work on pull request {entity}. "
     if payload.get("cut"):
@@ -2435,7 +2564,7 @@ def nudge_prompt(
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         "Make one topic per commit, run nix fmt before each commit, and follow Conventional Commits. "
-        + trunk_sentences()
+        + trunk_sentences(trunk)
         + f"Push the branch with: git push -u origin {branch}. "
         "A pull request for this branch already exists: do not open a second one. "
         "Stop after you comment on the pull request with what you changed and what you verified. "
@@ -2510,8 +2639,11 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
     the failure, not paste a broken brief."""
     if kind == "worker":
         payload = entity_payload(kind, entity, None)
+        branch = WORKER_BRANCH.format(n=entity)
         sys.stdout.write(
-            worker_prompt(entity, WORKER_BRANCH.format(n=entity), payload, windowed)
+            worker_prompt(
+                entity, branch, payload, windowed, trunk=selected_trunk(branch)
+            )
         )
         return 0
     try:
@@ -2527,7 +2659,9 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
         if not branch:
             log.error("pull request %s names no head branch", entity)
             return 1
-        sys.stdout.write(nudge_prompt(entity, branch, "", payload))
+        sys.stdout.write(
+            nudge_prompt(entity, branch, "", payload, trunk=selected_trunk(branch))
+        )
         return 0
     sys.stdout.write(
         reviewer_prompt(entity, REVIEWER_BRANCH.format(n=entity), issue, payload)
@@ -2535,7 +2669,15 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
     return 0
 
 
-def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=False):
+def spawn_leg(
+    kind: str,
+    entity: int,
+    branch: str,
+    issue,
+    cause=None,
+    windowed=False,
+    trunks: list[str] | None = None,
+):
     """Run project spawn --headless and parse the phase 3 envelope, and
     answer (code, envelope, runtime). Exit codes 11 and 12 are retried with
     a delay; every other failure goes back to the caller, which comments on
@@ -2562,18 +2704,21 @@ def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=F
     resume = ""
     if kind in ("worker", "nudge") and not windowed:
         resume = resume_uuid(branch)
+    # the selection of the leg (issue 640): the reviewer prompt reads no
+    # trunk, but the --from check below needs one value for every kind
+    trunk = selected_trunk(branch, trunk_set() if trunks is None else trunks)
     if kind == "reviewer":
         prompt, plan = reviewer_prompt(entity, branch, issue, payload), REVIEWER_PLAN
     else:
         cause = str(cause or "")
         if kind == "nudge":
             prompt, plan = (
-                nudge_prompt(entity, branch, cause, payload, windowed, resume),
+                nudge_prompt(entity, branch, cause, payload, windowed, resume, trunk),
                 WORKER_PLAN,
             )
         else:
             prompt, plan = (
-                worker_prompt(entity, branch, payload, windowed, resume),
+                worker_prompt(entity, branch, payload, windowed, resume, trunk),
                 WORKER_PLAN,
             )
     runtime = prepare_leg_runtime(branch)
@@ -2588,14 +2733,16 @@ def spawn_leg(kind: str, entity: int, branch: str, issue, cause=None, windowed=F
         "--permission-mode",
         WINDOWED_PERMISSION_MODE if windowed else PERMISSION_MODE,
     ]
-    if kind == "worker" and TRUNK:
-        # the serving trunk (issue #571): the worker branch starts at the
-        # tip of the trunk. --from is the interface of the project tool for
-        # a named base, and the projectBase it records is the trunk itself,
-        # the same branch that the pull request of the leg opens against. A
-        # nudge branch exists already, and the reviewer branch is prepared
-        # with plain git, so neither names a base
-        spawn_args += ["--from", TRUNK]
+    if kind == "worker" and trunk:
+        # the selected trunk (issues #571 and 640): the worker branch
+        # starts at the tip of the trunk. --from is the interface of the
+        # project tool for a named base, and the projectBase it records is
+        # the trunk itself, the same branch that the pull request of the
+        # leg opens against, and the record that selects the trunk of
+        # every later leg of the branch. A nudge branch exists already,
+        # and the reviewer branch is prepared with plain git, so neither
+        # names a base
+        spawn_args += ["--from", trunk]
     if resume:
         spawn_args += ["--resume", resume]
     spawn_args.append(prompt)
