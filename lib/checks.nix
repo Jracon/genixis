@@ -447,8 +447,8 @@ in
   # that trade has no ruling (issue 587, alternative 2). The
   # stranded-citation fixtures prove the teeth, the drift fixture
   # pattern of the format rows: a copy of the reference whose Machine
-  # decisions list lost its two last items strands the citations of
-  # item 29, a copy of the dispatcher code whose wrapped citation
+  # decisions list lost every item from 29 up strands the citations
+  # of item 29, a copy of the dispatcher code whose wrapped citation
   # names a number past the end of the list strands the citation of
   # the comment block, and a copy whose docstring citation does the
   # same for the plain-text scan, and the resolver must fail on each
@@ -594,8 +594,9 @@ in
       }
 
       # the teeth of the reference: a copy of the reference whose
-      # Machine decisions list lost its two last items strands the
-      # citations of item 29, and the resolver must fail on the copy
+      # Machine decisions list lost every item from 29 up strands
+      # the citations of item 29, and the resolver must fail on
+      # the copy
       awk '
         /^## / { section = $0 }
         section == "## Machine decisions" && /^[0-9]+\. / {
