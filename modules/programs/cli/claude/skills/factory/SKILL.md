@@ -71,6 +71,11 @@ of `project spawn`, and each deny costs one round trip.
 A probe prompt names an output path under `.scratch/`, so no probe output lands in the
 tracked tree.
 
+A skill can hold a file beside its `SKILL.md`, for example a reference file. A spawned leg loads each skill from
+the config directory of the leg. That path sits outside the working directories of the session of the leg. The
+session denies a read of a file beside the loaded copy of a skill. Read the file at its skills home path:
+`~/.claude/skills/<skill>/<file>`. That path serves the read in every session that the skills serve (issue #635).
+
 ## The readiness protocol
 
 A leg runs unattended, so the brief of its issue resolves each ambiguity before the leg
