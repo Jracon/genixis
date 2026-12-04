@@ -206,6 +206,81 @@ func TestThreadsWriteValidatesArguments(t *testing.T) {
 	}
 }
 
+// Each write verb rejects the flags of the other verb with exit 2 and a
+// message that names the flag and the verb, so no flag value lands in
+// silence: the rejected call writes no file at all.
+func TestThreadsWriteRejectsTheFlagsOfTheOtherVerb(t *testing.T) {
+	s := threadsScratch(t)
+	s.run("threads", "new", "t", "--title", "a thread", "--body-file", bodyFile(t, "body\n"))
+
+	for _, argv := range [][]string{
+		{"threads", "add", "t", "--title", "a title", "--type", "comment", "--body-file", bodyFile(t, "b\n")},
+		{"threads", "add", "t", "--origin", "https://forgejo.example/1", "--type", "comment", "--body-file", bodyFile(t, "b\n")},
+		{"threads", "add", "t", "--status", "open", "--type", "comment", "--body-file", bodyFile(t, "b\n")},
+		{"threads", "new", "u", "--type", "comment", "--title", "a title", "--body-file", bodyFile(t, "b\n")},
+	} {
+		code, _, stderr := s.run(argv...)
+		verb, flag := argv[1], argv[3]
+		if spec.ExitCode(code) != spec.ArgError {
+			t.Errorf("%v exit = %d, want %d: %s", argv, code, spec.ArgError, stderr)
+		}
+		if !strings.Contains(stderr, flag) {
+			t.Errorf("%v stderr names no flag %s: %q", argv, flag, stderr)
+		}
+		if !strings.Contains(stderr, verb) {
+			t.Errorf("%v stderr names no verb %s: %q", argv, verb, stderr)
+		}
+		if !strings.Contains(stderr, "project help threads") {
+			t.Errorf("%v stderr names no help screen: %q", argv, stderr)
+		}
+	}
+
+	// the rejection writes no file: the value never lands
+	if _, err := os.Stat(threadPath(s, "u")); !os.IsNotExist(err) {
+		t.Errorf("a rejected new left a thread behind: %v", err)
+	}
+	entries, err := os.ReadDir(threadPath(s, "t"))
+	must(t, err)
+	for _, entry := range entries {
+		if entry.Name() != "thread.md" {
+			t.Errorf("a rejected add wrote the event file %s", entry.Name())
+		}
+	}
+}
+
+// The flag set of each verb alone still passes: new takes --title, --author,
+// --origin, --status, and --body-file; add takes --type, --author, and
+// --body-file.
+func TestThreadsWriteTakesItsOwnFlagSet(t *testing.T) {
+	s := threadsScratch(t)
+	code, _, stderr := s.run("threads", "new", "full",
+		"--title", "a full set", "--author", "hand-leg", "--origin", "https://forgejo.example/issues/1",
+		"--status", "closed", "--body-file", bodyFile(t, "body\n"))
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("new with its own flag set exit = %d: %s", code, stderr)
+	}
+	raw, err := os.ReadFile(threadPath(s, "full", "thread.md"))
+	must(t, err)
+	for _, want := range []string{
+		"author: hand-leg\n",
+		"status: closed\n",
+		"origin: https://forgejo.example/issues/1\n",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("thread.md misses %q:\n%s", want, raw)
+		}
+	}
+
+	code, _, stderr = s.run("threads", "add", "full",
+		"--type", "verdict", "--author", "hand-leg", "--body-file", bodyFile(t, "APPROVED\n"))
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("add with its own flag set exit = %d: %s", code, stderr)
+	}
+	if info, err := os.Stat(threadPath(s, "full", "0001-verdict-hand-leg.md")); err != nil || info.IsDir() {
+		t.Errorf("the event file is missing: %v", err)
+	}
+}
+
 // The empty-body rule of the reader holds on both text paths of a write: an
 // empty body file and a body file of whitespace only answer the argument
 // error of the stdin path, and a refused write leaves no file behind.

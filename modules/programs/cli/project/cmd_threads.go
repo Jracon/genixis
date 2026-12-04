@@ -293,9 +293,24 @@ type threadsFlags struct {
 	bodyFile string
 }
 
-// parseThreadsFlags reads the shared argument form of the write verbs:
-// positional words first (the slug, and the title for new), then the flags.
-// A bare -- ends the options. kind names the verb in the error lines.
+// threadFlagVerb answers the verb that owns a cross-verb flag: --title,
+// --origin, and --status belong to new alone, and --type belongs to add
+// alone (project help threads). A flag of both verbs answers "".
+func threadFlagVerb(flag string) string {
+	switch flag {
+	case "--title", "--origin", "--status":
+		return "new"
+	case "--type":
+		return "add"
+	}
+	return ""
+}
+
+// parseThreadsFlags reads the shared argument form of the write verbs: the
+// slug as the one positional word, then the flags. A bare -- ends the
+// options. kind names the verb in the error lines. Each flag serves both
+// verbs or belongs to one alone: a flag of the other verb is an argument
+// error that names the flag and the verb, so no value lands in silence.
 func parseThreadsFlags(kind string, argv []string, stderr io.Writer) (threadsFlags, bool) {
 	var flags threadsFlags
 	var words []string
@@ -310,6 +325,10 @@ func parseThreadsFlags(kind string, argv []string, stderr io.Writer) (threadsFla
 		case "--":
 			endOfOptions = true
 		case "--title", "--type", "--author", "--origin", "--status", "--body-file":
+			if owner := threadFlagVerb(arg); owner != "" && owner != kind {
+				fail(stderr, spec.ArgError, "threads %s takes no %s: it is a flag of %s alone (see project help threads)", kind, arg, owner)
+				return flags, false
+			}
 			if i+1 >= len(argv) {
 				fail(stderr, spec.ArgError, "%s needs a value after %s (see project help threads)", arg, kind)
 				return flags, false
