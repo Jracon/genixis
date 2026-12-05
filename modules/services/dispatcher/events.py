@@ -38,11 +38,11 @@ from records import (
 )
 
 COMMAND_PREFIX = os.environ.get("DISPATCHER_COMMAND_PREFIX", "/loop")
-# the command that starts a watched leg (issue #470, option C; the split
-# into its own command is issue #525): the first word of the comment, the
-# same grammar as the loop command. The word behind /loop that the windowed
-# route of issue #470 reserved is gone: a command of the loop takes no word
-# arguments, each variant is its own command
+# the command that starts a watched leg (issue #470, option C, and the
+# split into its own command is issue #525): the first word of the comment,
+# the same grammar as the loop command. The word behind /loop that the
+# windowed route of issue #470 reserved is gone: a command of the loop
+# takes no word arguments, each variant is its own command
 WATCH_COMMAND = os.environ.get("DISPATCHER_WATCH_COMMAND", "/watch")
 # the word of the prompt entry point, which prints the brief of a watched
 # leg for a hand spawner: the command word without its slash
@@ -71,7 +71,7 @@ NEEDS_OWNER_LABEL = os.environ.get("DISPATCHER_NEEDS_OWNER_LABEL", "needs-owner"
 # answer, and the report label is the one that a leg writes for an open pull
 # request. The five sit in the exclusive status scope of the forge, and the
 # human-only names stay in forge.humanLabels, so a label change of the agent
-# login can write no edge label; the ask status, the report label, and the
+# login can write no edge label. The ask status, the report label, and the
 # confirmation label trigger nothing. The units set nothing: the code default
 # is the deployment value
 ROUGH_LABEL = os.environ.get("DISPATCHER_ROUGH_LABEL", "status/needs-spec")
@@ -180,7 +180,7 @@ def is_loop_command(body: str) -> bool:
 
 def is_watch_command(body: str) -> bool:
     """True when the first word of the body is the watch command (issue
-    #470, option C; the split into its own command is issue #525): the
+    #470, option C, and the split into its own command is issue #525): the
     comment starts one watched leg, and the ruling prose may sit on the same
     line or on later lines, the same grammar as the loop command. A word
     that only starts with it, for example /watching, is prose. The word
@@ -278,8 +278,8 @@ def enqueue(
     record names the pending delivery in its superseded_by field, and the
     log names both deliveries (issue #665). The cause is the opening
     sentence of the prompt of a nudge leg: it says what started the leg.
-    The windowed flag (issue #470) reaches the spawn: the leg waits at its
-    permission prompts, and the owner answers them.
+    The windowed flag (issue #470) passes to the spawn: the leg waits at
+    its permission prompts, and the owner answers them.
     """
     name = re.sub(r"[^A-Za-z0-9._-]", "_", delivery)
     state_path("events").mkdir(parents=True, exist_ok=True)
@@ -338,8 +338,8 @@ def run_named_ref(run: dict):
     """The pull request number and the branch name that a workflow run
     delivery names in run.prettyref, as (number, branch). The field holds
     #<number> for a run of a pull request and the short branch name for a
-    run of a branch (the PrettyRef rule of the forge family source; the
-    recorded delivery of issue #228 shows the field of this forge). A
+    run of a branch (the PrettyRef rule of the forge family source, and
+    the recorded delivery of issue #228 shows the field of this forge). A
     payload that holds no field, or a malformed reference, names nothing,
     and its delivery falls back to the sha scan.
     """
@@ -804,10 +804,10 @@ def post_comment(entity: int, body: str) -> None:
 def label_write(entity: int, flag: str, label: str) -> bool:
     """One label change on an entity (issue #525), through tea issues edit.
     A pull request shares the index space of the issues, so the verb serves
-    both shapes. A failure logs and answers False: the label is a visibility
+    both shapes. A failure logs and returns False: the label is a visibility
     mark, the comment beside it is the record, so a failed write never
-    blocks the loop. The answer of True names the write that landed, and
-    the ready write of stage 2 records the label state only on it, so a
+    blocks the loop. A return of True means the write landed, and the
+    ready write of stage 2 records the label state only on it, so a
     failed write leaves the diff of the poll free to read the change the
     moment a later write carries it.
     """
@@ -856,7 +856,7 @@ def park_readiness(number: int, missing: list[str], anonymous: list[str]) -> Non
     of issue #350): one comment on the issue names each unanswered class,
     asks one question, and names the blocked step. No leg starts. The park
     sets the ask status, so the board names the wait for a human answer
-    while the ready status is gone; the comment is the answer of the loop,
+    while the ready status is gone. The comment is the answer of the loop,
     and the body of the issue stays the record of the answers: the gate
     writes no state of its own beyond that label, which records no answer
     (decision D13).
@@ -998,8 +998,8 @@ def label_diff(
     ask status sat in the recorded state and the new state holds it no more,
     the clear that the refinement continuation writes when its report names
     the brief final (stage 2). The webhook path calls with trusted=True for
-    a first sighting, because the forge fired the delivery for a change; the
-    poll path calls with trusted=False, so its first sighting of an issue
+    a first sighting, because the forge fired the delivery for a change.
+    The poll path calls with trusted=False, so its first sighting of an issue
     records the baseline and queues nothing, the same rule as the comments.
     The two paths share one state, so a delivery and a poll cannot both
     spend one edge or one clear. A label change of the agent login is
@@ -1029,7 +1029,7 @@ def label_diff(
 def route_label_edges(delivery: str, number: int, edges: list[str], held: bool) -> None:
     """Queue the leg that each new status edge of a person names (issue 631).
     The rough status starts the refinement leg on any issue content, and no
-    readiness check runs for that spawn; the ready status takes the same
+    readiness check runs for that spawn. The ready status takes the same
     path as a loop command, whose gate parks an issue whose brief answers no
     class. The report label and the human-only confirmation label trigger
     nothing, so they name no edge here. The person-set change is the human
@@ -1051,7 +1051,7 @@ def route_label_edges(delivery: str, number: int, edges: list[str], held: bool) 
 def queue_refinement_issue(delivery: str, number: int) -> None:
     """Queue the refinement leg for one rough-status edge of a person (issue
     631). The refinement leg works the brief of the issue on any content, so
-    the readiness gate does not run for that spawn; the gate keeps its place
+    the readiness gate does not run for that spawn. The gate keeps its place
     before every worker start, whatever the label says. The spawn names the
     verified trunk like a worker spawn, and the tool applies a base to a new
     branch alone, so the state of the branch needs no read here.
@@ -1098,8 +1098,8 @@ def final_refinement(delivery: str, number: int) -> None:
     report names the brief final: the human-approved action list rules what
     follows, all inside the breed bound. The dispatcher writes the ready
     status itself, the label write that the hook denies to every leg, so
-    the board names the next stage with no human act; the research leg
-    starts on the research branch of the issue, beside the worker branch;
+    the board names the next stage with no human act. The research leg
+    starts on the research branch of the issue, beside the worker branch,
     and the ready path runs, whose readiness gate parks an issue whose
     brief answers no class, whatever the continuation reported. The count
     records the fired transition once: one clean chain of an issue spends
@@ -1118,15 +1118,15 @@ def advance_ready(number: int) -> None:
     """Write the ready status of a final refinement (issue 631, stage 2).
     The owner ruled the dispatcher writes the label itself, so the
     human-only name stays in forge.humanLabels and every leg keeps its
-    denial. The write rides the tea login of the dispatcher, which no hook
-    governs: the hook binds the sessions of agents, and the dispatcher is
-    the loop service. The record of the label state follows the write that
-    landed, so the diff of the poll path reads no new edge in it: the poll
-    cannot see the author of a change, and without the record it would
-    route the write of the dispatcher as the person-set ready edge. A
-    failed write logs and skips the record: the transition still queues
-    its legs, the board alone names no stage, and the next poll reads the
-    state that the forge holds.
+    denial. The write goes through the tea login of the dispatcher, which
+    no hook governs: the hook binds the sessions of agents, and the
+    dispatcher is the loop service. The record of the label state follows
+    the write that landed, so the diff of the poll path reads no new edge
+    in it: the poll cannot see the author of a change, and without the
+    record it would route the write of the dispatcher as the person-set
+    ready edge. A failed write logs and skips the record: the transition
+    still queues its legs, the board alone names no stage, and the next
+    poll reads the state that the forge holds.
     """
     if not label_write(number, "--add-labels", READY_LABEL):
         return
