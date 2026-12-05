@@ -2114,6 +2114,100 @@ check(
 )
 
 
+# ------------------------------------------------- the gates of the prompt
+
+
+# the gate sentences of the prompts follow the served repository (issue
+# 773): the factory skill scopes its named machine gates to genixis, so the
+# prompts of the instance that serves this repository name them, and the
+# prompts of every other instance name no gate command of genixis, keep the
+# Nix flake condition of the worker sentence, and point the reviewer at the
+# rule of the skill. The constants of the module are read at import time,
+# so the harness loads the program a second time under the repository of a
+# produced project, with the same stubs and the same state directory: the
+# prompt entry point writes to stdout alone
+saved_repo = os.environ.get("DISPATCHER_REPO")
+saved_project = os.environ["DISPATCHER_PROJECT"]
+os.environ["DISPATCHER_REPO"] = "jracon/Minecraft_Recomposed"
+os.environ["DISPATCHER_PROJECT"] = "minecraft_recomposed"
+produced_spec = importlib.util.spec_from_file_location(
+    "dispatcher_produced_instance", Path(__file__).with_name("dispatcher.py")
+)
+assert produced_spec is not None and produced_spec.loader is not None
+produced = importlib.util.module_from_spec(produced_spec)
+produced_spec.loader.exec_module(produced)
+os.environ["DISPATCHER_PROJECT"] = saved_project
+if saved_repo is None:
+    os.environ.pop("DISPATCHER_REPO", None)
+else:
+    os.environ["DISPATCHER_REPO"] = saved_repo
+
+
+def run_produced_prompt(*args: str):
+    """Run one prompt command of the produced-instance module, and return its code, stdout, and stderr."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = produced.main(["dispatcher.py", "prompt", *args])
+    return code, out.getvalue(), err.getvalue()
+
+
+# the worker sentence of the skill (worker role, step 2), which every worker
+# and nudge prompt carries, whatever the served repository is
+flake_sentence = "run nix fmt before each commit when the project is a Nix flake"
+
+code, produced_worker, err = run_produced_prompt("worker", "86")
+check(
+    "the worker prompt of a produced project names no gate command of genixis",
+    code == 0
+    and err == ""
+    and "branch ai/issue-86" in produced_worker
+    and "nix fmt -- --ci" not in produced_worker
+    and "nix flake check" not in produced_worker
+    and "forge-hook-test.py" not in produced_worker,
+)
+check(
+    "the worker prompt of a produced project keeps the Nix flake condition of the skill",
+    flake_sentence in produced_worker,
+)
+code, produced_nudge, _ = run_produced_prompt("nudge", "410")
+check(
+    "the nudge prompt of a produced project keeps the Nix flake condition too",
+    code == 0
+    and flake_sentence in produced_nudge
+    and "nix fmt -- --ci" not in produced_nudge,
+)
+code, produced_reviewer, _ = run_produced_prompt("reviewer", "410")
+check(
+    "the reviewer prompt of a produced project names no gate command of genixis",
+    code == 0
+    and "branch ai/review-410" in produced_reviewer
+    and "nix fmt -- --ci" not in produced_reviewer
+    and "nix flake check" not in produced_reviewer
+    and "forge-hook-test.py" not in produced_reviewer,
+)
+check(
+    "the reviewer prompt of a produced project points at the rule of the factory skill",
+    "machine gate of this project" in produced_reviewer
+    and "commands of the project" in produced_reviewer
+    and "reviewer role of the factory skill" in produced_reviewer,
+)
+code, factory_worker, _ = run_prompt("worker", "86")
+check(
+    "the worker prompt of this repository carries the condition and keeps the fmt run",
+    code == 0
+    and flake_sentence in factory_worker
+    and "Conventional Commits" in factory_worker,
+)
+code, factory_reviewer, _ = run_prompt("reviewer", "410")
+check(
+    "the reviewer prompt of this repository keeps the gate commands of this repository",
+    code == 0
+    and "nix fmt -- --ci" in factory_reviewer
+    and "nix flake check --impure" in factory_reviewer
+    and "python3 modules/programs/cli/claude/forge-hook-test.py" in factory_reviewer,
+)
+
+
 # ------------------------------------------------------ readiness gate
 
 
