@@ -503,6 +503,7 @@ inflight_mod = sys.modules["inflight"]
 wake_mod = sys.modules["wake"]
 spawning = sys.modules["spawning"]
 spool_mod = sys.modules["spool"]
+receiver = sys.modules["receiver"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -1249,7 +1250,7 @@ check(
 # ------------------------------------------------------------- receiver
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), dispatcher.Receiver)
+server = ThreadingHTTPServer(("127.0.0.1", 0), receiver.Receiver)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = "http://127.0.0.1:%d" % server.server_address[1]
 

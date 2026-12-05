@@ -56,6 +56,7 @@ let
     cp ${./wake.py} $out/wake.py
     cp ${./spawning.py} $out/spawning.py
     cp ${./spool.py} $out/spool.py
+    cp ${./receiver.py} $out/receiver.py
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 
