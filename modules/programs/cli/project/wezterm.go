@@ -8,9 +8,13 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
+
+// goosLinux gates the runtime-dir lookup of the WezTerm GUI sockets.
+var goosLinux = runtime.GOOS == "linux"
 
 // This file is the WezTerm window layer (issues #101 and #141), the remote
 // half of it alone (issue #520): one WezTerm window serves one user on one
