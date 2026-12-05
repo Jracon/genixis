@@ -79,10 +79,31 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TypeVar
 
-# the record types of the state directory sit beside this file, so the
+# the shared layer of the program: the state directory, its JSON helpers,
+# and the knobs that name the forge, the project, and the tools (common.py).
+# The record types of the state directory sit beside this file, so the
 # runtime import resolves through the script directory
+from common import (
+    AGENT_LOGIN,
+    CLAUDE,
+    GIT,
+    PROJECT_BIN,
+    PROJECT_DIR,
+    REPO,
+    STATE_DIR,
+    SYSTEMD_RUN,
+    TEA,
+    as_int,
+    init_state,
+    label_names,
+    load_json,
+    log,
+    ref_name,
+    state_lock,
+    state_path,
+    store_json,
+)
 from records import (
     BreedgateState,
     EnvelopeMeta,
@@ -107,16 +128,6 @@ from records import (
     WakeholdState,
 )
 
-log = logging.getLogger("dispatcher")
-
-T = TypeVar("T")
-
-# the receiver is threaded, so the state files of one process share this
-# lock; sweeps of other processes share the file lock of SweepLock instead
-state_lock = threading.Lock()
-
-AGENT_LOGIN = os.environ.get("DISPATCHER_AGENT_LOGIN", "claude-bot")
-REPO = os.environ.get("DISPATCHER_REPO", "jracon/genixis")
 # the marker of the instance that serves this repository (issue 773): one
 # instance serves one repository (machine decision 25), and this repository
 # is the repository of the factory itself. The prompts of this instance
@@ -152,7 +163,6 @@ REVIEWER_BRANCH = REVIEWER_PREFIX + "{n}"
 RESEARCH_PREFIX = "ai/research-"
 RESEARCH_BRANCH = RESEARCH_PREFIX + "{n}"
 
-PROJECT_DIR = os.environ.get("DISPATCHER_PROJECT", "genixis")
 # the trunk set of a project (issue 640): the multi-valued key
 # project.trunks in the git config of main/ of the project clone, the
 # surface that the owner ruled on the issue (comment of 2026-12-04). The
@@ -191,20 +201,6 @@ WINDOWED_PERMISSION_MODE = os.environ.get(
     "DISPATCHER_WINDOWED_PERMISSION_MODE", "default"
 )
 
-TEA = os.environ.get("DISPATCHER_TEA", "tea")
-PROJECT_BIN = os.environ.get("DISPATCHER_PROJECT_BIN", "project")
-GIT = os.environ.get("DISPATCHER_GIT", "git")
-CLAUDE = os.environ.get("DISPATCHER_CLAUDE", "claude")
-# each spawn runs inside a transient scope of the user manager, so the
-# background-session machinery that the spawn starts (the shared claude
-# daemon and its bg-spare pool, issue #93) lands beside the receiver unit
-# instead of inside its cgroup. --scope runs the command as a direct child
-# that inherits this environment and whose exit code comes back (both per
-# the systemd-run man page), --collect removes the scope when it ends,
-# --quiet keeps the unit banner off stderr, and --expand-environment=no
-# leaves the prompt bytes alone: with --scope, systemd-run itself expands
-# ${VARIABLE} in the arguments, and a prompt must never depend on that
-SYSTEMD_RUN = os.environ.get("DISPATCHER_SYSTEMD_RUN", "systemd-run")
 SCOPE_PREFIX = [
     SYSTEMD_RUN,
     "--user",
@@ -683,11 +679,6 @@ READ_TIMEOUT = float(os.environ.get("DISPATCHER_READ_TIMEOUT", "10"))
 # reply, the spawn and its retries, sits outside the deadline and inside
 # the spawn timeout.
 REQUEST_TIMEOUT = float(os.environ.get("DISPATCHER_REQUEST_TIMEOUT", "30"))
-STATE_DIR = Path(
-    os.environ.get(
-        "DISPATCHER_STATE_DIR", os.path.expanduser("~/.local/state/dispatcher")
-    )
-)
 
 # a leg that started longer ago than this is treated as crashed, so a new
 # event may start a fresh leg on the same branch (recovery after a crash)
@@ -882,59 +873,10 @@ READINESS_CLASSES = {
 }
 
 
-def state_path(*parts: str) -> Path:
-    """The path of one file under the state directory."""
-    return STATE_DIR.joinpath(*parts)
-
-
-def init_state() -> None:
-    """Create the three state directories of the loop."""
-    for name in ("events", "processed", "failed"):
-        state_path(name).mkdir(parents=True, exist_ok=True)
-
-
-def load_json(path: Path, default: T) -> T:
-    """Read one JSON file, or the default when the file holds none or the read fails."""
-    try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, ValueError):
-        return default
-
-
-def store_json(path: Path, payload) -> None:
-    """Write one JSON file through a temp file, so a reader sees the old state or the new one."""
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=1, sort_keys=True)
-        handle.write("\n")
-    os.replace(tmp, path)
-
-
 def read_secret() -> bytes:
     """Read the shared secret of the webhook receiver."""
     with open(SECRET_FILE, encoding="utf-8") as handle:
         return handle.read().strip().encode()
-
-
-def label_names(labels) -> list[str]:
-    """Accept both label forms a payload can carry: a name, or an object."""
-    names = []
-    for label in labels or []:
-        if isinstance(label, str):
-            names.append(label)
-        elif isinstance(label, dict) and "name" in label:
-            names.append(label["name"])
-    return names
-
-
-def ref_name(ref) -> str:
-    """Accept both ref forms a payload can carry: a name, or an object."""
-    if isinstance(ref, str):
-        return ref
-    if isinstance(ref, dict):
-        return ref.get("ref", "")
-    return ""
 
 
 def linked_issue(body: str):
@@ -1039,14 +981,6 @@ def refs_issue(body: str):
         return None
     match = REFS_KEYWORD.search(body)
     return int(match.group(1)) if match else None
-
-
-def as_int(value):
-    """Turn one value into an int, or None when it holds no number."""
-    try:
-        return int(str(value))
-    except (TypeError, ValueError):
-        return None
 
 
 # ---------------------------------------------------------------- events

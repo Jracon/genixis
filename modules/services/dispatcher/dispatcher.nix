@@ -41,12 +41,13 @@ let
   # loaded environment starts the leg with no toolchain
   unitPath = "${pkgs.python3}/bin:${pkgs.go}/bin:/etc/profiles/per-user/dev/bin:/run/current-system/sw/bin";
 
-  # the dispatcher program and its records module ship in one store path,
-  # because dispatcher.py imports the record types that sit beside it
+  # the dispatcher program and its modules ship in one store path, because
+  # dispatcher.py imports the modules that sit beside it
   dispatcherSources = pkgs.runCommand "dispatcher-sources" { } ''
     mkdir -p $out
     cp ${./dispatcher.py} $out/dispatcher.py
     cp ${./records.py} $out/records.py
+    cp ${./common.py} $out/common.py
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 

@@ -2130,6 +2130,19 @@ saved_repo = os.environ.get("DISPATCHER_REPO")
 saved_project = os.environ["DISPATCHER_PROJECT"]
 os.environ["DISPATCHER_REPO"] = "jracon/Minecraft_Recomposed"
 os.environ["DISPATCHER_PROJECT"] = "minecraft_recomposed"
+# the modules of the program sit in sys.modules after the first load, and
+# each reads its environment at import time, so the produced load drops
+# every module of this directory first and imports fresh copies under the
+# environment above. The loaded objects of the first pass keep their own
+# bindings, and this harness module itself stays in the map
+for module_name, module in list(sys.modules.items()):
+    module_file = getattr(module, "__file__", None)
+    if (
+        module_file
+        and Path(module_file).parent == Path(__file__).parent
+        and module_name != __name__
+    ):
+        del sys.modules[module_name]
 produced_spec = importlib.util.spec_from_file_location(
     "dispatcher_produced_instance", Path(__file__).with_name("dispatcher.py")
 )
