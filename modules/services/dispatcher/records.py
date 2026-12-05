@@ -118,13 +118,25 @@ class PollCiSeen(TypedDict, total=False):
     sha: str
 
 
-class PollCursor(TypedDict, total=False):
-    """The whole of poll-cursor.json: the id cursors, the queued reviews, and the ci map."""
+class PollCursorRequired(TypedDict):
+    """The keys every cursor file holds: the id cursors of the issues and
+    the queued reviews. A file that lacks them predates the first poll of
+    this code, and the poll reads them straight, so the type names them
+    required.
+    """
+
+    issues: dict[str, int]
+    prs: list[str]
+
+
+class PollCursor(PollCursorRequired, total=False):
+    """The whole of poll-cursor.json: the id cursors, the queued reviews,
+    and the ci map. The ci and prc keys arrived after the first deployment,
+    so a loaded cursor can hold neither until the poll fills both.
+    """
 
     ci: dict[str, PollCiSeen]
-    issues: dict[str, int]
     prc: dict[str, int]
-    prs: list[str]
 
 
 class EnvelopeData(TypedDict, total=False):
@@ -157,12 +169,23 @@ class SpawnEnvelope(TypedDict, total=False):
     meta: EnvelopeMeta
 
 
-class LegRuntime(TypedDict, total=False):
-    """The per-leg state of one sandboxed branch, built before its unit starts."""
+class LegRuntimeBase(TypedDict):
+    """The keys every leg runtime holds: the state directory of the branch,
+    the harness config directory, and the agent socket. The prepare of the
+    runtime writes all three.
+    """
 
     agent_socket: str
     base: str
     config_dir: str
+
+
+class LegRuntime(LegRuntimeBase, total=False):
+    """The per-leg state of one sandboxed branch, built before its unit
+    starts. The units key names the template instances the spawn started,
+    and it joins the record after the first start.
+    """
+
     units: list[str]
 
 

@@ -7,6 +7,51 @@
 lex.whitespace_split
 lex.whitespace
 
+# the record keys of records.py: each field names one JSON key of a state
+# file, and the dispatcher reaches every key through a string, so a static
+# read sees no identifier use of a field name
+agent_socket
+argv
+base
+branch
+ci
+code
+config_dir
+data
+delivery
+entity
+entry
+env
+error
+escalated
+exit_code
+head_branch
+issue
+issues
+kind
+labels
+last
+message
+meta
+nudges
+prc
+prs
+received
+reason
+session
+session_id
+session_uuid
+since
+starts
+superseded
+superseded_by
+superseded_deliveries
+units
+uuid
+wakes
+windowed
+worktree
+
 # socketserver calls handle_error of the server when a handler thread raises
 server.handle_error
 
