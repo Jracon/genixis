@@ -148,11 +148,14 @@ let
         # the ruled bound of issue 614, owner words of 2026-11-27: a background session in
         # auto mode served a Write under the skills home with no prompt (issue 604), and the
         # home is flake-built instruction text that persists across sessions and hosts, so the
-        # file tools write nowhere under it. Reads stay open through the working-directory
-        # entry of issue 585. The probe of 2026-12-02 stopped the Write tool in each path
-        # form and the exact-allowed rm shape, and a redirect write stays unprobed
+        # file tools write nowhere under it. Only the Edit entry holds the bound. The rule
+        # check matches each file-tool call against the Edit rules alone, so the Write entry
+        # matched no call. The harness printed the never-matches warning of the Write entry
+        # at each headless start, so the entry left the list (issue 794). Reads stay open
+        # through the working-directory entry of issue 585. The probe of 2026-12-02 stopped
+        # the Write tool in each path form and the exact-allowed rm shape, and a redirect
+        # write stays unprobed
         "Edit(~/.claude/skills/**)"
-        "Write(~/.claude/skills/**)"
       ];
 
       # the store tree and the skills home are also allowed working directories. The
