@@ -588,21 +588,19 @@ def record_link(pr: int, issue) -> None:
 
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
-# of the module body would read a partially initialized sibling. While the
-# split of issue 801 runs, the wake still lives in dispatcher.py, and its
-# move retrargets the borrow at the new module
-from dispatcher import (  # noqa: E402
-    STOPFAIL_MARK,
-    STOPFAIL_HOLD,
-    hold_wake,
-    record_stop_fail,
-    stop_fail_records,
-    take_wake_hold,
-)
+# of the module body would read a partially initialized sibling
 from events import (  # noqa: E402
     RESEARCH_PREFIX,
     breed_allowed,
     breed_count,
     enqueue,
     post_comment,
+)
+from wake import (  # noqa: E402
+    STOPFAIL_MARK,
+    STOPFAIL_HOLD,
+    hold_wake,
+    record_stop_fail,
+    stop_fail_records,
+    take_wake_hold,
 )

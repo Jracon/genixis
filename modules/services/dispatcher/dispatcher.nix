@@ -53,6 +53,7 @@ let
     cp ${./events.py} $out/events.py
     cp ${./gates.py} $out/gates.py
     cp ${./inflight.py} $out/inflight.py
+    cp ${./wake.py} $out/wake.py
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 

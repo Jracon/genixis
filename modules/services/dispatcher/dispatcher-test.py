@@ -500,6 +500,7 @@ runtime = sys.modules["runtime"]
 event_rules = sys.modules["events"]
 gates = sys.modules["gates"]
 inflight_mod = sys.modules["inflight"]
+wake_mod = sys.modules["wake"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -3160,7 +3161,7 @@ def chained_starts_rows() -> None:
             events().get("brd-15-research.json"),
             processed("brd-15-research"),
             event_rules.breedgate().get("149"),
-            dispatcher.wakegate().get("149-149"),
+            wake_mod.wakegate().get("149-149"),
             label_state(149),
         )
         == ("worker", None, None, None, None, [event_rules.READY_LABEL]),
@@ -3649,7 +3650,7 @@ check(
     "the verdict wake releases the reviewer entry and spends one wake of the pair",
     "ai/review-210" not in inflight_mod.inflight()
     and ["stop", "sid-210"] in claude_calls()
-    and dispatcher.wakegate().get("210-210", {}).get("wakes") == 1,
+    and wake_mod.wakegate().get("210-210", {}).get("wakes") == 1,
 )
 dispatcher.sweep()
 check(
@@ -3689,7 +3690,7 @@ event_rules.handle_payload(
 check(
     "the second wake of the pair queues the second nudge",
     (events().get("wk-4.json") or {}).get("kind") == "nudge"
-    and dispatcher.wakegate().get("210-210", {}).get("wakes") == 2,
+    and wake_mod.wakegate().get("210-210", {}).get("wakes") == 2,
 )
 dispatcher.sweep()
 event_rules.handle_payload(
@@ -3749,7 +3750,7 @@ event_rules.handle_payload(
 )
 check(
     "a human comment on the entity clears the wake bound and removes the label",
-    dispatcher.wakegate().get("210-210") is None
+    wake_mod.wakegate().get("210-210") is None
     and [
         "issues",
         "edit",
@@ -3774,7 +3775,7 @@ event_rules.handle_payload(
 check(
     "the wake after the reset gets a fresh bound",
     (events().get("wk-8.json") or {}).get("kind") == "nudge"
-    and dispatcher.wakegate().get("210-210", {}).get("wakes") == 1,
+    and wake_mod.wakegate().get("210-210", {}).get("wakes") == 1,
 )
 dispatcher.sweep()
 event_rules.handle_payload(
@@ -3809,7 +3810,7 @@ check(
     and spool["wk-9.json"]["branch"] == "ai/issue-95"
     and spool["wk-9.json"]["entity"] == 95
     and spool["wk-9.json"]["reason"] == "wake of a composition handoff"
-    and dispatcher.wakegate().get("81-95", {}).get("wakes") == 1,
+    and wake_mod.wakegate().get("81-95", {}).get("wakes") == 1,
 )
 dispatcher.sweep()
 check(
@@ -3850,7 +3851,7 @@ check(
         for call in tea_calls()
         if call[:2] == ["comments", "add"]
     )
-    and dispatcher.wakegate().get("85-91") is None,
+    and wake_mod.wakegate().get("85-91") is None,
 )
 
 # a wake on a branch without an open pull request has no target
@@ -3928,7 +3929,7 @@ check(
             race1.get("branch") == "ai/issue-96",
             race1.get("entity") == 96,
             race1.get("reason") == "wake of a composition handoff",
-            dispatcher.wakegate().get("92-96", {}).get("wakes") == 1,
+            wake_mod.wakegate().get("92-96", {}).get("wakes") == 1,
         ]
     ),
 )
@@ -3964,7 +3965,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
 inflight_mod.take_slot("ai/issue-92", "s-92s", "sid-92s", 92)
 check(
     "the dead-session release parks the freed entry",
-    all([inflight_mod.claim_slot("ai/issue-92"), len(dispatcher.wakehold()) == 1]),
+    all([inflight_mod.claim_slot("ai/issue-92"), len(wake_mod.wakehold()) == 1]),
 )
 inflight_mod.take_slot("ai/issue-92", "s-92t", "sid-92t", 92)
 event_rules.handle_payload(
@@ -3977,7 +3978,7 @@ check(
         [
             race3.get("kind") == "worker",
             race3.get("branch") == "ai/issue-96",
-            dispatcher.wakegate().get("92-96", {}).get("wakes") == 2,
+            wake_mod.wakegate().get("92-96", {}).get("wakes") == 2,
             ["stop", "sid-92t"] in claude_calls(),
         ]
     ),
@@ -3990,7 +3991,7 @@ check(
     all(
         [
             "race-4.json" not in events(),
-            dispatcher.wakegate().get("92-96", {}).get("wakes") == 2,
+            wake_mod.wakegate().get("92-96", {}).get("wakes") == 2,
         ]
     ),
 )
@@ -4002,8 +4003,8 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
 )
 inflight_mod.take_slot("ai/issue-92", "s-92u", "sid-92u", 92)
 inflight_mod.claim_slot("ai/issue-92")
-expired = dispatcher.wakehold()
-expired[0]["since"] = int(time.time()) - dispatcher.WAKE_HOLD - 1
+expired = wake_mod.wakehold()
+expired[0]["since"] = int(time.time()) - wake_mod.WAKE_HOLD - 1
 dispatcher.store_json(state / "wakehold.json", expired)
 tea_before = len(tea_calls())
 event_rules.handle_payload(
@@ -4019,7 +4020,7 @@ check(
                 for call in tea_calls()[tea_before:]
                 if call[:2] == ["comments", "add"]
             ),
-            dispatcher.wakehold() == [],
+            wake_mod.wakehold() == [],
         ]
     ),
 )
@@ -4171,7 +4172,7 @@ check(
 # the bound reset keeps its shape (issue #582, acceptance criterion 3): the
 # comment clears the pair and removes the label of the waker, while the
 # label state of the entity gates the entity write alone
-dispatcher.wake_count(97, 96)
+wake_mod.wake_count(97, 96)
 write_calls = delivery_calls(
     lambda: event_rules.handle_payload(
         "issue_comment",
@@ -4181,7 +4182,7 @@ write_calls = delivery_calls(
 )
 check(
     "a comment on a paired entity without the label clears the pair and removes the waker label alone",
-    dispatcher.wakegate().get("97-96") is None
+    wake_mod.wakegate().get("97-96") is None
     and [
         "issues",
         "edit",
@@ -5025,7 +5026,7 @@ comments_before = len(posted_comments())
 claude_before = len(claude_calls())
 inflight_mod.release_entity(89)
 mark_body = posted_comments()[-1]
-recorded = dispatcher.stopfail().get("89", [])
+recorded = wake_mod.stopfail().get("89", [])
 check(
     "a stop that fails marks the entity with the session, the branch, and the entity",
     all(
@@ -5146,7 +5147,7 @@ check(
         [
             "ai/issue-89" not in inflight_mod.inflight(),
             len(posted_comments()) == comments_before,
-            dispatcher.stopfail() == {},
+            wake_mod.stopfail() == {},
         ]
     ),
 )
@@ -5166,7 +5167,7 @@ check(
             "ai/issue-94" not in inflight_mod.inflight(),
             ["stop", "sid-94"] in claude_calls()[claude_before:],
             len(posted_comments()) == comments_before,
-            dispatcher.stopfail() == {},
+            wake_mod.stopfail() == {},
             "the stop of session sid-94 of branch ai/issue-94 failed" in joined_log,
         ]
     ),
