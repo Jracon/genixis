@@ -85,7 +85,7 @@ class Receiver(BaseHTTPRequestHandler):
             self.request_timer.cancel()
 
     def _expire(self) -> None:
-        # shutdown() wakes the blocked read of the handler thread; close()
+        # shutdown() wakes the blocked read of the handler thread. close()
         # alone does not
         try:
             self.connection.shutdown(socket.SHUT_RDWR)
