@@ -2,8 +2,8 @@
 
 One TypedDict per JSON record that the state directory holds, plus the
 spawn envelope and the two dicts of the leg runtime that the spawn reads
-and writes beside it. Each type names the shape that the writers of
-dispatcher.py build and the readers parse, so a first-contact reader
+and writes beside it. Each type names the shape that the writers of the
+package build and the readers parse, so a first-contact reader
 learns each shape from one file instead of reverse engineering the
 writers.
 
