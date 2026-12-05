@@ -48,6 +48,7 @@ let
     cp ${./dispatcher.py} $out/dispatcher.py
     cp ${./records.py} $out/records.py
     cp ${./common.py} $out/common.py
+    cp ${./sessions.py} $out/sessions.py
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 

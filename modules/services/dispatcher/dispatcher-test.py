@@ -486,6 +486,12 @@ assert spec is not None and spec.loader is not None
 dispatcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dispatcher)
 
+# the section modules of the program, bound as the loaded dispatcher bound
+# them: the split of issue 801 gives each knob and helper one owning
+# module, and the rows below read and patch each name on that module
+common = sys.modules["common"]
+sessions = sys.modules["sessions"]
+
 
 # ---------------------------------------------------------------- helpers
 
@@ -3454,7 +3460,7 @@ first = spawns()[-1]
 check(
     "a spawned worker records the transcript uuid of its branch",
     "--resume" not in first["argv"]
-    and dispatcher.branch_sessions().get("ai/issue-150")
+    and sessions.branch_sessions().get("ai/issue-150")
     == {"uuid": "uuid-ai-issue-150", "windowed": False, "worktree": "/nowhere"},
 )
 
@@ -3464,7 +3470,7 @@ dispatcher.release_entity(150)
 check(
     "the session record survives the release of the in-flight entry",
     "ai/issue-150" not in dispatcher.inflight()
-    and dispatcher.branch_sessions().get("ai/issue-150", {}).get("uuid")
+    and sessions.branch_sessions().get("ai/issue-150", {}).get("uuid")
     == "uuid-ai-issue-150",
 )
 
@@ -3559,7 +3565,7 @@ loop_comment(151, "a plain first leg", delivery="res-7")
 dispatcher.sweep()
 check(
     "the plain leg of issue 151 records its session",
-    dispatcher.branch_sessions().get("ai/issue-151", {}).get("uuid")
+    sessions.branch_sessions().get("ai/issue-151", {}).get("uuid")
     == "uuid-ai-issue-151",
 )
 dispatcher.release_entity(151)
@@ -4819,7 +4825,7 @@ def stall_setup(number: int, windowed=False, entity=None) -> Path:
     """
     branch = f"ai/issue-{number}"
     dispatcher.take_slot(branch, f"s-{number}", f"sid-{number}", entity, windowed)
-    dispatcher.record_session(branch, f"uuid-ai-issue-{number}", "/nowhere", False)
+    sessions.record_session(branch, f"uuid-ai-issue-{number}", "/nowhere", False)
     return stall_transcript(number, 2000)
 
 
@@ -4856,7 +4862,7 @@ check(
     ),
 )
 
-dispatcher.record_session("ai/issue-71", "uuid-ai-issue-71", "/nowhere", False)
+sessions.record_session("ai/issue-71", "uuid-ai-issue-71", "/nowhere", False)
 stall_transcript(71, 2000)
 spawns_before = len(spawns())
 comments_before = len(posted_comments())
@@ -4940,7 +4946,7 @@ check(
 dispatcher.release_inflight("ai/issue-72")
 
 dispatcher.take_slot("ai/issue-73", "s-73", "sid-73", 73)
-dispatcher.record_session("ai/issue-73", "uuid-ai-issue-73", "/nowhere", False)
+sessions.record_session("ai/issue-73", "uuid-ai-issue-73", "/nowhere", False)
 check(
     "a plain entry whose transcript the read cannot find holds",
     holds_stall(
@@ -5231,7 +5237,7 @@ check(
     and isinstance(tier_units, list)
     and tier_units
     == ["leg-unit-genixistest@ai-issue-70", "leg-agent-genixistest@ai-issue-70"]
-    and dispatcher.branch_sessions().get("ai/issue-70", {}).get("config_dir")
+    and sessions.branch_sessions().get("ai/issue-70", {}).get("config_dir")
     == str(tier_config),
 )
 
