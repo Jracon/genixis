@@ -25,19 +25,20 @@
 #   the tier, and the charset that dispatcher.py computes for the same
 #   segment from DISPATCHER_PROJECT.
 # - port: the webhook port of the receiver, on the podman bridge gateway.
-# - trunk: the serving trunk of the instance (machine decision 30). Empty
-#   serves the default branch of the repository. The default branch of
-#   Minecraft_Recomposed is 1.0.0/jarmod/trunk, so the empty knob serves it.
 # - legacy: true for the entry that keeps the unsuffixed unit names and the
 #   state directory of the first deployment, and false for every other
 #   entry.
+#
+# The trunk set of a project is no field of an entry: it lives in the git
+# config of the clone of the project (machine decision 30 of the dispatcher
+# README, the multi-valued project.trunks key), so a person names the trunks
+# of a project with one git config command per trunk in main/ of its clone.
 [
   {
     name = "genixis";
     repository = "jracon/genixis";
     projectDir = "genixis";
     port = 8741;
-    trunk = "";
     legacy = true;
   }
   {
@@ -45,7 +46,6 @@
     repository = "jracon/Minecraft_Recomposed";
     projectDir = "minecraft_recomposed";
     port = 8742;
-    trunk = "";
     legacy = false;
   }
 ]
