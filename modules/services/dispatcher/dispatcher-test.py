@@ -484,11 +484,6 @@ spec = importlib.util.spec_from_file_location(
 )
 assert spec is not None and spec.loader is not None
 dispatcher = importlib.util.module_from_spec(spec)
-# the module registers itself under the name dispatcher while it still
-# holds sections of the split of issue 801, so the events module can borrow
-# the names that wait for their own move: the harness registers the loaded
-# object before the body runs, because a spec load adds no entry itself
-sys.modules["dispatcher"] = dispatcher
 spec.loader.exec_module(dispatcher)
 
 # the section modules of the program, bound as the loaded dispatcher bound
@@ -2172,7 +2167,6 @@ produced_spec = importlib.util.spec_from_file_location(
 )
 assert produced_spec is not None and produced_spec.loader is not None
 produced = importlib.util.module_from_spec(produced_spec)
-sys.modules["dispatcher"] = produced
 produced_spec.loader.exec_module(produced)
 os.environ["DISPATCHER_PROJECT"] = saved_project
 if saved_repo is None:
