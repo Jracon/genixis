@@ -56,10 +56,30 @@ numbered Machine decisions section of this reference.
 
 ## Files
 
+One program, one package: `dispatcher.py` holds the module docstring, the
+vocabulary block, and the entry dispatch, and one module per section of the
+loop sits beside it. Every module reads the shared layer (`common.py`: the
+state directory, its JSON helpers, and the knobs that name the forge and the
+tools) and the record types (`records.py`). The routers of the loop call each
+other in cycles, so each module binds the names it borrows from its siblings
+at the end of its module body, after every definition, and every call
+resolves at call time.
+
 | File | Purpose |
 | --- | --- |
-| `dispatcher.py` | One program with five entry points: `serve` (the receiver), `run` (one spool pass), `poll` (the tea fallback), `prompt` (print the brief of one leg, and start no leg), `release` (free the in-flight entry of one branch, and start no leg). |
-| `records.py` | The record types of the state directory: one TypedDict per JSON record, beside the spawn envelope and the two dicts of the leg runtime. The dispatcher imports the names and writes them into the annotations of each load and store site. |
+| `dispatcher.py` | The entry dispatch of the five entry points: `serve` (the receiver), `run` (one spool pass), `poll` (the tea fallback), `prompt` (print the brief of one leg, and start no leg), `release` (free the in-flight entry of one branch, and start no leg). |
+| `common.py` | The shared layer: the state directory and its JSON helpers, the state lock of the process, and the knobs that name the forge, the project, and the tools. |
+| `events.py` | The event rules: the delivery handlers and their dispatch table, the status labels and their diff, the readiness gate, the queue rules of a start, and the breed bound. |
+| `gates.py` | The red gate: the gate mapping from a delivery to its pull request, and the bound counter of `redgate.json`. |
+| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the stop of the background session, and the link map. |
+| `wake.py` | The wake: the wake command and its bound, the wake hold, the stop-failure records, and the reset that a human act carries. |
+| `spawning.py` | The spawn machinery: the spawn plans, the trunk selection, the entity payload, the prompt builders, the plain and the sandboxed spawn, and the failure reports. |
+| `spool.py` | The spool: the sweep lock, the pace floor, and the event processing that turns one queued event into at most one spawn. |
+| `receiver.py` | The webhook receiver: the HTTP server, the signature check, and the request deadline. |
+| `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
+| `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
+| `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, and the teardown. |
+| `records.py` | The record types of the state directory: one TypedDict per JSON record, beside the spawn envelope and the two dicts of the leg runtime. The modules import the names and write them into the annotations of each load and store site. |
 | `dispatcher-test.py` | The stub harness of the program: stub `project`, `tea`, `git`, `systemd-run`, `systemctl`, and `claude` binaries in a temporary state directory. The CI of a pull request runs it. |
 | `leg-run.py` | The request executor of the leg template of the sandbox tier: reads the request file of the leg state and execs its argv with its env as the user the template names. |
 | `sandbox-probe.py` | The probe harness of the sandbox tier of issue 555: one probe per control, run live on `services` inside a session. The CI of a pull request runs the static checks of the file and no live probe. |
