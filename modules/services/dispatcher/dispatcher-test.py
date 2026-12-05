@@ -491,6 +491,7 @@ spec.loader.exec_module(dispatcher)
 # module, and the rows below read and patch each name on that module
 common = sys.modules["common"]
 sessions = sys.modules["sessions"]
+runtime = sys.modules["runtime"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -5178,7 +5179,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_STOP_FAIL"] = ""
 # the spawn argv and the per-leg env, and the start and stop calls through
 # systemctl
 
-setattr(dispatcher, "TIER", True)
+setattr(runtime, "TIER", True)
 
 live_claude = home / ".claude"
 live_claude.mkdir(parents=True, exist_ok=True)
@@ -5197,7 +5198,7 @@ live_claude.mkdir(parents=True, exist_ok=True)
 # before a spawn links the wrong name
 check(
     "the socket hash of the harness derives from the sha256 of the config directory",
-    dispatcher.daemon_socket_hash(
+    runtime.daemon_socket_hash(
         "/home/dev/projects/genixis/.claude-legs/ai-review-632/config"
     )
     == "f82b52d0",
@@ -5248,11 +5249,11 @@ check(
 # of the leg state), so both namespaces resolve the socket path of the
 # harness to one inode
 tier_socket_dir = tier_state / "daemon-socket"
-tier_socket_target = tier_socket_dir / dispatcher.daemon_socket_hash(str(tier_config))
+tier_socket_target = tier_socket_dir / runtime.daemon_socket_hash(str(tier_config))
 tier_link = (
     Path(os.environ["DISPATCHER_DAEMON_TMP_ROOT"])
     / ("cc-daemon-%d" % os.getuid())
-    / dispatcher.daemon_socket_hash(str(tier_config))
+    / runtime.daemon_socket_hash(str(tier_config))
 )
 check(
     "the prepare of a tier leg links its socket directory into the daemon root",
@@ -5262,7 +5263,7 @@ check(
 )
 check(
     "the request carries the spawn argv and the per-leg env, and the tier env stays in the template",
-    request["argv"][:2] == [dispatcher.PROJECT_BIN, "spawn"]
+    request["argv"][:2] == [common.PROJECT_BIN, "spawn"]
     and "ai/issue-70" in request["argv"]
     and "--plan" in request["argv"]
     and "zai" in request["argv"]
@@ -5287,7 +5288,7 @@ check(
 known_hosts_token = ""
 try:
     known_hosts_token = (
-        dispatcher.FORGE_KNOWN_HOSTS.read_text(encoding="utf-8")
+        runtime.FORGE_KNOWN_HOSTS.read_text(encoding="utf-8")
         .splitlines()[0]
         .split()[0]
     )
@@ -5295,12 +5296,12 @@ except (OSError, IndexError):
     pass
 check(
     "the pinned ssh command looks the host key up under the token of the committed line",
-    "HostKeyAlias=[%s]:%s" % (dispatcher.FORGE_HOST, dispatcher.FORGE_SSH_PORT)
+    "HostKeyAlias=[%s]:%s" % (runtime.FORGE_HOST, runtime.FORGE_SSH_PORT)
     in request["env"]["GIT_SSH_COMMAND"]
     and (
         not known_hosts_token
         or known_hosts_token
-        == "[%s]:%s" % (dispatcher.FORGE_HOST, dispatcher.FORGE_SSH_PORT)
+        == "[%s]:%s" % (runtime.FORGE_HOST, runtime.FORGE_SSH_PORT)
     ),
 )
 
@@ -5310,8 +5311,8 @@ check(
 # of a leg unit names that address, so no pin belongs in the command
 check(
     "the ssh command keeps the name route of the forge ssh host",
-    "HostName=" not in dispatcher.git_ssh_command()
-    and request["env"]["GIT_SSH_COMMAND"] == dispatcher.git_ssh_command(),
+    "HostName=" not in runtime.git_ssh_command()
+    and request["env"]["GIT_SSH_COMMAND"] == runtime.git_ssh_command(),
 )
 check(
     "the agent instance runs the ssh agent on the socket of the leg state",
@@ -5375,7 +5376,7 @@ foreign_link = (
     / ("0" * 8)
 )
 foreign_link.symlink_to(tier_socket_dir)
-dispatcher.remove_daemon_socket_link(str(tier_config))
+runtime.remove_daemon_socket_link(str(tier_config))
 check(
     "the removal leaves a link that names another target",
     foreign_link.is_symlink(),
@@ -5393,8 +5394,8 @@ foreign_link.unlink()
 (live_claude / "CLAUDE.md").chmod(0o444)
 readonly_source_error = ""
 try:
-    dispatcher.prepare_leg_runtime("ai/issue-71")
-    dispatcher.prepare_leg_runtime("ai/issue-71")
+    runtime.prepare_leg_runtime("ai/issue-71")
+    runtime.prepare_leg_runtime("ai/issue-71")
 except OSError as error:
     readonly_source_error = repr(error)
 readonly_config = (
@@ -5423,7 +5424,7 @@ live_onboarding = home / ".claude.json"
 live_onboarding.write_text(
     json.dumps({"hasCompletedOnboarding": True, "projects": {}}), encoding="utf-8"
 )
-dispatcher.prepare_leg_runtime("ai/issue-72")
+runtime.prepare_leg_runtime("ai/issue-72")
 trust_config = (
     home / "projects" / "genixis-test" / ".claude-legs" / "ai-issue-72" / "config"
 )
@@ -5435,7 +5436,7 @@ first_seed = json.loads((trust_config / ".claude.json").read_text(encoding="utf-
 stale_backup = trust_config / "backups" / ".claude.json.backup.1795000000000"
 (trust_config / "backups").mkdir(exist_ok=True)
 stale_backup.write_text(json.dumps({"userID": "stale"}), encoding="utf-8")
-dispatcher.prepare_leg_runtime("ai/issue-72")
+runtime.prepare_leg_runtime("ai/issue-72")
 reseeded = json.loads((trust_config / ".claude.json").read_text(encoding="utf-8"))
 reseeded_backup = json.loads(stale_backup.read_text(encoding="utf-8"))
 
@@ -5469,13 +5470,13 @@ stale_config = str(stale_state / "config")
 stale_socket = (
     stale_state
     / "daemon-socket"
-    / dispatcher.daemon_socket_hash(stale_config)
+    / runtime.daemon_socket_hash(stale_config)
     / "control.sock"
 )
-dispatcher.prepare_leg_runtime("ai/issue-73")
+runtime.prepare_leg_runtime("ai/issue-73")
 stale_socket.parent.mkdir(parents=True, exist_ok=True)
 stale_socket.write_text("", encoding="utf-8")
-dispatcher.prepare_leg_runtime("ai/issue-73")
+runtime.prepare_leg_runtime("ai/issue-73")
 check(
     "the prepare of a leg rebuilds its socket directory without the socket of a dead supervisor",
     stale_socket.parent.is_dir()
@@ -5483,7 +5484,7 @@ check(
     and (
         Path(os.environ["DISPATCHER_DAEMON_TMP_ROOT"])
         / ("cc-daemon-%d" % os.getuid())
-        / dispatcher.daemon_socket_hash(stale_config)
+        / runtime.daemon_socket_hash(stale_config)
     ).is_symlink(),
 )
 
@@ -5661,7 +5662,7 @@ check(
 
 # the ssh-add handshake: the ssh-add binary is missing, so the key load
 # raises before the agent answers, and the start of the leg unit never runs
-setattr(dispatcher, "SSH_ADD_BIN", str(stubs / "ssh-add-missing"))
+setattr(runtime, "SSH_ADD_BIN", str(stubs / "ssh-add-missing"))
 ssh_calls_before = len(read_log(systemctl_log))
 ssh_comments_before = len(
     [call for call in tea_calls() if call[:2] == ["comments", "add"]]
@@ -5684,7 +5685,7 @@ check(
     and "ssh-add-missing" in ssh_body
     and (state / "failed" / "tier-7.json").exists(),
 )
-setattr(dispatcher, "SSH_ADD_BIN", str(stubs / "ssh-add-stub"))
+setattr(runtime, "SSH_ADD_BIN", str(stubs / "ssh-add-stub"))
 
 # the leg unit start job: the start of the leg-unit instance answers
 # failure with the diagnostics of the start command on its stderr, the
@@ -5731,7 +5732,7 @@ check(
 # and reports the phase that raised beside the error line on the entity.
 # The raise sits in the last step of prepare_leg_runtime, so the walk of
 # the traceback names that phase and not the helper of the row
-original_remove = dispatcher.remove_stale_agent_socket
+original_remove = runtime.remove_stale_agent_socket
 
 
 def raising_remove(socket_path: str) -> None:
@@ -5739,14 +5740,14 @@ def raising_remove(socket_path: str) -> None:
     raise RuntimeError(f"the agent socket cleanup of the leg died at {socket_path}")
 
 
-setattr(dispatcher, "remove_stale_agent_socket", raising_remove)
+setattr(runtime, "remove_stale_agent_socket", raising_remove)
 exc_comments_before = len(
     [call for call in tea_calls() if call[:2] == ["comments", "add"]]
 )
 exc_spawns_before = len(spawns())
 loop_comment(723, "the prepare dies", delivery="tier-9")
 dispatcher.sweep()
-setattr(dispatcher, "remove_stale_agent_socket", original_remove)
+setattr(runtime, "remove_stale_agent_socket", original_remove)
 exc_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
     exc_comments_before:
 ]
