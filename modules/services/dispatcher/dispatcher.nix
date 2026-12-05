@@ -87,19 +87,15 @@ let
   # the env entries of one instance. The legacy entry sets the state
   # directory of the first deployment, the repository of this flake, and the
   # project dir of this flake, so the generated config holds no default that
-  # the code of the program could drift away from
+  # the code of the program could drift away from. The trunk set of the
+  # project is no env entry: it lives in the git config of the clone
+  # (machine decision 30 of the README of this directory)
   instanceEnvironment =
     inst:
     [
       "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
       "DISPATCHER_REPO=${inst.repository}"
       "DISPATCHER_PROJECT=${inst.projectDir}"
-    ]
-    # the serving trunk of the instance (machine decision 30): the units of
-    # an entry with an empty trunk set nothing, and the empty knob serves the
-    # default branch of the repository
-    ++ lib.optionals (inst.trunk != "") [
-      "DISPATCHER_TRUNK=${inst.trunk}"
     ]
     # the committed known_hosts file of the forge, as the checkout of the
     # legacy entry carries it (modules/programs/cli/forge-known-hosts, read
