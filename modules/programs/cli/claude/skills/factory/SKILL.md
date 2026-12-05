@@ -477,8 +477,11 @@ you do not fix it.
    against the tip of the base branch. When the base branch moved after the
    branch started, a diff against its tip inverts each change that the base
    branch gained. Read the diff against each claim of the brief and against the
-   criteria of the repository. A finding can cite the Necessity Tests of
-   `docs/design.md`. Before a change that the brief does not
+   criteria of the repository. Read each comment sentence that the diff adds
+   against the deciding test of the `technical-english` skill. The test places
+   the sentence in the full rule set or in the sentence-rule core. A finding
+   can cite the Necessity Tests of `docs/design.md`. Before a change that the
+   brief does not
    name becomes a finding, confirm that the merge-base diff shows it. Name every
    claim that the diff does not support, every machine decision that the brief
    omits, and every risk that the brief plays down. When the change replaces one
