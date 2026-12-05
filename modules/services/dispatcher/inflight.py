@@ -298,7 +298,7 @@ def research_record_comment(number: int, delivery: str) -> None:
     stage 2): the research leg posted its record, or the adversarial review
     posted its verdict. The mark frees the research entries of the entity,
     and each freed entry of the research kind starts one adversarial review
-    inside the breed bound; a freed entry of the review kind chains nothing,
+    inside the breed bound. A freed entry of the review kind chains nothing,
     so the verdict ends its own thread and the person reads record and
     verdict as the last words. The eligibility rides the freed entry, the
     same rule as the wake: a marked comment that frees no research entry
