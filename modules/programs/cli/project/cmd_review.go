@@ -70,7 +70,7 @@ func cmdReview(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 }
 
 // reviewSync fetches the head of pull request n and puts the review branch
-// at it. A missing branch and worktree are made; an existing worktree is
+// at it. A missing branch and worktree are made. An existing worktree is
 // reused, and the branch moves to the fetched head while the worktree is
 // clean. The fetch must succeed: a review that cannot see the current head
 // reads the wrong revision, so the command fails with the unavailable code
@@ -90,7 +90,7 @@ func reviewSync(stderr io.Writer, dir, branch string, n int) *toolError {
 	if _, statErr := os.Stat(tree); os.IsNotExist(statErr) {
 		mode := backend.AddNew
 		if gitBackend.RefExists(mainDir, "refs/heads/"+branch) {
-			// the branch of a closed review sits at its last head; put it at
+			// the branch of a closed review sits at its last head. Put it at
 			// the current one before the worktree checks it out
 			if err := gitBackend.MoveBranch(mainDir, branch, head); err != nil {
 				return wrapGeneral(err)

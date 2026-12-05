@@ -88,7 +88,7 @@ func askContext(kind string, argv []string, stdin io.Reader, stderr io.Writer) (
 
 // cmdLmk implements `project lmk`: one quick documentation question,
 // answered by one standalone claude call in the current checkout. No pane is
-// searched and no live session is involved; the call reads the repository
+// searched and no live session is involved. The call reads the repository
 // with its own tools and its answer lands on this terminal.
 func cmdLmk(argv []string, stdin io.Reader, stdout, stderr io.Writer) spec.ExitCode {
 	if helpFlag(argv) {
@@ -189,7 +189,7 @@ func askNoun(kind string) string {
 }
 
 // askStdinContext reads piped stdin as the context of the question and
-// writes it under <root>/.scratch/. A terminal answers false, and so does
+// writes it under <root>/.scratch/. A terminal gives false, and so does
 // empty input: nvim calls this command with --context while its own stdin is
 // a closed pipe, which reads as empty here. The return is the path as the
 // prompt names it, relative to the working directory.
@@ -242,7 +242,7 @@ func askPrompt(kind string, words []string, contextRel string) string {
 // whose @ide_dir is dir, and its @ide_agent pane. The tmux server and its
 // panes live on the host of the session, so the lookup also works behind a
 // plain ssh login into that host. A window with no agent pane, or an agent
-// pane that no longer answers, counts as no pane.
+// pane that no longer exists, counts as no pane.
 func askAgentPane(dir string) string {
 	if dir == "" {
 		return ""

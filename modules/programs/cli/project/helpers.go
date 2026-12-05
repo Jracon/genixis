@@ -65,7 +65,7 @@ func detached(dir string, name string, args ...string) {
 // warmDirenv evaluates the .envrc of path once, so the panes that `ide`
 // starts next all hit the nix-direnv cache instead of racing to evaluate
 // it themselves. An .envrc that is not allowed yet fails silently here and
-// is left for the panes to report; a slow evaluation stops after a minute
+// is left for the panes to report. A slow evaluation stops after a minute
 // so the window is never held up for long.
 func warmDirenv(path string) {
 	if !commandExists("direnv") {
@@ -111,7 +111,7 @@ const popupSize = "90%"
 
 // tmuxWindowOptionLines reads one "window_id value" line per window from
 // tmux list-windows, with the value of option: every session with -a, the
-// current session with none, one target with -t. A failed read answers no
+// current session with none, one target with -t. A failed read gives no
 // lines.
 func tmuxWindowOptionLines(option string, extra ...string) []string {
 	args := append([]string{"list-windows", "-F", "#{window_id} #{" + option + "}"}, extra...)
@@ -197,11 +197,12 @@ func writeCDFile(path string) {
 // claudeStopTree stops the background Claude sessions that were started in
 // a worktree, because after close they have nothing left to work in. The
 // legs of the factory loop run one harness instance each under
-// <project>/.claude-legs/<branch>/config (the sandbox tier, issue 607), so
-// the listing of the default instance finds none of their sessions: each
-// config directory of the project leg state answers its own listing, and
-// the stop of a listed session carries the same environment, so it reaches
-// the instance that listed the session (the review of pull request 615).
+// <project>/.claude-legs/<branch>/config (the sandbox tier, issue 607). The
+// listing of the default instance therefore finds none of their sessions.
+// Each config directory of the project leg state holds its own listing,
+// and the stop of a listed session carries the same environment. The stop
+// therefore reaches the instance that listed the session (the review of
+// pull request 615).
 func claudeStopTree(tree string) {
 	if !commandExists("claude") {
 		return
@@ -235,7 +236,7 @@ func claudeStopTree(tree string) {
 	}
 }
 
-// harnessEnv answers the environment of one harness instance: the
+// harnessEnv returns the environment of one harness instance: the
 // environment of the caller with CLAUDE_CONFIG_DIR set to configDir. The
 // variable is set, never appended, so a caller that already names an
 // instance cannot shadow a call that targets another one.
@@ -255,10 +256,10 @@ func jsonUnmarshal(data []byte, v any) error {
 }
 
 // worktreeOfBranch is the worktree that holds branch, or empty: the first
-// match wins. skip names a path that never answers; a leg branch must not
+// match wins. skip names a path that never matches. A leg branch must not
 // land in the main checkout, so the loops of list and review pass mainDir.
 // The clean loop passes an empty skip: it skips the base branch and the
-// current branch before the call, so the main checkout never answers. The
+// current branch before the call, so the main checkout never matches. The
 // open flow passes an empty skip too, because `project open <dir> main`
 // opens main itself.
 func worktreeOfBranch(worktrees []backend.Worktree, branch, skip string) string {
@@ -273,7 +274,7 @@ func worktreeOfBranch(worktrees []backend.Worktree, branch, skip string) string 
 // emitEnvelope writes the machine-facing outcome of one command: the error
 // of a failed run to code and detail with its diagnostic line, the envelope
 // with the ToolVersion and SchemaVersion meta, and the exit code. The
-// machine paths of the session commands and of list share it; the plain
+// machine paths of the session commands and of list share it. The plain
 // text paths stay with their callers.
 func emitEnvelope(command string, stdout, stderr io.Writer, started time.Time, data any, err *toolError, warnings []spec.Warning) spec.ExitCode {
 	code := spec.Success

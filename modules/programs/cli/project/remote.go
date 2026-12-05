@@ -105,7 +105,7 @@ func delegationArgs(action string, args *sessionArgs, rest []string) []string {
 // tab forwards the GUI socket (issue #141), so the shell of the tab can
 // open tabs in the same window.
 func attachRemote(target, dir string) error {
-	// the prefix names the user and the host; a bare host leaves the user to
+	// the prefix names the user and the host. A bare host leaves the user to
 	// ssh, which picks the local one, so the title does the same
 	userName, host := localUserName(), target
 	if at := strings.Index(target, "@"); at >= 0 {
@@ -135,12 +135,12 @@ func remoteAttachCommand(target, session string, forward *guiForward) []string {
 
 // remoteSessionCommand is the command of a session tab of a remote login:
 // the login shell of the remote re-sources the tmux configuration and
-// attaches to the session, and a detach then ends in an interactive login
-// shell on that login, so the tab ends only when that shell exits and a
+// attaches to the session. A detach then ends in an interactive login
+// shell on that login. The tab ends only when that shell exits, and a
 // detach no longer closes the tab. The source-file comes first (issue
-// #158): a tmux server loads its configuration once, at its start, so a
+// #158): a tmux server loads its configuration once, at its start. A
 // server older than the last rebuild of the remote knows no key binding
-// that the rebuild added, and the Option layer of the keymap went dead in
+// that the rebuild added. The Option layer of the keymap went dead in
 // a session tab while it worked in a local session. Re-sourcing the file
 // into the running server applies new bindings and options at once, the
 // way ide reload does. The attach fails closed (issue #161): has-session
