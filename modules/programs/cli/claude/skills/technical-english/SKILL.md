@@ -1,17 +1,44 @@
 ---
 name: technical-english
-description: Use when you write or rewrite text that agents read, such as AGENTS.md, CLAUDE.md, a skill, a prompt, or acceptance criteria. Gives the rules of Simplified Technical English (ASD-STE100), adapted for instructions to agents, so that the text has one reading only.
+description: Use when you write or rewrite text that agents read, such as AGENTS.md, CLAUDE.md, a skill, a prompt, or acceptance criteria, and when you write a code comment or docstring. Gives the rules of Simplified Technical English (ASD-STE100), adapted for instructions to agents, so that the text has one reading only. The Scope section names the rule set of each text.
 ---
 
 # Technical English
 
 Text that agents read must have one reading only. These rules paraphrase ASD-STE100 Issue 9,
-adapted for instructions to agents. Apply all of them. The text must also read fluently: do not
-use sentence fragments or long chains of clauses.
+adapted for instructions to agents. The Scope section names the rule set of your text. The
+text must also read fluently: do not use sentence fragments or long chains of clauses.
 
 Each rule of the five rule sections ends with its trace: an Issue 9 rule number, or
-"agent-specific" with a reason. The fluency sentence and the four Check items carry no trace,
-because they are not rules. The approved-word dictionary of Issue 9 is not part of this skill.
+"agent-specific" with a reason. The fluency sentence, the Scope section, and the four Check
+items carry no trace, because they are not rules. The approved-word dictionary of Issue 9 is
+not part of this skill.
+
+## Scope
+
+A comment sentence is a sentence of a code comment or a docstring.
+
+The full rule set governs each file that agents read, for example `AGENTS.md`, `CLAUDE.md`,
+a skill, a prompt, and acceptance criteria. The full rule set also governs a comment sentence
+that instructs, rules, or states a contract.
+
+The sentence-rule core governs a comment sentence that explains, so that the sentence reads
+as conventional English.
+
+The deciding test places a comment sentence in one register. When two readings of a sentence
+cause two different actions, the sentence follows the full rule set. When two readings cause
+one slower read, the sentence follows the sentence-rule core.
+
+The sentence-rule core holds these rules of the five rule sections:
+
+1. Words 1 and Words 2, with one file as the scope: one word for one meaning, and one
+   meaning for one word.
+2. Verbs 5: the active voice.
+3. Sentences 2: the word limits.
+4. Sentences 5: the article before a noun that needs one.
+5. Sentences 7: no double negation.
+6. Structure 4: one topic per paragraph, stated in the first sentence.
+7. Punctuation and word count 1: no semicolon.
 
 ## Words
 
@@ -98,9 +125,12 @@ because they are not rules. The approved-word dictionary of Issue 9 is not part 
 
 Before you finish, read the text again:
 
-1. Each term has one meaning, and each meaning has one term.
-2. Each sentence has one reading. When you find a second meaning, rewrite the sentence.
-3. No sentence is over the limits, and no vague or hedge word remains.
+1. Each term has one meaning, and each meaning has one term. Under the sentence-rule core, one
+   file is the scope.
+2. Each sentence of text under the full rule set has one reading. When you find a second
+   meaning, rewrite the sentence.
+3. No sentence is over the limits, and no vague or hedge word remains in text under the full
+   rule set.
 4. The text reads fluently aloud.
 
 When a word replacement is not sufficient, change the construction of the sentence, and keep
