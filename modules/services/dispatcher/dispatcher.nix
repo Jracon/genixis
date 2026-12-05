@@ -28,7 +28,7 @@ let
   instanceStateDir = inst: if inst.legacy then stateDir else "${stateDir}-${inst.name}";
 
   # the unit-name suffix of one instance. The legacy entry keeps today's
-  # names, so its journal keeps its name; every other entry takes its name
+  # names, so its journal keeps its name, and every other entry takes its name
   instanceSuffix = inst: if inst.legacy then "" else "-${inst.name}";
 
   # the user manager of a lingering user starts with no login environment,
@@ -57,6 +57,7 @@ let
     cp ${./spawning.py} $out/spawning.py
     cp ${./spool.py} $out/spool.py
     cp ${./receiver.py} $out/receiver.py
+    cp ${./fallback.py} $out/fallback.py
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 

@@ -504,6 +504,7 @@ wake_mod = sys.modules["wake"]
 spawning = sys.modules["spawning"]
 spool_mod = sys.modules["spool"]
 receiver = sys.modules["receiver"]
+fallback = sys.modules["fallback"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -526,8 +527,8 @@ class LogCatcher(logging.Handler):
         log_messages.append(record.getMessage())
 
 
-dispatcher.log.addHandler(LogCatcher())
-dispatcher.log.setLevel(logging.INFO)
+common.log.addHandler(LogCatcher())
+common.log.setLevel(logging.INFO)
 
 
 def check(name: str, condition: bool) -> None:
@@ -810,7 +811,9 @@ check(
 )
 clear_spool()
 
-event_rules.handle_payload("issue_comment", comment_event(53, "/loop", labels=[]), "d6b")
+event_rules.handle_payload(
+    "issue_comment", comment_event(53, "/loop", labels=[]), "d6b"
+)
 spool = events()
 check(
     "a /loop comment with no prose queues the worker leg",
@@ -902,7 +905,7 @@ check(
     spool.get("d11.json", {}).get("kind") == "reviewer"
     and spool["d11.json"]["branch"] == "ai/review-100"
     and spool["d11.json"]["issue"] == 35
-    and dispatcher.load_json(state / "links.json", {}).get("100") == 35,
+    and common.load_json(state / "links.json", {}).get("100") == 35,
 )
 spool_mod.sweep()
 git_args = git_calls()
@@ -923,7 +926,9 @@ check(
     "d12.json" in events() and len(spawns()) == 4,
 )
 
-event_rules.handle_payload("pull_request", pr_event("closed", 100, "ai/issue-35"), "d13")
+event_rules.handle_payload(
+    "pull_request", pr_event("closed", 100, "ai/issue-35"), "d13"
+)
 inflight = inflight_mod.inflight()
 check(
     "a closed pull request releases both in-flight entries",
@@ -948,7 +953,7 @@ check("a pull request without an ai/ head is ignored", len(events()) == 0)
 inflight_mod.take_slot("ai/issue-45", "stale-session", "", 45)
 inflight = inflight_mod.inflight()
 inflight["ai/issue-45"]["since"] = int(time.time()) - 3 * 3600
-dispatcher.store_json(state / "inflight.json", inflight)
+common.store_json(state / "inflight.json", inflight)
 check(
     "the ttl drop of a crashed leg stops its session",
     inflight_mod.claim_slot("ai/issue-45") and ["stop", "bg-stale"] in claude_calls(),
@@ -1085,9 +1090,9 @@ check(
     "a pass inside the spacing of the last start defers the event",
     len(spawns()) == paced_before and len(events()) == 1,
 )
-pace = dispatcher.load_json(state / "pace.json", {})
+pace = common.load_json(state / "pace.json", {})
 pace["last"] = time.time() - 61
-dispatcher.store_json(state / "pace.json", pace)
+common.store_json(state / "pace.json", pace)
 spool_mod.sweep()
 check(
     "a pass after the spacing starts the deferred leg",
@@ -1120,8 +1125,8 @@ write_scenario(
     }
 )
 inflight_mod.take_slot("ai/issue-35", "live-session", "", 35)
-dispatcher.poll()
-cursor = dispatcher.load_json(state / "poll-cursor.json", {})
+fallback.poll()
+cursor = common.load_json(state / "poll-cursor.json", {})
 check(
     "the first poll records the baseline and queues nothing",
     len(events()) == 0
@@ -1138,7 +1143,7 @@ scenario["issues"]["35"]["comments"].append(
     {"id": 3, "author": "jracon", "body": "/loop more work"}
 )
 write_scenario(scenario)
-dispatcher.poll()
+fallback.poll()
 check(
     "the second poll queues and sweeps a nudge leg for a command comment whose branch holds a pull request",
     processed("poll-3") is not None
@@ -1152,7 +1157,7 @@ scenario["pulls_list"].append(
     {"index": 102, "head": {"ref": "ai/issue-41"}, "body": "Closes #41"}
 )
 write_scenario(scenario)
-dispatcher.poll()
+fallback.poll()
 check(
     "the poll queues and sweeps a reviewer leg for a new ai/ pull request",
     processed("poll-pr-102") is not None
@@ -1182,13 +1187,13 @@ scenario["issues"]["99"] = {
 }
 scenario["comments"] = {"100": [{"id": 40, "author": "jracon", "body": "/loop old"}]}
 write_scenario(scenario)
-dispatcher.store_json(
+common.store_json(
     state / "poll-cursor.json",
     {"issues": {"35": 1}, "prs": ["100"], "ci": {}},
 )
 spawns_before = len(spawns())
-dispatcher.poll()
-cursor = dispatcher.load_json(state / "poll-cursor.json", {})
+fallback.poll()
+cursor = common.load_json(state / "poll-cursor.json", {})
 check(
     "a pre-upgrade cursor records a fresh baseline and queues nothing",
     len(events()) == 0
@@ -1197,7 +1202,7 @@ check(
     and cursor.get("issues", {}).get("99") == 9
     and cursor.get("prc", {}).get("100") == 40,
 )
-dispatcher.poll()
+fallback.poll()
 check(
     "the second poll after the upgrade baseline stays quiet",
     len(events()) == 0 and len(spawns()) == spawns_before,
@@ -1207,7 +1212,7 @@ scenario["comments"]["100"].append(
     {"id": 41, "author": "jracon", "body": "/loop new work"}
 )
 write_scenario(scenario)
-dispatcher.poll()
+fallback.poll()
 check(
     "a new comment after the upgrade baseline queues its leg",
     queued_event("poll-prc-41").get("kind") == "nudge",
@@ -1728,15 +1733,15 @@ check(
 # the poll fallback reads the newest CI status of each open ai/ pull request
 # and queues the same nudge leg
 head_scenario(201, "ai/issue-78", "aaa111", ci="success")
-dispatcher.poll()
-cursor = dispatcher.load_json(state / "poll-cursor.json", {})
+fallback.poll()
+cursor = common.load_json(state / "poll-cursor.json", {})
 check(
     "the poll registers a new pull request without a red-gate leg",
     "201" in cursor.get("prs", []) and gates.redgate().get("201") is None,
 )
 
 head_scenario(201, "ai/issue-78", "bbb222", ci="failure")
-dispatcher.poll()
+fallback.poll()
 check(
     "the poll queues one red-gate nudge leg for a new red head",
     processed("poll-red-201-bbb222") is not None
@@ -2488,7 +2493,7 @@ check(
     "a Refs keyword records the link for the payload of the reviewer leg",
     spool.get("rdy-4.json", {}).get("kind") == "reviewer"
     and spool["rdy-4.json"]["issue"] == 112
-    and dispatcher.load_json(state / "links.json", {}).get("120") == 112,
+    and common.load_json(state / "links.json", {}).get("120") == 112,
 )
 
 
@@ -2523,7 +2528,7 @@ def label_event(
 
 def label_state(number):
     """The recorded label state of one issue, or None when the state file holds none."""
-    entry = dispatcher.load_json(state / "labels.json", {}).get(str(number))
+    entry = common.load_json(state / "labels.json", {}).get(str(number))
     return entry.get("labels") if isinstance(entry, dict) else None
 
 
@@ -2697,7 +2702,7 @@ scenario["issues"]["141"]["labels"] = [{"name": "status/needs-spec"}]
 scenario["issues"]["144"] = {"index": 144, "body": "seeded brief", "comments": []}
 write_scenario(scenario)
 spawns_before = len(spawns())
-dispatcher.poll()
+fallback.poll()
 check(
     "the first poll records the label baseline of each issue and queues nothing",
     poll_label_event(140) == {}
@@ -2717,7 +2722,7 @@ write_scenario(scenario)
 # the poll sweeps at its end, so one edge of this pass may already have
 # spawned when the check reads the spool: the event record of a queued leg
 # sits in events/ or in processed/ alike
-dispatcher.poll()
+fallback.poll()
 check(
     "the poll reaches the same edges as the webhook path",
     poll_label_event(140).get("kind") == "worker"
@@ -2738,10 +2743,10 @@ spawns_before = len(spawns())
 # re-opened issue takes the baseline of the poll again
 scenario["issues_list"] = [{"index": 140}]
 write_scenario(scenario)
-dispatcher.poll()
+fallback.poll()
 check(
     "the poll prunes the label state of the issues that left the listing",
-    dispatcher.load_json(state / "labels.json", {}).keys() == {"140"}
+    common.load_json(state / "labels.json", {}).keys() == {"140"}
     and len(spawns()) == spawns_before,
 )
 
@@ -2830,7 +2835,7 @@ scenario["issues"]["141"]["comments"] = [
 scenario["pulls_list"] = []
 scenario["pulls"] = {}
 write_scenario(scenario)
-dispatcher.poll()
+fallback.poll()
 poll21 = queued_event("poll-21")
 check(
     "the poll reaches the answer edge of the ask status",
@@ -3082,7 +3087,7 @@ def chained_starts_rows() -> None:
     event_rules.handle_payload(
         "issues", label_event(148, ["status/needs-input"]), "brd-9"
     )
-    dispatcher.store_json(state / "breedgate.json", {"148": {"starts": 2}})
+    common.store_json(state / "breedgate.json", {"148": {"starts": 2}})
     comments_before = len(park_comments())
     event_rules.handle_payload(
         "issues", label_event(148, [], sender=AGENT, action="label_cleared"), "brd-10"
@@ -3150,8 +3155,8 @@ def chained_starts_rows() -> None:
     event_rules.handle_payload(
         "issues", label_event(149, ["status/needs-input"]), "brd-14"
     )
-    dispatcher.store_json(state / "breedgate.json", {"149": {"starts": 2}})
-    dispatcher.store_json(
+    common.store_json(state / "breedgate.json", {"149": {"starts": 2}})
+    common.store_json(
         state / "wakegate.json", {"149-149": {"wakes": 2, "escalated": True}}
     )
     event_rules.handle_payload(
@@ -3181,14 +3186,14 @@ def chained_starts_rows() -> None:
     scenario["issues"]["150"]["labels"] = [{"name": event_rules.INPUT_LABEL}]
     write_scenario(scenario)
     clear_spool()
-    dispatcher.poll()
+    fallback.poll()
     check(
         "the first poll of an ask-status issue records its baseline",
         poll_label_event(150) == {} and poll_label_event(150, "-research") == {},
     )
     scenario["issues"]["150"]["labels"] = []
     write_scenario(scenario)
-    dispatcher.poll()
+    fallback.poll()
     check(
         "the poll fires the ruled chain of the cleared ask status",
         (
@@ -3224,7 +3229,7 @@ def chained_starts_rows() -> None:
         )
 
     poll_events_before = poll_label_count(150)
-    dispatcher.poll()
+    fallback.poll()
     check(
         "the poll reads no edge in the ready label that the dispatcher wrote",
         poll_label_count(150) == poll_events_before
@@ -3402,7 +3407,7 @@ scenario["issues"]["131"]["comments"] = [
     {"id": 9, "author": "jracon", "body": "/watch"}
 ]
 write_scenario(scenario)
-dispatcher.poll()
+fallback.poll()
 spawned = spawns()[-1]
 check(
     "the poll queues the windowed leg from the watch command of the comment",
@@ -3888,7 +3893,7 @@ scenario["pulls"]["214"] = {"head": {"ref": "ai/issue-92"}, "body": "Refs #93"}
 write_scenario(scenario)
 clear_spool()
 inflight_mod.take_slot("ai/issue-92", "s-92", "sid-92", 92)
-dispatcher.poll()
+fallback.poll()
 poll5 = queued_event("poll-5")
 check(
     "the poll parses the wake word of a final comment and wakes the Refs issue",
@@ -4008,7 +4013,7 @@ inflight_mod.take_slot("ai/issue-92", "s-92u", "sid-92u", 92)
 inflight_mod.claim_slot("ai/issue-92")
 expired = wake_mod.wakehold()
 expired[0]["since"] = int(time.time()) - wake_mod.WAKE_HOLD - 1
-dispatcher.store_json(state / "wakehold.json", expired)
+common.store_json(state / "wakehold.json", expired)
 tea_before = len(tea_calls())
 event_rules.handle_payload(
     "issue_comment", comment_event(92, "/wake", sender=AGENT), "race-5"
@@ -4144,7 +4149,7 @@ scenario["pulls_list"] = []
 scenario["pulls"] = {}
 write_scenario(scenario)
 clear_spool()
-issue_calls = delivery_calls(dispatcher.poll)
+issue_calls = delivery_calls(fallback.poll)
 poll6 = queued_event("poll-6")
 check(
     "the poll continues a needs-owner issue from a plain comment",
@@ -4221,7 +4226,7 @@ write_scenario(
     }
 )
 inflight_mod.take_slot("ai/review-216", "s-216", "sid-216", 216)
-dispatcher.poll()
+fallback.poll()
 prc = queued_event("poll-prc-31")
 check(
     "the poll wakes the worker of a reviewer verdict from the pull request comments",
@@ -4247,7 +4252,7 @@ scenario["comments"]["216"].append(
     {"id": 32, "author": "jracon", "body": "/loop address the new finding"}
 )
 write_scenario(scenario)
-dispatcher.poll()
+fallback.poll()
 prc = queued_event("poll-prc-32")
 check(
     "the poll queues the nudge of a command comment on the pull request",
@@ -4264,7 +4269,7 @@ scenario["comments"]["216"].append(
     {"id": 33, "author": "jracon", "body": "the runner is fixed, continue"}
 )
 write_scenario(scenario)
-prc_calls = delivery_calls(dispatcher.poll)
+prc_calls = delivery_calls(fallback.poll)
 prc = queued_event("poll-prc-33")
 check(
     "the poll continues a needs-owner pull request from a plain comment",
@@ -4301,7 +4306,7 @@ scenario["comments"]["216"].append(
     {"id": 34, "author": "jracon", "body": "one more prose comment"}
 )
 write_scenario(scenario)
-plain_calls = delivery_calls(dispatcher.poll)
+plain_calls = delivery_calls(fallback.poll)
 check(
     "a second plain comment after the continuation starts nothing and writes no label removal",
     queued_event("poll-prc-34") == {}
@@ -4647,7 +4652,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
 claude_before = len(claude_calls())
 inflight = inflight_mod.inflight()
 inflight["ai/issue-65"]["since"] = int(time.time()) - 300
-dispatcher.store_json(state / "inflight.json", inflight)
+common.store_json(state / "inflight.json", inflight)
 spool_mod.sweep()
 check(
     "a session that ended with no comment frees the branch inside the ttl",
@@ -4676,7 +4681,7 @@ def holds_entry(listing, windowed=False, session_id="sid-62", unmarked=False):
     if unmarked:
         inflight = inflight_mod.inflight()
         inflight["ai/issue-62"].pop("windowed")
-        dispatcher.store_json(state / "inflight.json", inflight)
+        common.store_json(state / "inflight.json", inflight)
     os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = listing
     return not inflight_mod.claim_slot("ai/issue-62")
 
@@ -4761,7 +4766,7 @@ inflight_mod.release_inflight("ai/issue-62")
 # the matrix above released one dead session per row, and each release parked
 # its entry for the wake of issue #612: no comment of the agent login on
 # entity 62 follows, so the next block starts from an empty hold
-dispatcher.store_json(state / "wakehold.json", [])
+common.store_json(state / "wakehold.json", [])
 
 # the owner release step (issue #605): one command frees a held entry at
 # once, whatever its session does, stops the session of the leg, and starts
@@ -4889,7 +4894,8 @@ check(
         [
             len(spawns()) == spawns_before + 1,
             processed("stall-1") is not None,
-            inflight_mod.inflight()["ai/issue-71"].get("session_id") == "sid-ai/issue-71",
+            inflight_mod.inflight()["ai/issue-71"].get("session_id")
+            == "sid-ai/issue-71",
             ["stop", "sid-71"] in claude_calls()[claude_before:],
             len(posted_comments()) == comments_before + 1,
             stall_body.startswith("dispatcher: the leg session "),
@@ -4936,7 +4942,7 @@ write_scenario(
 )
 inflight_mod.take_slot("ai/issue-71", "s-71", "sid-71", 71)
 claude_before = len(claude_calls())
-dispatcher.poll()
+fallback.poll()
 check(
     "a stall report that the poll reads releases nothing and stops no session",
     all(
@@ -4999,7 +5005,7 @@ inflight_mod.release_inflight("ai/issue-76")
 stall_setup(77, entity=77)
 inflight = inflight_mod.inflight()
 inflight["ai/issue-77"].pop("windowed")
-dispatcher.store_json(state / "inflight.json", inflight)
+common.store_json(state / "inflight.json", inflight)
 check(
     "an entry with no windowed mark holds on a stale transcript, the shape before the mark",
     holds_stall(
@@ -5113,7 +5119,7 @@ write_scenario(
 )
 inflight_mod.take_slot("ai/issue-89", "s-89d", "sid-89d", 89)
 claude_before = len(claude_calls())
-dispatcher.poll()
+fallback.poll()
 check(
     "a stop-failure report that the poll reads releases nothing and stops no session",
     all(
@@ -5128,7 +5134,7 @@ inflight_mod.release_entity(89)
 # a record past the window answers nothing: the release of an entry runs with
 # no exception named, and the read prunes the expired record, the shape of a
 # session that the harness ended long ago
-dispatcher.store_json(
+common.store_json(
     state / "stopfail.json",
     {
         "89": [
@@ -5301,9 +5307,7 @@ check(
 known_hosts_token = ""
 try:
     known_hosts_token = (
-        runtime.FORGE_KNOWN_HOSTS.read_text(encoding="utf-8")
-        .splitlines()[0]
-        .split()[0]
+        runtime.FORGE_KNOWN_HOSTS.read_text(encoding="utf-8").splitlines()[0].split()[0]
     )
 except (OSError, IndexError):
     pass
@@ -5313,8 +5317,7 @@ check(
     in request["env"]["GIT_SSH_COMMAND"]
     and (
         not known_hosts_token
-        or known_hosts_token
-        == "[%s]:%s" % (runtime.FORGE_HOST, runtime.FORGE_SSH_PORT)
+        or known_hosts_token == "[%s]:%s" % (runtime.FORGE_HOST, runtime.FORGE_SSH_PORT)
     ),
 )
 
