@@ -160,9 +160,9 @@ The table maps each command form that this repository names for agent work to th
 | `tea pulls`, `tea pulls <n>`, `tea pulls review-comments <n>` | hook allow | factory skill |
 | `tea comments list <n>` | hook allow, user rule | factory skill |
 | `tea labels list`, `tea whoami` | hook allow | factory skill |
-| `tea comments add <n> <body>` | hook allow | AGENTS.md |
+| `tea comments add <n> "<body>"` | hook allow | AGENTS.md |
 | `tea issues create --repo jracon/genixis` | hook allow, cross-instance exception | forgejo skill |
-| `tea comments add <n> <body> --repo jracon/genixis` | hook allow, cross-instance exception | factory skill, forgejo skill |
+| `tea comments add <n> "<body>" --repo jracon/genixis` | hook allow, cross-instance exception | factory skill, forgejo skill |
 | `tea issues create --description-file .scratch/<file>` | hook allow, in the working repository | factory skill |
 | `tea issues create --repo jracon/genixis --description-file .scratch/<file>` | user rule, hook allow | factory skill |
 | `tea-wrapper tea <command>`, `tea-wrapper --dry-run tea <command>` | no rule; the wrapper serves the owner at a terminal, and the hook asks about it in a session (issue 556) | docs/runbook.md, forgejo skill |

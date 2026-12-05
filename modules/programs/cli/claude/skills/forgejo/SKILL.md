@@ -100,12 +100,12 @@ it. A person at a terminal runs the same policy under the name `tea-wrapper` (do
 hook asks about a `tea-wrapper` command, because the wrapper runs a tea command inside it.
 
 The hook allows the read verbs of the tables above in the working repository, the write verbs `tea issues create`,
-`tea pulls create`, `tea comments add`, `tea comments <n> <body>`, and `tea labels create` in the working repository,
-the read verbs of `gh`, and a `tea` or `gh` command that ends in `--help`, when no flag stands before `--help`. The
-working repository is the `owner/repo` of the URL of `origin`.
+`tea pulls create`, `tea comments add`, `tea comments <n> "<body>"`, and `tea labels create` in the working
+repository, the read verbs of `gh`, and a `tea` or `gh` command that ends in `--help`, when no flag stands before
+`--help`. The working repository is the `owner/repo` of the URL of `origin`.
 
 Two commands are the exceptions to the working repository: the hook allows `tea issues create --repo
-jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis` in every project, also when the working
+jracon/genixis` and `tea comments add <n> "<body>" --repo jracon/genixis` in every project, also when the working
 repository is another repository. Use the first form to open an issue for a change in the global instructions, a
 global skill, or the global allowlist. Use the second form when a leg of another project reports on an entity of
 `jracon/genixis`, for example a cross-instance report of the factory loop (issue 778).
