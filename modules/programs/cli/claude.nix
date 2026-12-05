@@ -7,8 +7,9 @@
 
 let
   # merged into ~/.claude/settings.json on each switch: routine read-only commands and local git writes
-  # that every project needs, the bare qmd index commands of a fresh checkout, actions that no agent
-  # may take, and the forge hook; projects add their own build, push and forge rules
+  # that every project needs, the bare qmd index commands of a fresh checkout, the compile probe and
+  # the soft reset repair of the loop legs, actions that no agent may take, and the forge hook;
+  # projects add their own build, push and forge rules
   permissions = pkgs.writeText "claude-permissions.json" (
     builtins.toJSON {
       allow = [
@@ -39,6 +40,7 @@ let
         "Bash(git mv *)"
         "Bash(git pull --ff-only*)"
         "Bash(git remote -v)"
+        "Bash(git reset --soft *)"
         "Bash(git rev-list *)"
         "Bash(git rev-parse *)"
         "Bash(git show*)"
@@ -67,6 +69,7 @@ let
         "Bash(project clean*)"
         "Bash(project close*)"
         "Bash(project spawn *)"
+        "Bash(python3 -m py_compile *)"
         "Bash(qmd --help)"
         "Bash(qmd collection list)"
         "Bash(qmd doctor)"

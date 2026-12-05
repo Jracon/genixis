@@ -117,6 +117,17 @@ state_lock = threading.Lock()
 
 AGENT_LOGIN = os.environ.get("DISPATCHER_AGENT_LOGIN", "claude-bot")
 REPO = os.environ.get("DISPATCHER_REPO", "jracon/genixis")
+# the marker of the instance that serves this repository (issue 773): one
+# instance serves one repository (machine decision 25), and this repository
+# is the repository of the factory itself. The prompts of this instance
+# alone name the machine gate commands of this repository. The prompts of
+# every other instance name no gate command of genixis, because a produced
+# project gates its legs with the commands of the project, which the
+# factory skill rules and the AGENTS.md of the project names. The prompts
+# read no gate command from the project, so a produced project that wants
+# its gates named in the leg prompt has no route today (machine decision
+# 41 of the README)
+FACTORY_REPO = REPO == "jracon/genixis"
 COMMAND_PREFIX = os.environ.get("DISPATCHER_COMMAND_PREFIX", "/loop")
 # the command that starts a watched leg (issue #470, option C; the split
 # into its own command is issue #525): the first word of the comment, the
@@ -3766,6 +3777,42 @@ def trunk_sentences(trunk: str) -> str:
     )
 
 
+def commit_sentences() -> str:
+    """The commit rule sentence of the worker and the nudge prompt. The
+    factory skill rules that nix fmt runs before each commit only when the
+    project is a Nix flake (worker role, step 2), so the prompt carries the
+    condition for every project (issue 773): a produced project that holds
+    no flake runs no nix fmt, and this repository keeps the run, because it
+    is a Nix flake.
+    """
+    return (
+        "Make one topic per commit, run nix fmt before each commit when the "
+        "project is a Nix flake, and follow Conventional Commits. "
+    )
+
+
+def reviewer_gate_sentences() -> str:
+    """The machine gate sentences of the reviewer prompt (issue 773). The
+    factory skill scopes its named gate commands to this repository
+    (reviewer role, step 5), so the prompt of the instance that serves this
+    repository names them, and the prompt of every other instance names no
+    gate command of genixis: it points at the rule of the skill, and the
+    leg gates itself with the commands of the project that it reviews. The
+    forge hook test path applies to this repository alone, because no trunk
+    of a produced project carries the file.
+    """
+    if FACTORY_REPO:
+        return (
+            "Run the machine gate in this worktree: nix fmt -- --ci, then "
+            "nix flake check --impure. When the diff touches the forge hook, also run: "
+            "python3 modules/programs/cli/claude/forge-hook-test.py. "
+        )
+    return (
+        "Run the machine gate of this project in your worktree, with the "
+        "commands of the project that the reviewer role of the factory skill names. "
+    )
+
+
 def issue_source(entity: int, payload: dict, resume: str) -> str:
     """The entity payload sentences of a leg that works an issue: the payload
     read, or the cut fallback, and the sentences of a resumed leg (issue
@@ -3835,7 +3882,7 @@ def worker_prompt(
         + "Follow the factory skill, role worker. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
-        "Make one topic per commit, run nix fmt before each commit, and follow Conventional Commits. "
+        + commit_sentences()
         + trunk_sentences(trunk)
         + f"Push the branch with: git push -u origin {branch}. "
         + pull_base
@@ -4055,7 +4102,7 @@ def nudge_prompt(
         + "Follow the factory skill, role worker. Address the blocking findings by name. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
-        "Make one topic per commit, run nix fmt before each commit, and follow Conventional Commits. "
+        + commit_sentences()
         + trunk_sentences(trunk)
         + f"Push the branch with: git push -u origin {branch}. "
         "A pull request for this branch already exists: do not open a second one. "
@@ -4104,10 +4151,8 @@ def reviewer_prompt(entity: int, branch: str, issue, payload: dict) -> str:
         "with a closing keyword. Challenge the brief of the worker. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
-        "Run the machine gate in this "
-        "worktree: nix fmt -- --ci, then nix flake check --impure. When the diff touches the forge "
-        "hook, also run: python3 modules/programs/cli/claude/forge-hook-test.py. "
-        "Score the five risk signals of the skill. "
+        + reviewer_gate_sentences()
+        + "Score the five risk signals of the skill. "
         "Read the pull request, its comments, and its issue again immediately before the verdict "
         "comment: the worker leg can write its closing comment after your first read, so name no "
         "comment as missing that the entity holds at that moment. "

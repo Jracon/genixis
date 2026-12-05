@@ -633,7 +633,9 @@ a labeled entity as on any other.
    cannot name a trunk passes no base, and the spawn keeps its own guard. A
    nudge branch exists already, and rule 6 prepares the reviewer branch, so
    neither names a base. Every other part of the command stays the same. The
-   prompts name the `factory` skill. The scope keeps the background-session
+   prompts name the `factory` skill, and the gate commands that the prompts
+   name follow the served repository (issue 773, machine decision 41). The
+   scope keeps the background-session
    machinery of the leg out of the cgroup of the receiver unit (issue #93).
 4. Before every spawn, the sweep fetches `origin` in `main/` of the project clone
    (`refresh_clone`). The fetch follows the retry schedule of the spawn. A fetch that
@@ -1836,3 +1838,30 @@ The phase text leaves these open. The brief of the pull request repeats them.
     issue inside the prune window of the processed records still queues its
     leg: the stable name of the first stage let the second re-set of an
     open issue inside fourteen days land on a spent record.
+41. The gate sentences of the leg prompts follow the served repository
+    (issue 773). The factory skill scopes its named machine gates to this
+    repository: the worker role rules that `nix fmt` runs before each commit
+    only when the project is a Nix flake (step 2), the gate step of the worker
+    names the commands of the project (step 3), and the reviewer role opens
+    its gate step with the words "In genixis" (step 5). The prompt template
+    contradicted the skill for every produced project: it named `nix fmt`,
+    `nix flake check`, and the forge hook test of this repository to legs
+    whose session could not run them, because a produced project holds no
+    flake and no trunk of it carries the file of the forge hook test. The
+    prompts of the instance that serves this repository keep the named
+    commands, keyed on `REPO` (`FACTORY_REPO` of dispatcher.py): one instance
+    serves one repository (machine decision 25), and this repository is the
+    repository of the factory itself. The prompts of every other instance
+    name no gate command of genixis: the worker and nudge sentence carries
+    the Nix flake condition of the skill, and the reviewer sentence points
+    at the rule of the skill, which gates the leg with the commands of the
+    project. The template reads no gate command from the project: a produced
+    project names its own gates in its AGENTS.md, the surface that the skill
+    routes each leg to (worker role, step 1), so no read route sits between
+    the template and the project. The lost alternative: a read route that
+    renders the gate commands of each project into its prompts, for example
+    a git config key of the clone beside `project.trunks` (machine decision
+    30) or a field of the instance entry. It lost because no produced
+    project asked for a gate in its prompt: the commands of the project
+    already live in its AGENTS.md, and a second surface would drift from it.
+    The read route can ride later, where a need appears.
