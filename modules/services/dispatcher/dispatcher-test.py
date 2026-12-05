@@ -484,6 +484,11 @@ spec = importlib.util.spec_from_file_location(
 )
 assert spec is not None and spec.loader is not None
 dispatcher = importlib.util.module_from_spec(spec)
+# the module registers itself under the name dispatcher while it still
+# holds sections of the split of issue 801, so the events module can borrow
+# the names that wait for their own move: the harness registers the loaded
+# object before the body runs, because a spec load adds no entry itself
+sys.modules["dispatcher"] = dispatcher
 spec.loader.exec_module(dispatcher)
 
 # the section modules of the program, bound as the loaded dispatcher bound
@@ -492,6 +497,7 @@ spec.loader.exec_module(dispatcher)
 common = sys.modules["common"]
 sessions = sys.modules["sessions"]
 runtime = sys.modules["runtime"]
+event_rules = sys.modules["events"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -661,7 +667,7 @@ def pr_event(action, number, head, body=""):
 
 def loop_comment(number, body, sender="jracon", delivery="d"):
     """Feed one comment of the loop command to the receiver."""
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issue_comment",
         comment_event(number, "/loop " + body, sender=sender),
         delivery,
@@ -787,7 +793,7 @@ check(
 # on the same line, the command alone, and the command with prose on later
 # lines, the shape of the silent delivery on issue #372. Each case must queue
 # the worker leg
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(36, "/loop go", labels=[]), "d6"
 )
 spool = events()
@@ -798,7 +804,7 @@ check(
 )
 clear_spool()
 
-dispatcher.handle_payload("issue_comment", comment_event(53, "/loop", labels=[]), "d6b")
+event_rules.handle_payload("issue_comment", comment_event(53, "/loop", labels=[]), "d6b")
 spool = events()
 check(
     "a /loop comment with no prose queues the worker leg",
@@ -806,7 +812,7 @@ check(
     and spool["d6b.json"]["kind"] == "worker",
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(54, "/loop\n\nthe branch protection of main is the block", labels=[]),
     "d6c",
@@ -819,13 +825,13 @@ check(
 )
 clear_spool()
 
-dispatcher.handle_payload("issue_comment", comment_event(37, "hello", labels=[]), "d7")
+event_rules.handle_payload("issue_comment", comment_event(37, "hello", labels=[]), "d7")
 check("a plain comment on an issue starts nothing", len(events()) == 0)
 
 # the retired gate label: the label triggered a leg for every comment while
 # it stood; it triggers nothing now, and a comment that carries it is prose
 # (issue #525, the label decision of the owner)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(37, "please work", labels=["gate"]), "d7b"
 )
 check(
@@ -833,7 +839,7 @@ check(
     len(events()) == 0,
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(35, "too late", state_name="closed", labels=["gate"]),
     "d8",
@@ -842,7 +848,7 @@ check("a comment on a closed issue is ignored", len(events()) == 0)
 
 closed_repo = comment_event(35, "hi", labels=["gate"])
 closed_repo["repository"]["full_name"] = "other/repo"
-dispatcher.handle_payload("issue_comment", closed_repo, "d9")
+event_rules.handle_payload("issue_comment", closed_repo, "d9")
 check("an event of another repository is ignored", len(events()) == 0)
 
 write_scenario(
@@ -853,14 +859,14 @@ write_scenario(
         "pulls": {"100": {"head": {"ref": "ai/issue-35"}}},
     }
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(100, "fix the findings", is_pr=True), "d10"
 )
 check(
     "a plain comment on a pull request starts nothing",
     len(events()) == 0,
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(100, "/loop fix the findings", is_pr=True), "d10"
 )
 spool = events()
@@ -881,7 +887,7 @@ check(
     and "Work issue" not in spawns()[2]["argv"][-1],
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "pull_request", pr_event("opened", 100, "ai/issue-35", "Closes #35"), "d11"
 )
 spool = events()
@@ -902,7 +908,7 @@ check(
     and "one plain command" in spawns()[3]["argv"][-1],
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "pull_request", pr_event("synchronized", 100, "ai/issue-35"), "d12"
 )
 dispatcher.sweep()
@@ -911,7 +917,7 @@ check(
     "d12.json" in events() and len(spawns()) == 4,
 )
 
-dispatcher.handle_payload("pull_request", pr_event("closed", 100, "ai/issue-35"), "d13")
+event_rules.handle_payload("pull_request", pr_event("closed", 100, "ai/issue-35"), "d13")
 inflight = dispatcher.inflight()
 check(
     "a closed pull request releases both in-flight entries",
@@ -927,7 +933,7 @@ check(
 )
 clear_spool()
 
-dispatcher.handle_payload("pull_request", pr_event("opened", 101, "feature/x"), "d14")
+event_rules.handle_payload("pull_request", pr_event("opened", 101, "feature/x"), "d14")
 check("a pull request without an ai/ head is ignored", len(events()) == 0)
 
 # a crashed leg: the two-hour ttl drops its entry, and the drop also stops
@@ -1391,7 +1397,7 @@ def head_scenario(pr, head, sha, ci=None):
 
 
 head_scenario(200, "ai/issue-77", "deadbee")
-dispatcher.handle_payload("status", status_event("failure", "deadbee"), "st-1")
+event_rules.handle_payload("status", status_event("failure", "deadbee"), "st-1")
 spool = events()
 check(
     "a red gate on the head of an open ai/ pull request queues a nudge leg",
@@ -1401,14 +1407,14 @@ check(
     and "machine gate of the repository is red" in spool["st-1.json"]["cause"],
 )
 
-dispatcher.handle_payload("status", status_event("failure", "deadbee"), "st-2")
+event_rules.handle_payload("status", status_event("failure", "deadbee"), "st-2")
 check(
     "a second failure status of the same commit starts no second leg",
     len([e for e in events().values() if e["branch"] == "ai/issue-77"]) == 1,
 )
 
-dispatcher.handle_payload("status", status_event("failure", "cafebabe"), "st-3")
-dispatcher.handle_payload("status", status_event("pending", "deadbee"), "st-4")
+event_rules.handle_payload("status", status_event("failure", "cafebabe"), "st-3")
+event_rules.handle_payload("status", status_event("pending", "deadbee"), "st-4")
 check(
     "a status without a matching open head, and a pending status, queue nothing",
     len([e for e in events().values() if e["branch"] == "ai/issue-77"]) == 1,
@@ -1427,14 +1433,14 @@ check(
 # red, then one comment that names jracon, and no further leg on its own
 dispatcher.release_entity(200)  # the closing comment of the first nudge leg
 head_scenario(200, "ai/issue-77", "feedface")
-dispatcher.handle_payload("status", status_event("failure", "feedface"), "st-5")
+event_rules.handle_payload("status", status_event("failure", "feedface"), "st-5")
 check(
     "the second red gate queues the second nudge leg",
     (events().get("st-5.json") or {}).get("kind") == "nudge",
 )
 dispatcher.sweep()
 head_scenario(200, "ai/issue-77", "badf00d")
-dispatcher.handle_payload("status", status_event("failure", "badf00d"), "st-6")
+event_rules.handle_payload("status", status_event("failure", "badf00d"), "st-6")
 redgate_bodies = [
     " ".join(call[3:])
     for call in tea_calls()
@@ -1460,7 +1466,7 @@ check(
 )
 
 head_scenario(200, "ai/issue-77", "badcafe")
-dispatcher.handle_payload("status", status_event("failure", "badcafe"), "st-7")
+event_rules.handle_payload("status", status_event("failure", "badcafe"), "st-7")
 redgate_bodies = [
     " ".join(call[3:])
     for call in tea_calls()
@@ -1471,7 +1477,7 @@ check(
     len(redgate_bodies) == 1 and "st-7.json" not in events(),
 )
 
-dispatcher.handle_payload("status", status_event("success", "badcafe"), "st-8")
+event_rules.handle_payload("status", status_event("success", "badcafe"), "st-8")
 check(
     "a green gate clears the red episode of the pull request",
     dispatcher.redgate().get("200") is None,
@@ -1506,7 +1512,7 @@ def workflow_run_event(status, sha, repo=REPO, prettyref="#203"):
 
 
 head_scenario(203, "ai/issue-79", "c0ffee")
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "workflow_run", workflow_run_event("failure", "c0ffee"), "wf-1"
 )
 spool = events()
@@ -1522,7 +1528,7 @@ check(
 # the sha bound of gate_red
 second = workflow_run_event("failure", "c0ffee")
 second["run"]["workflow_id"] = "pull-request.yaml"
-dispatcher.handle_payload("workflow_run", second, "wf-2")
+event_rules.handle_payload("workflow_run", second, "wf-2")
 check(
     "a second failed workflow run of the same commit starts no second leg",
     len([e for e in events().values() if e["branch"] == "ai/issue-79"]) == 1,
@@ -1538,7 +1544,7 @@ check(
 )
 
 dispatcher.release_entity(203)  # the closing comment of the nudge leg
-dispatcher.handle_payload("status", status_event("failure", "c0ffee"), "wf-st")
+event_rules.handle_payload("status", status_event("failure", "c0ffee"), "wf-st")
 check(
     "a failure status of the commit that the workflow run already reported starts no leg",
     len([e for e in events().values() if e["branch"] == "ai/issue-79"]) == 0,
@@ -1546,17 +1552,17 @@ check(
 
 # the rule fires on the payload shape alone: the record of the delivery
 # holds the body, not the header name of the event
-dispatcher.handle_payload("", workflow_run_event("success", "c0ffee"), "wf-3")
+event_rules.handle_payload("", workflow_run_event("success", "c0ffee"), "wf-3")
 check(
     "a successful workflow run clears the red episode, whatever the event header",
     dispatcher.redgate().get("203") is None and "wf-3.json" not in events(),
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "workflow_run", workflow_run_event("cancelled", "c0ffee"), "wf-4"
 )
 other_repo = workflow_run_event("failure", "c0ffee", repo="other/repo")
-dispatcher.handle_payload("workflow_run", other_repo, "wf-5")
+event_rules.handle_payload("workflow_run", other_repo, "wf-5")
 check(
     "a workflow run of a status other than failure and success, and of another repository, queue nothing",
     "wf-4.json" not in events() and "wf-5.json" not in events(),
@@ -1604,7 +1610,7 @@ recorded_delivery = {
 
 head_scenario(227, "ai/issue-190", "c36619637be06b1acf8e69c546d21472dd0f183b")
 recorded_calls = delivery_calls(
-    lambda: dispatcher.handle_payload("workflow_run", recorded_delivery, "wf-recorded")
+    lambda: event_rules.handle_payload("workflow_run", recorded_delivery, "wf-recorded")
 )
 spool = events()
 check(
@@ -1646,7 +1652,7 @@ write_scenario(
 )
 
 red_named = delivery_calls(
-    lambda: dispatcher.handle_payload(
+    lambda: event_rules.handle_payload(
         "workflow_run",
         workflow_run_event("failure", "count212", prettyref="#212"),
         "count-red",
@@ -1660,7 +1666,7 @@ check(
 )
 
 green_named = delivery_calls(
-    lambda: dispatcher.handle_payload(
+    lambda: event_rules.handle_payload(
         "workflow_run",
         workflow_run_event("success", "count212", prettyref="#212"),
         "count-green",
@@ -1679,7 +1685,7 @@ branch_run = workflow_run_event("failure", "count211", prettyref="ai/issue-211")
 branch_run["run"]["event"] = "push"
 branch_run["run"]["trigger_event"] = "push"
 branch_named = delivery_calls(
-    lambda: dispatcher.handle_payload("workflow_run", branch_run, "count-branch")
+    lambda: event_rules.handle_payload("workflow_run", branch_run, "count-branch")
 )
 check(
     "a red delivery that names its branch costs one listing call and no per-pull read",
@@ -1692,7 +1698,7 @@ trunk_run = workflow_run_event("success", "dead000", prettyref="main")
 trunk_run["run"]["event"] = "schedule"
 trunk_run["run"]["trigger_event"] = "schedule"
 trunk_named = delivery_calls(
-    lambda: dispatcher.handle_payload("workflow_run", trunk_run, "count-main")
+    lambda: event_rules.handle_payload("workflow_run", trunk_run, "count-main")
 )
 check(
     "a delivery of the default branch concludes from the listing alone and queues nothing",
@@ -1702,7 +1708,7 @@ check(
 )
 
 status_scan = delivery_calls(
-    lambda: dispatcher.handle_payload(
+    lambda: event_rules.handle_payload(
         "status", status_event("failure", "nosuch0"), "count-status"
     )
 )
@@ -1841,7 +1847,7 @@ check(
     and "Read the issue and every comment first" not in prompt,
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "pull_request", pr_event("opened", 400, "ai/issue-82", "Closes #82"), "pay-2"
 )
 dispatcher.sweep()
@@ -1860,7 +1866,7 @@ check(
 # the worker of pay-1 ends with its closing comment: the release frees the
 # branch for the nudge leg of pay-3
 dispatcher.release_entity(82)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(400, "/loop continue here", is_pr=True), "pay-3"
 )
 dispatcher.sweep()
@@ -1876,7 +1882,7 @@ check(
 scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
 scenario["pulls"]["401"] = {"index": 401, "head": {"ref": "ai/issue-83"}, "body": ""}
 write_scenario(scenario)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(401, "/loop no link here", is_pr=True), "pay-4"
 )
 dispatcher.sweep()
@@ -1923,7 +1929,7 @@ check(
     sentence.strip() == "No comments found"
     and dispatcher.tea_read("comments", "list", "402") == [],
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "pull_request", pr_event("opened", 402, "ai/issue-82", "Closes #82"), "pay-4b"
 )
 dispatcher.sweep()
@@ -2155,6 +2161,7 @@ produced_spec = importlib.util.spec_from_file_location(
 )
 assert produced_spec is not None and produced_spec.loader is not None
 produced = importlib.util.module_from_spec(produced_spec)
+sys.modules["dispatcher"] = produced
 produced_spec.loader.exec_module(produced)
 os.environ["DISPATCHER_PROJECT"] = saved_project
 if saved_repo is None:
@@ -2354,14 +2361,14 @@ empty_line_body = (
     "Readiness E: the build rules of the repository hold.\n"
     "Readiness F: the factory skill holds the loop contract.\n"
 )
-missing, anonymous = dispatcher.readiness_report(empty_line_body)
+missing, anonymous = event_rules.readiness_report(empty_line_body)
 check(
     "an empty readiness line counts as its own unanswered class",
     missing == ["c"] and anonymous == [],
 )
 captured = {
     letter.lower(): value
-    for letter, value in dispatcher.READINESS_LINE.findall(empty_line_body)
+    for letter, value in event_rules.READINESS_LINE.findall(empty_line_body)
 }
 check(
     "a filled readiness line captures no text of the line below",
@@ -2384,14 +2391,14 @@ seeded_body = (
     "Readiness E:\n"
     "Readiness F:\n"
 )
-missing, anonymous = dispatcher.readiness_report(seeded_body)
+missing, anonymous = event_rules.readiness_report(seeded_body)
 check(
     "a seeded section of six empty lines reports all six classes missing",
     missing == ["a", "b", "c", "d", "e", "f"] and anonymous == [],
 )
 check(
     "no class of a seeded section holds a value",
-    dispatcher.READINESS_LINE.findall(seeded_body) == [],
+    event_rules.READINESS_LINE.findall(seeded_body) == [],
 )
 
 # the seeded word as the whole answer (issue #566): the body of issue 563
@@ -2407,12 +2414,12 @@ seeded_word_body = (
     "Readiness E: the build rules of the repository hold.\n"
     "Readiness F: seeded\n"
 )
-missing, anonymous = dispatcher.readiness_report(seeded_word_body)
+missing, anonymous = event_rules.readiness_report(seeded_word_body)
 check(
     "a whole answer of the word seeded counts as its own unanswered class",
     missing == ["c", "f"] and anonymous == [],
 )
-missing, anonymous = dispatcher.readiness_report(
+missing, anonymous = event_rules.readiness_report(
     "Readiness C: seeded, the owner fills this class later\n"
 )
 check(
@@ -2467,7 +2474,7 @@ scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
 scenario["pulls_list"] = [{"index": 120, "head": {"ref": "ai/issue-112"}}]
 scenario["pulls"]["120"] = {"head": {"ref": "ai/issue-112"}, "headSha": "eee555"}
 write_scenario(scenario)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "pull_request", pr_event("opened", 120, "ai/issue-112", "Refs #112"), "rdy-4"
 )
 spool = events()
@@ -2560,7 +2567,7 @@ scenario["pulls"] = {}
 write_scenario(scenario)
 spawns_before = len(spawns())
 
-dispatcher.handle_payload("issues", label_event(141, ["status/needs-spec"]), "lbl-1")
+event_rules.handle_payload("issues", label_event(141, ["status/needs-spec"]), "lbl-1")
 check(
     "a rough status edge of a person queues a refinement leg",
     queued_event("lbl-1").get("kind") == "refinement"
@@ -2584,7 +2591,7 @@ check(
     label_state(141) == ["status/needs-spec"],
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issues", label_event(141, ["status/needs-spec"], sender=AGENT), "lbl-2"
 )
 check(
@@ -2592,8 +2599,8 @@ check(
     events().get("lbl-2.json") is None and len(spawns()) == spawns_before,
 )
 
-dispatcher.handle_payload("issues", label_event(140, ["status/needs-review"]), "lbl-3")
-dispatcher.handle_payload("issues", label_event(140, ["status/verified"]), "lbl-4")
+event_rules.handle_payload("issues", label_event(140, ["status/needs-review"]), "lbl-3")
+event_rules.handle_payload("issues", label_event(140, ["status/verified"]), "lbl-4")
 check(
     "the report label and the confirmation label trigger nothing",
     events().get("lbl-3.json") is None
@@ -2601,7 +2608,7 @@ check(
     and len(spawns()) == spawns_before,
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issues", label_event(141, ["status/needs-spec"], state_name="closed"), "lbl-5"
 )
 check(
@@ -2609,7 +2616,7 @@ check(
     events().get("lbl-5.json") is None and len(spawns()) == spawns_before,
 )
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issues", label_event(141, ["status/needs-spec", "kind/bug"]), "lbl-6"
 )
 check(
@@ -2618,7 +2625,7 @@ check(
 )
 
 parks = len(park_comments())
-dispatcher.handle_payload("issues", label_event(140, ["status/agent-ready"]), "lbl-7")
+event_rules.handle_payload("issues", label_event(140, ["status/agent-ready"]), "lbl-7")
 spool = events()
 check(
     "a ready status edge of a person queues the worker leg of a ready brief",
@@ -2637,7 +2644,7 @@ check(
 )
 spawns_before = len(spawns())
 
-dispatcher.handle_payload("issues", label_event(141, ["status/agent-ready"]), "lbl-8")
+event_rules.handle_payload("issues", label_event(141, ["status/agent-ready"]), "lbl-8")
 check(
     "a ready status edge on an unready brief parks the issue and queues no leg",
     events().get("lbl-8.json") is None
@@ -2647,11 +2654,11 @@ check(
 check(
     "the park sets the ask status and names the ready re-set in its comment",
     any(
-        call[:5] == ["issues", "edit", "141", "--add-labels", dispatcher.INPUT_LABEL]
+        call[:5] == ["issues", "edit", "141", "--add-labels", event_rules.INPUT_LABEL]
         for call in tea_calls()
     )
-    and dispatcher.INPUT_LABEL in park_comments()[-1]
-    and dispatcher.READY_LABEL in park_comments()[-1],
+    and event_rules.INPUT_LABEL in park_comments()[-1]
+    and event_rules.READY_LABEL in park_comments()[-1],
 )
 
 code, printed, err = run_prompt("refinement", "141")
@@ -2735,7 +2742,7 @@ check(
 # the webhook rule keys on the payload shape, not the event header, the
 # pattern of machine decision 17: no delivery of this forge was readable
 # while the rule was written
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_label", label_event(145, ["status/needs-spec"]), "lbl-9"
 )
 check(
@@ -2748,7 +2755,7 @@ check(
 # person sets it by hand, and it starts nothing on both paths. The prune
 # poll above emptied the label state of issue 141, so the first delivery
 # here takes the trusted path of the webhook
-dispatcher.handle_payload("issues", label_event(141, ["status/needs-input"]), "lbl-10")
+event_rules.handle_payload("issues", label_event(141, ["status/needs-input"]), "lbl-10")
 check(
     "the ask status of a person starts no leg and records its state",
     events().get("lbl-10.json") is None
@@ -2759,7 +2766,7 @@ check(
 # the re-set protocol: the ask status replaced the rough status through the
 # exclusivity of the scope, so the re-set of the rough status is one add,
 # and the diff against the recorded state fires the refinement continuation
-dispatcher.handle_payload("issues", label_event(141, ["status/needs-spec"]), "lbl-11")
+event_rules.handle_payload("issues", label_event(141, ["status/needs-spec"]), "lbl-11")
 check(
     "the re-set of the rough status after an ask fires the refinement continuation",
     queued_event("lbl-11").get("kind") == "refinement",
@@ -2775,12 +2782,12 @@ loop_comment(
     141, "the re-set refinement posted its report", sender=AGENT, delivery="lbl-r3"
 )
 spawns_before = len(spawns())
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(
         141,
         "the oracle is the harness of the dispatcher",
-        labels=[{"name": dispatcher.INPUT_LABEL}],
+        labels=[{"name": event_rules.INPUT_LABEL}],
     ),
     "lbl-12",
 )
@@ -2810,7 +2817,7 @@ check(
 loop_comment(141, "the continuation posted its report", sender=AGENT, delivery="lbl-r4")
 scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
 scenario["issues_list"] = [{"index": 141}]
-scenario["issues"]["141"]["labels"] = [{"name": dispatcher.INPUT_LABEL}]
+scenario["issues"]["141"]["labels"] = [{"name": event_rules.INPUT_LABEL}]
 scenario["issues"]["141"]["comments"] = [
     {"id": 21, "author": "jracon", "body": "the answer of the person"}
 ]
@@ -2843,19 +2850,19 @@ scenario["issues"]["141"]["body"] = ready_body()
 scenario["issues"]["141"]["labels"] = []
 scenario["issues"]["141"]["comments"] = []
 write_scenario(scenario)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(141, "plain prose with no ask status"), "lbl-13"
 )
 check(
     "a plain comment on an issue that holds no ask status starts nothing",
     events().get("lbl-13.json") is None and processed("lbl-13") is None,
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(
         141,
         "the answer, and the loop had stopped this thread",
-        labels=[{"name": dispatcher.INPUT_LABEL}, {"name": "needs-owner"}],
+        labels=[{"name": event_rules.INPUT_LABEL}, {"name": "needs-owner"}],
     ),
     "lbl-14",
 )
@@ -2892,7 +2899,7 @@ def chained_starts_rows() -> None:
     write_scenario(scenario)
     clear_spool()
     spawns_before = len(spawns())
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(146, ["status/needs-input"]), "brd-1"
     )
     check(
@@ -2900,7 +2907,7 @@ def chained_starts_rows() -> None:
         label_state(146) == ["status/needs-input"] and len(events()) == 0,
     )
 
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(146, [], sender=AGENT, action="label_cleared"), "brd-2"
     )
     check(
@@ -2913,7 +2920,7 @@ def chained_starts_rows() -> None:
             queued_event("brd-2-research")
             .get("cause", "")
             .startswith("The refinement of issue 146 reported its brief final"),
-            dispatcher.breedgate().get("146", {}).get("starts"),
+            event_rules.breedgate().get("146", {}).get("starts"),
         )
         == ("worker", "ai/issue-146", "research", "ai/research-146", True, 1),
     )
@@ -2923,20 +2930,20 @@ def chained_starts_rows() -> None:
             call
             for call in tea_calls()
             if call[:4] == ["issues", "edit", "146", "--add-labels"]
-            and dispatcher.READY_LABEL in call
+            and event_rules.READY_LABEL in call
         ]
         != []
-        and label_state(146) == [dispatcher.READY_LABEL],
+        and label_state(146) == [event_rules.READY_LABEL],
     )
 
-    dispatcher.handle_payload(
-        "issues", label_event(146, [dispatcher.READY_LABEL], sender=AGENT), "brd-3"
+    event_rules.handle_payload(
+        "issues", label_event(146, [event_rules.READY_LABEL], sender=AGENT), "brd-3"
     )
     check(
         "the ready label that the dispatcher wrote starts nothing when it arrives",
         events().get("brd-3.json") is None
         and processed("brd-3") is None
-        and dispatcher.breedgate().get("146", {}).get("starts") == 1,
+        and event_rules.breedgate().get("146", {}).get("starts") == 1,
     )
 
     dispatcher.sweep()
@@ -2947,7 +2954,7 @@ def chained_starts_rows() -> None:
         (
             research_spawn["argv"][2],
             "Outline the implementation and its feasibility" in research_prompt_text,
-            dispatcher.RESEARCH_MARK in research_prompt_text,
+            event_rules.RESEARCH_MARK in research_prompt_text,
             "adversarial review" in research_prompt_text,
             "--resume" in research_spawn["argv"],
             "--verified-trunk" in research_spawn["argv"],
@@ -2970,15 +2977,15 @@ def chained_starts_rows() -> None:
         "the worker leg of the chain spawns with the park write of the ask status",
         spawns()[-1]["argv"][2] == "ai/issue-146"
         and gate_read(146) != []
-        and f"--add-labels {dispatcher.INPUT_LABEL}" in worker_prompt_text
+        and f"--add-labels {event_rules.INPUT_LABEL}" in worker_prompt_text
         and "park comment" in worker_prompt_text,
     )
 
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issue_comment",
         comment_event(
             146,
-            f"{dispatcher.RESEARCH_MARK} the record of the approaches",
+            f"{event_rules.RESEARCH_MARK} the record of the approaches",
             sender=AGENT,
         ),
         "brd-4",
@@ -2995,7 +3002,7 @@ def chained_starts_rows() -> None:
             ),
             "ai/research-146" in dispatcher.inflight(),
             "ai/issue-146" in dispatcher.inflight(),
-            dispatcher.breedgate().get("146", {}).get("starts"),
+            event_rules.breedgate().get("146", {}).get("starts"),
         )
         == ("research-review", "ai/research-146", True, False, True, 2),
     )
@@ -3007,17 +3014,17 @@ def chained_starts_rows() -> None:
         (
             spawns()[-1]["argv"][2],
             "Attack each approach" in review_prompt_text,
-            dispatcher.RESEARCH_MARK in review_prompt_text,
+            event_rules.RESEARCH_MARK in review_prompt_text,
             "--resume" in spawns()[-1]["argv"],
             dispatcher.inflight().get("ai/research-146", {}).get("kind"),
         )
         == ("ai/research-146", True, True, False, "research-review"),
     )
 
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issue_comment",
         comment_event(
-            146, f"{dispatcher.RESEARCH_MARK} the verdict of the review", sender=AGENT
+            146, f"{event_rules.RESEARCH_MARK} the verdict of the review", sender=AGENT
         ),
         "brd-5",
     )
@@ -3026,7 +3033,7 @@ def chained_starts_rows() -> None:
         events().get("brd-5-review.json") is None
         and processed("brd-5-review") is None
         and "ai/research-146" not in dispatcher.inflight()
-        and dispatcher.breedgate().get("146", {}).get("starts") == 2,
+        and event_rules.breedgate().get("146", {}).get("starts") == 2,
     )
 
     # the parallel legs of one entity: a plain agent comment frees the worker
@@ -3034,12 +3041,12 @@ def chained_starts_rows() -> None:
     # research leg mid-run, and the research entry frees through its own
     # marked comment
     scenario["issues"]["147"] = {"index": 147, "body": ready_body(), "comments": []}
-    scenario["issues"]["147"]["labels"] = [{"name": dispatcher.INPUT_LABEL}]
+    scenario["issues"]["147"]["labels"] = [{"name": event_rules.INPUT_LABEL}]
     write_scenario(scenario)
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(147, ["status/needs-input"]), "brd-6"
     )
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(147, [], sender=AGENT, action="label_cleared"), "brd-7"
     )
     dispatcher.sweep()
@@ -3049,7 +3056,7 @@ def chained_starts_rows() -> None:
         "ai/research-147" in dispatcher.inflight()
         and "ai/issue-147" in dispatcher.inflight(),
     )
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issue_comment",
         comment_event(147, "the closing comment of the worker leg", sender=AGENT),
         "brd-8",
@@ -3066,12 +3073,12 @@ def chained_starts_rows() -> None:
     # the next clear of the ask status fires its chain on the fresh count
     scenario["issues"]["148"] = {"index": 148, "body": ready_body(), "comments": []}
     write_scenario(scenario)
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(148, ["status/needs-input"]), "brd-9"
     )
     dispatcher.store_json(state / "breedgate.json", {"148": {"starts": 2}})
     comments_before = len(park_comments())
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(148, [], sender=AGENT, action="label_cleared"), "brd-10"
     )
     check(
@@ -3087,45 +3094,45 @@ def chained_starts_rows() -> None:
                 call
                 for call in tea_calls()
                 if call[:4] == ["issues", "edit", "148", "--add-labels"]
-                and dispatcher.NEEDS_OWNER_LABEL in call
+                and event_rules.NEEDS_OWNER_LABEL in call
             ]
             != [],
             label_state(148),
-            dispatcher.breedgate().get("148", {}).get("escalated"),
+            event_rules.breedgate().get("148", {}).get("escalated"),
         )
         == (None, None, comments_before + 1, True, True, True, True, [], True),
     )
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issue_comment",
         comment_event(
             148,
             "the answer of the person",
-            labels=[{"name": dispatcher.NEEDS_OWNER_LABEL}],
+            labels=[{"name": event_rules.NEEDS_OWNER_LABEL}],
         ),
         "brd-11",
     )
     check(
         "a human comment resets the breed bound and removes the label",
-        dispatcher.breedgate().get("148") is None
+        event_rules.breedgate().get("148") is None
         and [
             call
             for call in tea_calls()
             if call[:4] == ["issues", "edit", "148", "--remove-labels"]
-            and dispatcher.NEEDS_OWNER_LABEL in call
+            and event_rules.NEEDS_OWNER_LABEL in call
         ]
         != [],
     )
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(148, ["status/needs-input"]), "brd-12"
     )
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(148, [], sender=AGENT, action="label_cleared"), "brd-13"
     )
     check(
         "the clear after the reset fires its chain on the fresh count",
         queued_event("brd-13").get("kind") == "worker"
         and queued_event("brd-13-research").get("kind") == "research"
-        and dispatcher.breedgate().get("148", {}).get("starts") == 1,
+        and event_rules.breedgate().get("148", {}).get("starts") == 1,
     )
 
     # a person-set edge resets the bounds of its entity (the design default
@@ -3134,15 +3141,15 @@ def chained_starts_rows() -> None:
     # fires no chain
     scenario["issues"]["149"] = {"index": 149, "body": ready_body(), "comments": []}
     write_scenario(scenario)
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issues", label_event(149, ["status/needs-input"]), "brd-14"
     )
     dispatcher.store_json(state / "breedgate.json", {"149": {"starts": 2}})
     dispatcher.store_json(
         state / "wakegate.json", {"149-149": {"wakes": 2, "escalated": True}}
     )
-    dispatcher.handle_payload(
-        "issues", label_event(149, [dispatcher.READY_LABEL]), "brd-15"
+    event_rules.handle_payload(
+        "issues", label_event(149, [event_rules.READY_LABEL]), "brd-15"
     )
     check(
         "a person-set edge resets the bounds of its entity and routes its edge alone",
@@ -3150,11 +3157,11 @@ def chained_starts_rows() -> None:
             queued_event("brd-15").get("kind"),
             events().get("brd-15-research.json"),
             processed("brd-15-research"),
-            dispatcher.breedgate().get("149"),
+            event_rules.breedgate().get("149"),
             dispatcher.wakegate().get("149-149"),
             label_state(149),
         )
-        == ("worker", None, None, None, None, [dispatcher.READY_LABEL]),
+        == ("worker", None, None, None, None, [event_rules.READY_LABEL]),
     )
 
     # the same clear from the poll fallback: the detail read carries the
@@ -3165,7 +3172,7 @@ def chained_starts_rows() -> None:
     # edge
     scenario["issues_list"] = [{"index": 150}]
     scenario["issues"]["150"] = {"index": 150, "body": ready_body(), "comments": []}
-    scenario["issues"]["150"]["labels"] = [{"name": dispatcher.INPUT_LABEL}]
+    scenario["issues"]["150"]["labels"] = [{"name": event_rules.INPUT_LABEL}]
     write_scenario(scenario)
     clear_spool()
     dispatcher.poll()
@@ -3184,18 +3191,18 @@ def chained_starts_rows() -> None:
             poll_label_event(150, "-research").get("kind"),
             poll_label_event(150, "-research").get("branch"),
             label_state(150),
-            dispatcher.breedgate().get("150", {}).get("starts"),
+            event_rules.breedgate().get("150", {}).get("starts"),
         )
         == (
             "worker",
             "ai/issue-150",
             "research",
             "ai/research-150",
-            [dispatcher.READY_LABEL],
+            [event_rules.READY_LABEL],
             1,
         ),
     )
-    scenario["issues"]["150"]["labels"] = [{"name": dispatcher.READY_LABEL}]
+    scenario["issues"]["150"]["labels"] = [{"name": event_rules.READY_LABEL}]
     write_scenario(scenario)
     clear_spool()
 
@@ -3215,7 +3222,7 @@ def chained_starts_rows() -> None:
     check(
         "the poll reads no edge in the ready label that the dispatcher wrote",
         poll_label_count(150) == poll_events_before
-        and dispatcher.breedgate().get("150", {}).get("starts") == 1,
+        and event_rules.breedgate().get("150", {}).get("starts") == 1,
     )
 
 
@@ -3245,7 +3252,7 @@ scenario["pulls_list"] = []
 scenario["pulls"] = {}
 write_scenario(scenario)
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(130, "/watch\n\nthe allowlist entry of the gate", labels=[]),
     "win-1",
@@ -3278,7 +3285,7 @@ check(
 )
 
 dispatcher.release_entity(130)  # the closing comment of the windowed worker
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(130, "/loop window is prose now", labels=[]), "win-2"
 )
 check(
@@ -3288,7 +3295,7 @@ check(
 )
 clear_spool()
 
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(131, "/loop go", labels=[]), "win-3"
 )
 dispatcher.sweep()
@@ -3313,7 +3320,7 @@ scenario["pulls"]["140"] = {
     "headSha": "fff000",
 }
 write_scenario(scenario)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(130, "/watch", labels=[]), "win-4"
 )
 spool = events()
@@ -3342,7 +3349,7 @@ check(
 # windowed nudge, and the word window behind a plain loop comment keeps it
 # plain
 dispatcher.release_entity(140)  # the closing comment of the win-4 windowed nudge
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(140, "/watch", is_pr=True), "win-5"
 )
 spool = events()
@@ -3365,7 +3372,7 @@ check(
     in spawned["argv"][-1],
 )
 dispatcher.release_entity(140)  # the closing comment of the win-5 windowed nudge
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(140, "/loop window is prose now", is_pr=True),
     "win-6",
@@ -3536,7 +3543,7 @@ dispatcher.release_entity(160)
 
 # a reviewer leg never resumes, and the record of its own branch changes
 # nothing: the reviewer reads independently
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "pull_request", pr_event("synchronized", 160, "ai/issue-150"), "res-5"
 )
 dispatcher.sweep()
@@ -3547,7 +3554,7 @@ check(
 )
 dispatcher.release_entity(160)  # the verdict comment
 write_transcript("uuid-ai-review-160")  # the record of the review branch is live
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "pull_request", pr_event("synchronized", 160, "ai/issue-150"), "res-6"
 )
 dispatcher.sweep()
@@ -3571,7 +3578,7 @@ check(
 )
 dispatcher.release_entity(151)
 write_transcript("uuid-ai-issue-151")
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(151, "/watch", labels=[]), "res-8"
 )
 dispatcher.sweep()
@@ -3618,7 +3625,7 @@ write_scenario(
     }
 )
 dispatcher.take_slot("ai/review-210", "s-210", "sid-210", 210)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(
         210,
@@ -3654,7 +3661,7 @@ check(
 # stray comment: it releases nothing, so it wakes nothing, whatever its
 # first word is, and a confused leg cannot summon work while it runs
 # (issue #525, acceptance criterion 2)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(88, "/wake the findings stand", sender=AGENT), "wk-2"
 )
 check(
@@ -3670,11 +3677,11 @@ check(
 # the bound: the second wake of the pair queues the second nudge, the third
 # comments on the pull request, names jracon, sets needs-owner, and starts
 # no leg, and the fourth stays quiet
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-3"
 )
 dispatcher.take_slot("ai/review-210", "s-210b", "sid-210b", 210)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-4"
 )
 check(
@@ -3683,11 +3690,11 @@ check(
     and dispatcher.wakegate().get("210-210", {}).get("wakes") == 2,
 )
 dispatcher.sweep()
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-5"
 )
 dispatcher.take_slot("ai/review-210", "s-210c", "sid-210c", 210)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-6"
 )
 wake_bound_bodies = [
@@ -3712,11 +3719,11 @@ check(
     ]
     in tea_calls(),
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-6b"
 )
 dispatcher.take_slot("ai/review-210", "s-210d", "sid-210d", 210)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-6c"
 )
 check(
@@ -3735,7 +3742,7 @@ check(
 
 # the reset: a human comment on either entity of the pair clears the bound
 # and removes the label, so the next wake gets a fresh bound
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "I looked at it, go on", is_pr=True), "wk-7"
 )
 check(
@@ -3755,11 +3762,11 @@ check(
 # the human comment queued a nudge leg of its own: drain it before the next
 # wake, so the pending event supersede rule keeps out of this check
 dispatcher.sweep()
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-7b"
 )
 dispatcher.take_slot("ai/review-210", "s-210e", "sid-210e", 210)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-8"
 )
 check(
@@ -3768,7 +3775,7 @@ check(
     and dispatcher.wakegate().get("210-210", {}).get("wakes") == 1,
 )
 dispatcher.sweep()
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-8b"
 )
 
@@ -3790,7 +3797,7 @@ write_scenario(scenario)
 clear_spool()
 
 dispatcher.take_slot("ai/issue-81", "s-81", "sid-81", 81)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(81, "/wake", sender=AGENT), "wk-9"
 )
 spool = events()
@@ -3808,13 +3815,13 @@ check(
     spawns()[-1]["argv"][2] == "ai/issue-95"
     and "Work issue 95" in spawns()[-1]["argv"][-1],
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(95, "done", sender=AGENT), "wk-9b"
 )
 
 # a closing keyword names the work of the same branch, so it wakes nothing
 dispatcher.take_slot("ai/issue-84", "s-84", "sid-84", 84)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(84, "/wake", sender=AGENT), "wk-10"
 )
 check(
@@ -3830,7 +3837,7 @@ check(
 
 # an unready target parks through the readiness gate and counts no wake
 dispatcher.take_slot("ai/issue-85", "s-85", "sid-85", 85)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(85, "/wake", sender=AGENT), "wk-11"
 )
 check(
@@ -3846,7 +3853,7 @@ check(
 
 # a wake on a branch without an open pull request has no target
 dispatcher.take_slot("ai/issue-86", "s-86", "sid-86", 86)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(86, "/wake", sender=AGENT), "wk-12"
 )
 check(
@@ -3907,7 +3914,7 @@ check(
         ]
     ),
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(92, "/wake", sender=AGENT), "race-1"
 )
 race1 = queued_event("race-1")
@@ -3929,7 +3936,7 @@ dispatcher.sweep()
 # on the entity frees no entry and wakes nothing, the standing rule of the
 # self-trigger path
 tea_before = len(tea_calls())
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(92, "/wake again", sender=AGENT), "race-2"
 )
 check(
@@ -3958,7 +3965,7 @@ check(
     all([dispatcher.claim_slot("ai/issue-92"), len(dispatcher.wakehold()) == 1]),
 )
 dispatcher.take_slot("ai/issue-92", "s-92t", "sid-92t", 92)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(92, "/wake", sender=AGENT), "race-3"
 )
 race3 = queued_event("race-3")
@@ -3973,7 +3980,7 @@ check(
         ]
     ),
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(92, "/wake", sender=AGENT), "race-4"
 )
 check(
@@ -3997,7 +4004,7 @@ expired = dispatcher.wakehold()
 expired[0]["since"] = int(time.time()) - dispatcher.WAKE_HOLD - 1
 dispatcher.store_json(state / "wakehold.json", expired)
 tea_before = len(tea_calls())
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(92, "/wake", sender=AGENT), "race-5"
 )
 check(
@@ -4041,7 +4048,7 @@ write_scenario(
     }
 )
 write_calls = delivery_calls(
-    lambda: dispatcher.handle_payload(
+    lambda: event_rules.handle_payload(
         "issue_comment", comment_event(97, "a plain comment of a person"), "write-1"
     )
 )
@@ -4049,7 +4056,7 @@ check(
     "a plain comment on an issue without the label writes no label removal",
     [call for call in write_calls if call[:2] == ["issues", "edit"]] == [],
 )
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(96, "I resolved the cause, go on", labels=["needs-owner"]),
     "held-1",
@@ -4075,7 +4082,7 @@ scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
 scenario["pulls_list"] = [{"index": 215, "head": {"ref": "ai/issue-96"}}]
 scenario["pulls"]["215"] = {"head": {"ref": "ai/issue-96"}, "body": "Closes #96"}
 write_scenario(scenario)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(
         215, "the runner is fixed, continue", is_pr=True, labels=["needs-owner"]
@@ -4104,7 +4111,7 @@ check(
     in tea_calls(),
 )
 write_calls = delivery_calls(
-    lambda: dispatcher.handle_payload(
+    lambda: event_rules.handle_payload(
         "issue_comment",
         comment_event(215, "another plain comment, the label is gone", is_pr=True),
         "write-2",
@@ -4164,7 +4171,7 @@ check(
 # label state of the entity gates the entity write alone
 dispatcher.wake_count(97, 96)
 write_calls = delivery_calls(
-    lambda: dispatcher.handle_payload(
+    lambda: event_rules.handle_payload(
         "issue_comment",
         comment_event(96, "a plain comment on a paired entity"),
         "write-3",
@@ -4224,7 +4231,7 @@ check(
 )
 dispatcher.sweep()
 dispatcher.sweep()
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(216, "done", sender=AGENT, is_pr=True), "prc-r"
 )
 clear_spool()
@@ -4373,7 +4380,7 @@ def trunk_rows() -> None:
     scenario["pulls_list"] = [{"index": 230, "head": {"ref": "ai/issue-170"}}]
     scenario["pulls"]["230"] = {"head": {"ref": "ai/issue-170"}, "body": "Closes #170"}
     write_scenario(scenario)
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issue_comment",
         comment_event(230, "/loop go on with the trunk", is_pr=True),
         "trunk-2",
@@ -4482,7 +4489,7 @@ def trunk_rows() -> None:
     ]
     scenario["pulls"]["231"] = {"head": {"ref": "ai/issue-174"}, "body": "Closes #174"}
     write_scenario(scenario)
-    dispatcher.handle_payload(
+    event_rules.handle_payload(
         "issue_comment",
         comment_event(231, "/loop continue on the jarmod surface", is_pr=True),
         "trunk-6",
@@ -4578,7 +4585,7 @@ write_scenario(scenario)
 
 # the entry records the kind of its leg, so the liveness read of a later
 # sweep knows the park wait of a windowed leg (issue #505)
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(66, "/watch", labels=[]), "crash-w"
 )
 dispatcher.sweep()
@@ -4892,7 +4899,7 @@ check(
 # the slot after the same pass, and a release would stop its session
 dispatcher.take_slot("ai/issue-71", "s-71", "sid-71", 71)
 claude_before = len(claude_calls())
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(71, stall_body, sender=AGENT), "stall-3"
 )
 check(
@@ -5043,7 +5050,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_STOP_FAIL"] = ""
 dispatcher.take_slot("ai/issue-89", "s-89b", "sid-89b", 89)
 comments_before = len(posted_comments())
 claude_before = len(claude_calls())
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment",
     comment_event(89, "the late final comment of the released session", sender=AGENT),
     "stopfail-1",
@@ -5069,7 +5076,7 @@ check(
 # holds the slot, and a release would stop its session
 dispatcher.take_slot("ai/issue-89", "s-89c", "sid-89c", 89)
 claude_before = len(claude_calls())
-dispatcher.handle_payload(
+event_rules.handle_payload(
     "issue_comment", comment_event(89, mark_body, sender=AGENT), "stopfail-2"
 )
 check(
