@@ -1,10 +1,10 @@
 """The session record of the branches (issue #524).
 
-One record per branch in sessions.json: the latest transcript UUID of the
-leg of the branch, the worktree it runs in, and under the sandbox tier the
-config directory that holds the transcript. The record survives the
-release of the in-flight entry, so a later leg of the branch can resume
-the session.
+One record per branch in sessions.json. It holds the latest transcript
+UUID of the leg of the branch, the worktree it runs in, and under the
+sandbox tier the config directory that holds the transcript. The record
+survives the release of the in-flight entry, so a later leg of the branch
+can resume the session.
 """
 
 from __future__ import annotations
@@ -25,16 +25,17 @@ def branch_sessions() -> SessionsState:
 def record_session(
     branch: str, uuid: str, worktree: str, windowed: bool, runtime=None
 ) -> None:
-    """Write the session record of one branch (issue #524): the latest
-    transcript UUID of the branch, the worktree it runs in, and whether a
-    windowed leg holds it. The record is loop mechanics state in the family
-    of inflight.json and redgate.json, beside links.json, and it survives
-    the release of the in-flight entry, so a later leg of the branch can
-    resume the session. An envelope without a uuid answers no resume handle:
-    the entry of the branch ends, because the record names the latest
-    transcript alone and a stale entry would resume a session that a whole
-    leg of work predates. The config directory of the tier rides the record,
-    so a resume reads the transcript from the harness instance of the leg.
+    """Write the session record of one branch (issue #524). The record holds
+    the latest transcript UUID of the branch, the worktree it runs in, and
+    whether a windowed leg holds it. The record is loop mechanics state in
+    the family of inflight.json and redgate.json, beside links.json. It
+    survives the release of the in-flight entry, so a later leg of the
+    branch can resume the session. An envelope without a uuid gives no
+    resume handle. The entry of the branch then ends, because the record
+    keeps only the latest transcript, and a stale entry would resume a
+    session older than the work of a whole leg. The record also carries the
+    config directory of the tier, so a resume reads the transcript from the
+    harness instance of the leg.
     """
     with state_lock:
         state = branch_sessions()
@@ -55,15 +56,15 @@ def record_session(
 
 def transcript_path(worktree: str, uuid: str, config_dir: str = ""):
     """The path of the transcript of one session, or None when no path can
-    derive. The transcripts of a working directory sit at
-    ~/.claude/projects/<name>/<session-id>.jsonl, where <name> is the path
+    be derived. The transcripts of a working directory sit at
+    ~/.claude/projects/<name>/<session-id>.jsonl. Here <name> is the path
     with every non-alphanumeric character as a hyphen (the harness docs,
-    Where transcripts are stored; the same rule as TranscriptExists of the
-    project tool). A leg of the tier holds its transcripts under the config
-    directory of its branch, so that root replaces the home of the user. A
-    name over 200 characters takes a truncated form with a hash suffix that
-    this function does not derive: it answers None, and the caller treats
-    the transcript as absent.
+    Where transcripts are stored, and the same rule as TranscriptExists of
+    the project tool). A leg of the tier holds its transcripts under the
+    config directory of its branch, so that root replaces the home of the
+    user. A name over 200 characters takes a truncated form with a hash
+    suffix. This function does not derive that form: it returns None, and
+    the caller treats the transcript as absent.
     """
     if not worktree or not uuid:
         return None
@@ -76,7 +77,7 @@ def transcript_path(worktree: str, uuid: str, config_dir: str = ""):
 
 def transcript_exists(worktree: str, uuid: str, config_dir: str = "") -> bool:
     """True when the harness holds the transcript of one session. A
-    transcript that the 30-day cleanup removed answers False.
+    transcript that the 30-day cleanup removed returns False.
     """
     path = transcript_path(worktree, uuid, config_dir)
     if path is None:
@@ -89,15 +90,15 @@ def transcript_exists(worktree: str, uuid: str, config_dir: str = "") -> bool:
 
 def session_progress(branch: str) -> float:
     """The mtime of the transcript of the recorded session of one branch, or
-    0.0 when no transcript answers (issue #665). The harness appends to the
-    transcript as the session works, so the mtime is the last progress the
-    harness wrote, and the stall grace of claim_slot reads it as the
+    0.0 when no transcript can be read (issue #665). The harness appends to
+    the transcript as the session works, so the mtime is the last progress
+    the harness wrote. The stall grace of claim_slot reads it as the
     progress signal. The record of the branch (sessions.json, issue #524)
-    names the transcript UUID, the worktree, and the config directory of
+    holds the transcript UUID, the worktree, and the config directory of
     the tier, so the read derives the same path the resume reads. An entry
     that predates the record, and a transcript that the 30-day cleanup
-    removed, answer 0.0, and the caller treats that as no readable
-    progress: the grace judges nothing, and the ttl stays the backstop.
+    removed, return 0.0. The caller treats that as no readable progress:
+    the grace judges nothing, and the ttl stays the backstop.
     """
     record = branch_sessions().get(branch)
     if not isinstance(record, dict):
@@ -117,9 +118,9 @@ def session_progress(branch: str) -> float:
 
 def resume_uuid(branch: str) -> str:
     """The UUID that a worker or nudge leg of this branch resumes, or "". A
-    record exists only after a spawn of the branch answered its envelope
+    record exists only after a spawn of the branch returned its envelope
     (issue #524). A record of a windowed leg resumes nothing: a resumed
-    session keeps its launch flags, so the waiting mode of a windowed launch
+    session keeps its launch flags. The waiting mode of a windowed launch
     would hang an unattended leg that the owner does not watch. A record
     whose transcript is gone resumes nothing, so the leg starts fresh with
     the full brief.
