@@ -51,6 +51,7 @@ let
     cp ${./sessions.py} $out/sessions.py
     cp ${./runtime.py} $out/runtime.py
     cp ${./events.py} $out/events.py
+    cp ${./gates.py} $out/gates.py
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 

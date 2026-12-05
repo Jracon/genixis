@@ -242,11 +242,6 @@ STALL_MARK = "dispatcher: the leg session "
 # report would stop the successor leg of that session together with its
 # session
 STOPFAIL_MARK = "dispatcher: the stop of a leg session "
-# a red gate starts a nudge leg with a bound (issue #110): at most this many
-# red-gate nudge legs per pull request while the gate stays red. The next red
-# gate after the bound comments on the pull request and names the owner, and
-# no further leg starts on its own. The bound stops a loop of push and fail.
-REDGATE_LIMIT = int(os.environ.get("DISPATCHER_REDGATE_LIMIT", "2"))
 # the wake command of the loop (issue #525): the first word of the final
 # comment of a leg, the comment that releases the in-flight entries of its
 # entity. The command takes no arguments and names no target: the released
@@ -283,13 +278,6 @@ WAKE_HOLD = int(os.environ.get("DISPATCHER_WAKE_HOLD", str(10 * 60)))
 # bound of the loop for a leg past its end. The knob is read at import time,
 # like every knob of this module
 STOPFAIL_HOLD = int(os.environ.get("DISPATCHER_STOPFAIL_HOLD", str(2 * 3600)))
-# the conclusion words of a gate delivery. A status delivery of the forge
-# family (api.CommitStatusPayload: sha, state, context, repository, sender)
-# carries them in state, with the words pending, success, error, failure. A
-# workflow run delivery of this forge carries them in run.status, with the
-# words blocked, cancelled, failure, running, skipped, success, waiting
-RED_STATE = "failure"
-GREEN_STATE = "success"
 # exit codes of the vendored table that tell the caller to retry
 RETRY_CODES = {11, 12}
 RETRY_DELAYS = [
@@ -1078,123 +1066,6 @@ def record_link(pr: int, issue) -> None:
         links: LinkState = load_json(state_path("links.json"), {})
         links[str(pr)] = issue
         store_json(state_path("links.json"), links)
-
-
-# ------------------------------------------------------------- red gate
-
-
-def redgate() -> RedgateState:
-    """The red-gate state, one bound counter per pull request."""
-    state: RedgateState = load_json(state_path("redgate.json"), {})
-    return state
-
-
-def gate_delivery(
-    state: str, sha: str, delivery: str, number=None, branch: str = ""
-) -> None:
-    """The shared rule of every gate delivery, today the status event and
-    the workflow run event. A red gate on the head of an open ai/ pull
-    request starts one nudge leg, with the bound of gate_red (issue #110).
-    A green gate on the head ends the red episode. A conclusion of any
-    other state, or a delivery that no open ai/ pull request answers, is
-    ignored, so the daily run of main spawns nothing. The mapping first
-    uses the fields of the delivery itself (issue #583): a delivery that
-    names its pull request or its branch resolves through one listing of
-    the open pull requests, and a delivery that names neither keeps the sha
-    scan, which pays one head-sha read per open ai/ pull request. The
-    named form trusts the name over the commit, so a stale conclusion of an
-    older commit of the named pull request reaches gate_red, and its bound
-    limits what it starts (machine decision 31 of the README).
-    """
-    if not sha or state not in (RED_STATE, GREEN_STATE):
-        return
-    if number is not None or branch:
-        pull, head = open_ai_pull_by_ref(number, branch)
-    else:
-        pull, head = open_ai_pull_by_sha(sha)
-    if pull is None:
-        return
-    if state == GREEN_STATE:
-        gate_green(pull)
-        return
-    gate_red(pull, head, sha, delivery)
-
-
-def gate_red(number: int, head: str, sha: str, delivery: str) -> None:
-    """Queue one nudge leg for a red gate, with a bound (issue #110): at
-    most REDGATE_LIMIT red-gate nudge legs per pull request while the gate
-    stays red. The count keys on the head sha, so a second status of the
-    same commit, for example of a second workflow, starts no second leg. A
-    red gate that arrives after the bound comments on the pull request,
-    names the owner, and starts no leg. A green gate or a closed pull
-    request clears the entry, so the next red gate gets a fresh bound. The
-    count records the queued leg, not the spawned one: an event that fails
-    at spawn still spends one nudge, which keeps the bound honest about
-    how often the loop tried.
-    """
-    with state_lock:
-        state = redgate()
-        entry = state.get(str(number)) or {}
-        if entry.get("sha") == sha:
-            return
-        spent = int(entry.get("nudges") or 0)
-        if spent >= REDGATE_LIMIT:
-            if entry.get("escalated"):
-                return
-            entry["escalated"] = True
-            state[str(number)] = entry
-            store_json(state_path("redgate.json"), state)
-            escalate = True
-        else:
-            escalate = False
-    if escalate:
-        report_redgate_bound(number)
-        return
-    cause = (
-        f"The machine gate of the repository is red on the head of pull request {number}. "
-        "The comments of the pull request quote the failing CI run."
-    )
-    if enqueue(
-        delivery,
-        "nudge",
-        number,
-        head,
-        None,
-        "red gate on the pull request head",
-        head,
-        cause,
-    ):
-        with state_lock:
-            state = redgate()
-            entry = state.get(str(number)) or {}
-            entry["nudges"] = int(entry.get("nudges") or 0) + 1
-            entry["sha"] = sha
-            state[str(number)] = entry
-            store_json(state_path("redgate.json"), state)
-
-
-def gate_green(number: int) -> None:
-    """End the red episode of a pull request: a later red gate starts a
-    fresh bound.
-    """
-    with state_lock:
-        state = redgate()
-        if state.pop(str(number), None) is not None:
-            store_json(state_path("redgate.json"), state)
-
-
-def report_redgate_bound(number: int) -> None:
-    """Report that the gate of a pull request stayed red past the nudge bound, and park it."""
-    body = (
-        f"dispatcher: the gate of pull request {number} stayed red after "
-        f"{REDGATE_LIMIT} nudge legs, so no further leg starts on its own. "
-        "jracon: this needs your decision."
-    )
-    log.error("red gate past the bound: %s", body)
-    post_comment(number, body)
-    # the same mark as a wake trip (issue #525): the thread waits for a
-    # person, and the plain prose of that person continues it
-    set_needs_owner(number)
 
 
 # ------------------------------------------------------------------ wake
@@ -3646,8 +3517,6 @@ from events import (  # noqa: E402
     is_watch_command,
     label_diff,
     linked_issue,
-    open_ai_pull_by_ref,
-    open_ai_pull_by_sha,
     open_ai_pull_on_branch,
     post_comment,
     pr_head,
@@ -3662,6 +3531,7 @@ from events import (  # noqa: E402
     route_label_edges,
     set_needs_owner,
 )
+from gates import GREEN_STATE, RED_STATE, gate_green, gate_red  # noqa: E402
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))

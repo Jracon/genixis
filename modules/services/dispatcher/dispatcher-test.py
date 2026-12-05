@@ -498,6 +498,7 @@ common = sys.modules["common"]
 sessions = sys.modules["sessions"]
 runtime = sys.modules["runtime"]
 event_rules = sys.modules["events"]
+gates = sys.modules["gates"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -1480,7 +1481,7 @@ check(
 event_rules.handle_payload("status", status_event("success", "badcafe"), "st-8")
 check(
     "a green gate clears the red episode of the pull request",
-    dispatcher.redgate().get("200") is None,
+    gates.redgate().get("200") is None,
 )
 
 # the workflow run delivery: this forge offers no status event on its
@@ -1555,7 +1556,7 @@ check(
 event_rules.handle_payload("", workflow_run_event("success", "c0ffee"), "wf-3")
 check(
     "a successful workflow run clears the red episode, whatever the event header",
-    dispatcher.redgate().get("203") is None and "wf-3.json" not in events(),
+    gates.redgate().get("203") is None and "wf-3.json" not in events(),
 )
 
 event_rules.handle_payload(
@@ -1619,7 +1620,7 @@ check(
     and spool["wf-recorded.json"]["branch"] == "ai/issue-190"
     and spool["wf-recorded.json"]["entity"] == 227
     and "machine gate of the repository is red" in spool["wf-recorded.json"]["cause"]
-    and dispatcher.redgate().get("227", {}).get("sha")
+    and gates.redgate().get("227", {}).get("sha")
     == "c36619637be06b1acf8e69c546d21472dd0f183b"
     and len(listing_calls(recorded_calls)) == 1
     and not pull_reads(recorded_calls),
@@ -1726,7 +1727,7 @@ dispatcher.poll()
 cursor = dispatcher.load_json(state / "poll-cursor.json", {})
 check(
     "the poll registers a new pull request without a red-gate leg",
-    "201" in cursor.get("prs", []) and dispatcher.redgate().get("201") is None,
+    "201" in cursor.get("prs", []) and gates.redgate().get("201") is None,
 )
 
 head_scenario(201, "ai/issue-78", "bbb222", ci="failure")
