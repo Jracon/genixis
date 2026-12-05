@@ -1,10 +1,10 @@
 """The layer that every module of the dispatcher shares.
 
-The state directory and the JSON helpers that read and write it, the lock
-that guards the state files of one process, and the environment knobs that
-name the forge, the project, and the tools. No one section of the loop owns
-these, so they sit beside the record types (records.py) and every module
-imports what it needs.
+The state directory and the JSON helpers that read and write it live here.
+So do the lock that guards the state files of one process and the knobs
+that name the forge, the project, and the tools. No section of the loop
+owns these alone, so they sit beside the record types (records.py) and
+every module imports what it needs.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ log = logging.getLogger("dispatcher")
 T = TypeVar("T")
 
 # the receiver is threaded, so the state files of one process share this
-# lock; sweeps of other processes share the file lock of SweepLock instead
+# lock. Sweeps of other processes share the file lock of SweepLock instead
 state_lock = threading.Lock()
 
 AGENT_LOGIN = os.environ.get("DISPATCHER_AGENT_LOGIN", "claude-bot")
@@ -33,13 +33,13 @@ PROJECT_BIN = os.environ.get("DISPATCHER_PROJECT_BIN", "project")
 GIT = os.environ.get("DISPATCHER_GIT", "git")
 CLAUDE = os.environ.get("DISPATCHER_CLAUDE", "claude")
 # each spawn runs inside a transient scope of the user manager, so the
-# background-session machinery that the spawn starts (the shared claude
-# daemon and its bg-spare pool, issue #93) lands beside the receiver unit
-# instead of inside its cgroup. --scope runs the command as a direct child
-# that inherits this environment and whose exit code comes back (both per
-# the systemd-run man page), --collect removes the scope when it ends,
-# --quiet keeps the unit banner off stderr, and --expand-environment=no
-# leaves the prompt bytes alone: with --scope, systemd-run itself expands
+# machinery that the spawn starts (the shared claude daemon and its
+# bg-spare pool, issue #93) lands beside the receiver unit instead of
+# inside its cgroup. --scope runs the command as a direct child that
+# inherits this environment, and its exit code comes back (both per the
+# systemd-run man page). --collect removes the scope when it ends.
+# --quiet keeps the unit banner off stderr. --expand-environment=no leaves
+# the prompt bytes alone: with --scope, systemd-run itself expands
 # ${VARIABLE} in the arguments, and a prompt must never depend on that
 SYSTEMD_RUN = os.environ.get("DISPATCHER_SYSTEMD_RUN", "systemd-run")
 
