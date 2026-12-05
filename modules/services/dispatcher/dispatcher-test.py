@@ -499,6 +499,7 @@ sessions = sys.modules["sessions"]
 runtime = sys.modules["runtime"]
 event_rules = sys.modules["events"]
 gates = sys.modules["gates"]
+inflight_mod = sys.modules["inflight"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -719,7 +720,7 @@ loop_comment(35, "please work again", delivery="d1")
 check("the same delivery id is skipped", len(events()) == 1)
 
 dispatcher.sweep()
-entry = dispatcher.inflight().get("ai/issue-35")
+entry = inflight_mod.inflight().get("ai/issue-35")
 spawn_argv = spawns()[0]["argv"]
 check(
     "a sweep spawns the leg and takes the in-flight slot",
@@ -759,7 +760,7 @@ check(
 loop_comment(35, "done, pull request 100 is open", sender=AGENT, delivery="d2")
 check(
     "an agent comment spawns nothing and releases the slot",
-    len(events()) == 0 and "ai/issue-35" not in dispatcher.inflight(),
+    len(events()) == 0 and "ai/issue-35" not in inflight_mod.inflight(),
 )
 check(
     "the release stops the session by its recorded id and reads no listing",
@@ -768,7 +769,7 @@ check(
 
 # an entry that predates the session id (issue #208): the release falls back
 # to the name lookup of issue #144, because `claude stop` accepts no name
-dispatcher.take_slot("ai/issue-35", "live-session", "", 35)
+inflight_mod.take_slot("ai/issue-35", "live-session", "", 35)
 loop_comment(35, "and one more thing", delivery="d3")
 dispatcher.sweep()
 check(
@@ -919,7 +920,7 @@ check(
 )
 
 event_rules.handle_payload("pull_request", pr_event("closed", 100, "ai/issue-35"), "d13")
-inflight = dispatcher.inflight()
+inflight = inflight_mod.inflight()
 check(
     "a closed pull request releases both in-flight entries",
     "ai/issue-35" not in inflight and "ai/review-100" not in inflight,
@@ -940,13 +941,13 @@ check("a pull request without an ai/ head is ignored", len(events()) == 0)
 # a crashed leg: the two-hour ttl drops its entry, and the drop also stops
 # its session, so nothing of the leg keeps running on the host; the entry
 # has no id, so the stop goes through the name fallback
-dispatcher.take_slot("ai/issue-45", "stale-session", "", 45)
-inflight = dispatcher.inflight()
+inflight_mod.take_slot("ai/issue-45", "stale-session", "", 45)
+inflight = inflight_mod.inflight()
 inflight["ai/issue-45"]["since"] = int(time.time()) - 3 * 3600
 dispatcher.store_json(state / "inflight.json", inflight)
 check(
     "the ttl drop of a crashed leg stops its session",
-    dispatcher.claim_slot("ai/issue-45") and ["stop", "bg-stale"] in claude_calls(),
+    inflight_mod.claim_slot("ai/issue-45") and ["stop", "bg-stale"] in claude_calls(),
 )
 
 # the stop call of a release names the id of the session, never its name.
@@ -964,21 +965,21 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
 )
 stops_before = [call for call in claude_calls() if call[:1] == ["stop"]]
 calls_before = len(claude_calls())
-dispatcher.take_slot("ai/issue-50", "dup-session", "bg-50-recorded", 50)
-dispatcher.release_entity(50)
+inflight_mod.take_slot("ai/issue-50", "dup-session", "bg-50-recorded", 50)
+inflight_mod.release_entity(50)
 check(
     "a release of an entry with a recorded id stops by it and reads no listing",
     claude_calls()[calls_before:] == [["stop", "bg-50-recorded"]],
 )
-dispatcher.take_slot("ai/issue-52", "dup-session", "", 52)
-dispatcher.release_entity(52)
+inflight_mod.take_slot("ai/issue-52", "dup-session", "", 52)
+inflight_mod.release_entity(52)
 check(
     "a release of an entry without an id stops only the background id under the name",
     [call for call in claude_calls() if call[:1] == ["stop"]]
     == stops_before + [["stop", "bg-50-recorded"], ["stop", "bg-dup"]],
 )
-dispatcher.take_slot("ai/issue-51", "quiet-session", "", 51)
-dispatcher.release_entity(51)
+inflight_mod.take_slot("ai/issue-51", "quiet-session", "", 51)
+inflight_mod.release_entity(51)
 check(
     "a session name that no background entry holds stops nothing",
     [call for call in claude_calls() if call[:1] == ["stop"]]
@@ -1114,7 +1115,7 @@ write_scenario(
         "pulls": {"100": {"head": {"ref": "ai/issue-35"}}},
     }
 )
-dispatcher.take_slot("ai/issue-35", "live-session", "", 35)
+inflight_mod.take_slot("ai/issue-35", "live-session", "", 35)
 dispatcher.poll()
 cursor = dispatcher.load_json(state / "poll-cursor.json", {})
 check(
@@ -1125,7 +1126,7 @@ check(
 )
 check(
     "an agent comment that the poll reads releases the slot",
-    "ai/issue-35" not in dispatcher.inflight(),
+    "ai/issue-35" not in inflight_mod.inflight(),
 )
 
 scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
@@ -1432,7 +1433,7 @@ check(
 
 # the bound: two red-gate nudge legs per pull request while the gate stays
 # red, then one comment that names jracon, and no further leg on its own
-dispatcher.release_entity(200)  # the closing comment of the first nudge leg
+inflight_mod.release_entity(200)  # the closing comment of the first nudge leg
 head_scenario(200, "ai/issue-77", "feedface")
 event_rules.handle_payload("status", status_event("failure", "feedface"), "st-5")
 check(
@@ -1544,7 +1545,7 @@ check(
     and "do not open a second one" in spawned[-1]["argv"][-1],
 )
 
-dispatcher.release_entity(203)  # the closing comment of the nudge leg
+inflight_mod.release_entity(203)  # the closing comment of the nudge leg
 event_rules.handle_payload("status", status_event("failure", "c0ffee"), "wf-st")
 check(
     "a failure status of the commit that the workflow run already reported starts no leg",
@@ -1866,7 +1867,7 @@ check(
 
 # the worker of pay-1 ends with its closing comment: the release frees the
 # branch for the nudge leg of pay-3
-dispatcher.release_entity(82)
+inflight_mod.release_entity(82)
 event_rules.handle_payload(
     "issue_comment", comment_event(400, "/loop continue here", is_pr=True), "pay-3"
 )
@@ -2959,7 +2960,7 @@ def chained_starts_rows() -> None:
             "adversarial review" in research_prompt_text,
             "--resume" in research_spawn["argv"],
             "--verified-trunk" in research_spawn["argv"],
-            dispatcher.inflight().get("ai/research-146", {}).get("kind"),
+            inflight_mod.inflight().get("ai/research-146", {}).get("kind"),
         )
         == (
             "ai/research-146",
@@ -3001,8 +3002,8 @@ def chained_starts_rows() -> None:
             .startswith(
                 "The research record of issue 146 started this adversarial review"
             ),
-            "ai/research-146" in dispatcher.inflight(),
-            "ai/issue-146" in dispatcher.inflight(),
+            "ai/research-146" in inflight_mod.inflight(),
+            "ai/issue-146" in inflight_mod.inflight(),
             event_rules.breedgate().get("146", {}).get("starts"),
         )
         == ("research-review", "ai/research-146", True, False, True, 2),
@@ -3017,7 +3018,7 @@ def chained_starts_rows() -> None:
             "Attack each approach" in review_prompt_text,
             event_rules.RESEARCH_MARK in review_prompt_text,
             "--resume" in spawns()[-1]["argv"],
-            dispatcher.inflight().get("ai/research-146", {}).get("kind"),
+            inflight_mod.inflight().get("ai/research-146", {}).get("kind"),
         )
         == ("ai/research-146", True, True, False, "research-review"),
     )
@@ -3033,7 +3034,7 @@ def chained_starts_rows() -> None:
         "the marked verdict frees the review entry and chains nothing",
         events().get("brd-5-review.json") is None
         and processed("brd-5-review") is None
-        and "ai/research-146" not in dispatcher.inflight()
+        and "ai/research-146" not in inflight_mod.inflight()
         and event_rules.breedgate().get("146", {}).get("starts") == 2,
     )
 
@@ -3054,8 +3055,8 @@ def chained_starts_rows() -> None:
     dispatcher.sweep()
     check(
         "the transition of a second issue runs research and worker in parallel",
-        "ai/research-147" in dispatcher.inflight()
-        and "ai/issue-147" in dispatcher.inflight(),
+        "ai/research-147" in inflight_mod.inflight()
+        and "ai/issue-147" in inflight_mod.inflight(),
     )
     event_rules.handle_payload(
         "issue_comment",
@@ -3064,8 +3065,8 @@ def chained_starts_rows() -> None:
     )
     check(
         "a plain agent comment frees the worker entry alone",
-        "ai/issue-147" not in dispatcher.inflight()
-        and "ai/research-147" in dispatcher.inflight(),
+        "ai/issue-147" not in inflight_mod.inflight()
+        and "ai/research-147" in inflight_mod.inflight(),
     )
 
     # the bound of the chained starts, the wake bound as the template: a
@@ -3285,7 +3286,7 @@ check(
     and "post the park comment on the issue" in spawned["argv"][-1],
 )
 
-dispatcher.release_entity(130)  # the closing comment of the windowed worker
+inflight_mod.release_entity(130)  # the closing comment of the windowed worker
 event_rules.handle_payload(
     "issue_comment", comment_event(130, "/loop window is prose now", labels=[]), "win-2"
 )
@@ -3349,7 +3350,7 @@ check(
 # word of the body. A /watch comment on the pull request now starts the
 # windowed nudge, and the word window behind a plain loop comment keeps it
 # plain
-dispatcher.release_entity(140)  # the closing comment of the win-4 windowed nudge
+inflight_mod.release_entity(140)  # the closing comment of the win-4 windowed nudge
 event_rules.handle_payload(
     "issue_comment", comment_event(140, "/watch", is_pr=True), "win-5"
 )
@@ -3372,7 +3373,7 @@ check(
     and "Post no park comment on the pull request while you wait"
     in spawned["argv"][-1],
 )
-dispatcher.release_entity(140)  # the closing comment of the win-5 windowed nudge
+inflight_mod.release_entity(140)  # the closing comment of the win-5 windowed nudge
 event_rules.handle_payload(
     "issue_comment",
     comment_event(140, "/loop window is prose now", is_pr=True),
@@ -3387,8 +3388,8 @@ clear_spool()
 
 # the poll fallback reads the variant from the comment body, so the webhook
 # path and the poll path queue the same watched leg
-dispatcher.release_entity(130)  # entity 130 holds no entry: its worker ended above
-dispatcher.release_entity(131)  # the closing comment of the plain worker
+inflight_mod.release_entity(130)  # entity 130 holds no entry: its worker ended above
+inflight_mod.release_entity(131)  # the closing comment of the plain worker
 scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
 scenario["issues_list"] = [{"index": 131}]
 scenario["pulls_list"] = []
@@ -3475,10 +3476,10 @@ check(
 
 # the final comment of the leg releases the in-flight entry, and the record
 # survives the release: a later leg of the branch still finds the session
-dispatcher.release_entity(150)
+inflight_mod.release_entity(150)
 check(
     "the session record survives the release of the in-flight entry",
-    "ai/issue-150" not in dispatcher.inflight()
+    "ai/issue-150" not in inflight_mod.inflight()
     and sessions.branch_sessions().get("ai/issue-150", {}).get("uuid")
     == "uuid-ai-issue-150",
 )
@@ -3495,7 +3496,7 @@ check(
     and "resumes the recorded session" not in fresh["argv"][-1]
     and "first entity read of this leg" in fresh["argv"][-1],
 )
-dispatcher.release_entity(150)
+inflight_mod.release_entity(150)
 
 # with the transcript on disk, the next worker leg of the branch resumes
 write_transcript("uuid-ai-issue-150")
@@ -3512,7 +3513,7 @@ check(
     and "permission rules may have changed" in resumed["argv"][-1],
 )
 stops_before = [call for call in claude_calls() if call[:1] == ["stop"]]
-dispatcher.release_entity(150)
+inflight_mod.release_entity(150)
 check(
     "the release of a resumed leg stops the session of the latest envelope",
     [call for call in claude_calls() if call[:1] == ["stop"]]
@@ -3540,7 +3541,7 @@ check(
     and "cause above" in nudge["argv"][-1]
     and "do not open a second one" in nudge["argv"][-1],
 )
-dispatcher.release_entity(160)
+inflight_mod.release_entity(160)
 
 # a reviewer leg never resumes, and the record of its own branch changes
 # nothing: the reviewer reads independently
@@ -3553,7 +3554,7 @@ check(
     spawns()[-1]["argv"][2] == "ai/review-160"
     and "--resume" not in spawns()[-1]["argv"],
 )
-dispatcher.release_entity(160)  # the verdict comment
+inflight_mod.release_entity(160)  # the verdict comment
 write_transcript("uuid-ai-review-160")  # the record of the review branch is live
 event_rules.handle_payload(
     "pull_request", pr_event("synchronized", 160, "ai/issue-150"), "res-6"
@@ -3564,7 +3565,7 @@ check(
     spawns()[-1]["argv"][2] == "ai/review-160"
     and "--resume" not in spawns()[-1]["argv"],
 )
-dispatcher.release_entity(160)
+inflight_mod.release_entity(160)
 
 # a windowed leg never resumes, whatever the record holds, and its own
 # record keeps the next plain leg fresh: a resumed session keeps its launch
@@ -3577,7 +3578,7 @@ check(
     sessions.branch_sessions().get("ai/issue-151", {}).get("uuid")
     == "uuid-ai-issue-151",
 )
-dispatcher.release_entity(151)
+inflight_mod.release_entity(151)
 write_transcript("uuid-ai-issue-151")
 event_rules.handle_payload(
     "issue_comment", comment_event(151, "/watch", labels=[]), "res-8"
@@ -3588,7 +3589,7 @@ check(
     spawns()[-1]["argv"][2] == "ai/issue-151"
     and "--resume" not in spawns()[-1]["argv"],
 )
-dispatcher.release_entity(151)
+inflight_mod.release_entity(151)
 loop_comment(151, "a plain leg after a windowed one", delivery="res-9")
 dispatcher.sweep()
 plain = spawns()[-1]
@@ -3598,7 +3599,7 @@ check(
     and "--resume" not in plain["argv"]
     and "resumes the recorded session" not in plain["argv"][-1],
 )
-dispatcher.release_entity(151)
+inflight_mod.release_entity(151)
 
 
 # ------------------------------------------------------------- the wake
@@ -3625,7 +3626,7 @@ write_scenario(
         },
     }
 )
-dispatcher.take_slot("ai/review-210", "s-210", "sid-210", 210)
+inflight_mod.take_slot("ai/review-210", "s-210", "sid-210", 210)
 event_rules.handle_payload(
     "issue_comment",
     comment_event(
@@ -3646,7 +3647,7 @@ check(
 )
 check(
     "the verdict wake releases the reviewer entry and spends one wake of the pair",
-    "ai/review-210" not in dispatcher.inflight()
+    "ai/review-210" not in inflight_mod.inflight()
     and ["stop", "sid-210"] in claude_calls()
     and dispatcher.wakegate().get("210-210", {}).get("wakes") == 1,
 )
@@ -3681,7 +3682,7 @@ check(
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-3"
 )
-dispatcher.take_slot("ai/review-210", "s-210b", "sid-210b", 210)
+inflight_mod.take_slot("ai/review-210", "s-210b", "sid-210b", 210)
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-4"
 )
@@ -3694,7 +3695,7 @@ dispatcher.sweep()
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-5"
 )
-dispatcher.take_slot("ai/review-210", "s-210c", "sid-210c", 210)
+inflight_mod.take_slot("ai/review-210", "s-210c", "sid-210c", 210)
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-6"
 )
@@ -3723,7 +3724,7 @@ check(
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-6b"
 )
-dispatcher.take_slot("ai/review-210", "s-210d", "sid-210d", 210)
+inflight_mod.take_slot("ai/review-210", "s-210d", "sid-210d", 210)
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-6c"
 )
@@ -3766,7 +3767,7 @@ dispatcher.sweep()
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-7b"
 )
-dispatcher.take_slot("ai/review-210", "s-210e", "sid-210e", 210)
+inflight_mod.take_slot("ai/review-210", "s-210e", "sid-210e", 210)
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "/wake", sender=AGENT, is_pr=True), "wk-8"
 )
@@ -3797,7 +3798,7 @@ scenario["pulls"]["213"] = {"head": {"ref": "ai/issue-85"}, "body": "Refs #91"}
 write_scenario(scenario)
 clear_spool()
 
-dispatcher.take_slot("ai/issue-81", "s-81", "sid-81", 81)
+inflight_mod.take_slot("ai/issue-81", "s-81", "sid-81", 81)
 event_rules.handle_payload(
     "issue_comment", comment_event(81, "/wake", sender=AGENT), "wk-9"
 )
@@ -3821,7 +3822,7 @@ event_rules.handle_payload(
 )
 
 # a closing keyword names the work of the same branch, so it wakes nothing
-dispatcher.take_slot("ai/issue-84", "s-84", "sid-84", 84)
+inflight_mod.take_slot("ai/issue-84", "s-84", "sid-84", 84)
 event_rules.handle_payload(
     "issue_comment", comment_event(84, "/wake", sender=AGENT), "wk-10"
 )
@@ -3837,7 +3838,7 @@ check(
 )
 
 # an unready target parks through the readiness gate and counts no wake
-dispatcher.take_slot("ai/issue-85", "s-85", "sid-85", 85)
+inflight_mod.take_slot("ai/issue-85", "s-85", "sid-85", 85)
 event_rules.handle_payload(
     "issue_comment", comment_event(85, "/wake", sender=AGENT), "wk-11"
 )
@@ -3853,7 +3854,7 @@ check(
 )
 
 # a wake on a branch without an open pull request has no target
-dispatcher.take_slot("ai/issue-86", "s-86", "sid-86", 86)
+inflight_mod.take_slot("ai/issue-86", "s-86", "sid-86", 86)
 event_rules.handle_payload(
     "issue_comment", comment_event(86, "/wake", sender=AGENT), "wk-12"
 )
@@ -3882,7 +3883,7 @@ scenario["pulls_list"] = [{"index": 214, "head": {"ref": "ai/issue-92"}}]
 scenario["pulls"]["214"] = {"head": {"ref": "ai/issue-92"}, "body": "Refs #93"}
 write_scenario(scenario)
 clear_spool()
-dispatcher.take_slot("ai/issue-92", "s-92", "sid-92", 92)
+inflight_mod.take_slot("ai/issue-92", "s-92", "sid-92", 92)
 dispatcher.poll()
 poll5 = queued_event("poll-5")
 check(
@@ -3901,7 +3902,7 @@ scenario["pulls_list"] = [{"index": 215, "head": {"ref": "ai/issue-92"}}]
 scenario["pulls"]["215"] = {"head": {"ref": "ai/issue-92"}, "body": "Refs #96"}
 write_scenario(scenario)
 clear_spool()
-dispatcher.take_slot("ai/issue-92", "s-92r", "sid-92r", 92)
+inflight_mod.take_slot("ai/issue-92", "s-92r", "sid-92r", 92)
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
     [{"id": "sid-92r", "kind": "background", "state": "done"}]
 )
@@ -3909,8 +3910,8 @@ check(
     "the sweep releases the dead session inside the delivery window",
     all(
         [
-            dispatcher.claim_slot("ai/issue-92"),
-            "ai/issue-92" not in dispatcher.inflight(),
+            inflight_mod.claim_slot("ai/issue-92"),
+            "ai/issue-92" not in inflight_mod.inflight(),
             ["stop", "sid-92r"] in claude_calls(),
         ]
     ),
@@ -3960,12 +3961,12 @@ check(
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
     [{"id": "sid-92s", "kind": "background", "state": "done"}]
 )
-dispatcher.take_slot("ai/issue-92", "s-92s", "sid-92s", 92)
+inflight_mod.take_slot("ai/issue-92", "s-92s", "sid-92s", 92)
 check(
     "the dead-session release parks the freed entry",
-    all([dispatcher.claim_slot("ai/issue-92"), len(dispatcher.wakehold()) == 1]),
+    all([inflight_mod.claim_slot("ai/issue-92"), len(dispatcher.wakehold()) == 1]),
 )
-dispatcher.take_slot("ai/issue-92", "s-92t", "sid-92t", 92)
+inflight_mod.take_slot("ai/issue-92", "s-92t", "sid-92t", 92)
 event_rules.handle_payload(
     "issue_comment", comment_event(92, "/wake", sender=AGENT), "race-3"
 )
@@ -3999,8 +4000,8 @@ check(
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
     [{"id": "sid-92u", "kind": "background", "state": "done"}]
 )
-dispatcher.take_slot("ai/issue-92", "s-92u", "sid-92u", 92)
-dispatcher.claim_slot("ai/issue-92")
+inflight_mod.take_slot("ai/issue-92", "s-92u", "sid-92u", 92)
+inflight_mod.claim_slot("ai/issue-92")
 expired = dispatcher.wakehold()
 expired[0]["since"] = int(time.time()) - dispatcher.WAKE_HOLD - 1
 dispatcher.store_json(state / "wakehold.json", expired)
@@ -4023,7 +4024,7 @@ check(
     ),
 )
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
-dispatcher.release_entity(96)
+inflight_mod.release_entity(96)
 
 # ------------------------------------------- commands and the held threads
 
@@ -4215,7 +4216,7 @@ write_scenario(
         "comments": {"216": [{"id": 31, "author": AGENT, "body": "/wake"}]},
     }
 )
-dispatcher.take_slot("ai/review-216", "s-216", "sid-216", 216)
+inflight_mod.take_slot("ai/review-216", "s-216", "sid-216", 216)
 dispatcher.poll()
 prc = queued_event("poll-prc-31")
 check(
@@ -4395,7 +4396,7 @@ def trunk_rows() -> None:
         and "--from" not in nudge["argv"]
         and "--base" not in nudge["argv"][-1],
     )
-    dispatcher.release_entity(230)
+    inflight_mod.release_entity(230)
 
     code, printed, err = run_prompt("worker", "171")
     check(
@@ -4504,7 +4505,7 @@ def trunk_rows() -> None:
         and "1.0.0/native/trunk" not in recorded["argv"][-1]
         and "--from" not in recorded["argv"],
     )
-    dispatcher.release_entity(231)
+    inflight_mod.release_entity(231)
     scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
     scenario["pulls_list"] = [{"index": 230, "head": {"ref": "ai/issue-170"}}]
     write_scenario(scenario)
@@ -4593,13 +4594,13 @@ dispatcher.sweep()
 check(
     "the in-flight entry of a windowed spawn carries the windowed mark",
     spawns()[-1]["argv"][2] == "ai/issue-66"
-    and dispatcher.inflight().get("ai/issue-66", {}).get("windowed") is True,
+    and inflight_mod.inflight().get("ai/issue-66", {}).get("windowed") is True,
 )
-dispatcher.release_entity(66)
+inflight_mod.release_entity(66)
 
 loop_comment(65, "the first leg", delivery="crash-1")
 dispatcher.sweep()
-entry = dispatcher.inflight().get("ai/issue-65")
+entry = inflight_mod.inflight().get("ai/issue-65")
 check(
     "the in-flight entry of a plain spawn carries no windowed mark",
     entry is not None
@@ -4640,7 +4641,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
     ]
 )
 claude_before = len(claude_calls())
-inflight = dispatcher.inflight()
+inflight = inflight_mod.inflight()
 inflight["ai/issue-65"]["since"] = int(time.time()) - 300
 dispatcher.store_json(state / "inflight.json", inflight)
 dispatcher.sweep()
@@ -4648,11 +4649,11 @@ check(
     "a session that ended with no comment frees the branch inside the ttl",
     len(spawns()) == spawns_before + 1
     and processed("crash-2") is not None
-    and "ai/issue-65" in dispatcher.inflight()
+    and "ai/issue-65" in inflight_mod.inflight()
     and ["agents", "--json", "--all"] in claude_calls()[claude_before:]
     and ["stop", "sid-ai/issue-65"] in claude_calls()[claude_before:],
 )
-dispatcher.release_entity(65)
+inflight_mod.release_entity(65)
 
 # the state words rule the release: a plain leg ends with the turn, so done
 # also releases it; a windowed leg holds on done, because its park question
@@ -4667,13 +4668,13 @@ def holds_entry(listing, windowed=False, session_id="sid-62", unmarked=False):
     unmarked entry carries no windowed key, the shape that the code before
     issue #605 wrote, so its kind is unknown.
     """
-    dispatcher.take_slot("ai/issue-62", "s-62", session_id, 62, windowed)
+    inflight_mod.take_slot("ai/issue-62", "s-62", session_id, 62, windowed)
     if unmarked:
-        inflight = dispatcher.inflight()
+        inflight = inflight_mod.inflight()
         inflight["ai/issue-62"].pop("windowed")
         dispatcher.store_json(state / "inflight.json", inflight)
     os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = listing
-    return not dispatcher.claim_slot("ai/issue-62")
+    return not inflight_mod.claim_slot("ai/issue-62")
 
 
 check(
@@ -4752,7 +4753,7 @@ check(
         unmarked=True,
     ),
 )
-dispatcher.release_inflight("ai/issue-62")
+inflight_mod.release_inflight("ai/issue-62")
 # the matrix above released one dead session per row, and each release parked
 # its entry for the wake of issue #612: no comment of the agent login on
 # entity 62 follows, so the next block starts from an empty hold
@@ -4766,14 +4767,14 @@ comments_before = len([call for call in tea_calls() if call[:2] == ["comments", 
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
     [{"id": "sid-63", "kind": "background", "state": "working"}]
 )
-dispatcher.take_slot("ai/issue-63", "s-63", "sid-63", 63)
+inflight_mod.take_slot("ai/issue-63", "s-63", "sid-63", 63)
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
     code = dispatcher.main(["dispatcher.py", "release", "ai/issue-63"])
 check(
     "the release command frees a held entry at once and stops its session",
     code == 0
-    and "ai/issue-63" not in dispatcher.inflight()
+    and "ai/issue-63" not in inflight_mod.inflight()
     and ["stop", "sid-63"] in claude_calls()
     and "released the entry of ai/issue-63" in out.getvalue()
     and len(spawns()) == spawns_before
@@ -4833,7 +4834,7 @@ def stall_setup(number: int, windowed=False, entity=None) -> Path:
     that pins the entity-less shape passes None.
     """
     branch = f"ai/issue-{number}"
-    dispatcher.take_slot(branch, f"s-{number}", f"sid-{number}", entity, windowed)
+    inflight_mod.take_slot(branch, f"s-{number}", f"sid-{number}", entity, windowed)
     sessions.record_session(branch, f"uuid-ai-issue-{number}", "/nowhere", False)
     return stall_transcript(number, 2000)
 
@@ -4843,7 +4844,7 @@ def holds_stall(number: int, listing: str) -> bool:
     holds, so the grace judged no stall.
     """
     os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = listing
-    return not dispatcher.claim_slot(f"ai/issue-{number}")
+    return not inflight_mod.claim_slot(f"ai/issue-{number}")
 
 
 scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
@@ -4852,7 +4853,7 @@ write_scenario(scenario)
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
     [{"id": "sid-71", "kind": "background", "state": "working"}]
 )
-dispatcher.take_slot("ai/issue-71", "s-71", "sid-71", 71)
+inflight_mod.take_slot("ai/issue-71", "s-71", "sid-71", 71)
 loop_comment(71, "the first command", delivery="stall-1")
 loop_comment(71, "the second command", delivery="stall-2")
 stall_two = processed("stall-2") or {}
@@ -4863,7 +4864,7 @@ check(
         [
             stall_two.get("superseded") is True,
             stall_two.get("superseded_by") == "stall-1",
-            dispatcher.inflight()["ai/issue-71"].get("superseded_deliveries")
+            inflight_mod.inflight()["ai/issue-71"].get("superseded_deliveries")
             == ["stall-2"],
             "delivery stall-2 for branch ai/issue-71 is superseded: the pending "
             "delivery stall-1" in joined_log,
@@ -4884,7 +4885,7 @@ check(
         [
             len(spawns()) == spawns_before + 1,
             processed("stall-1") is not None,
-            dispatcher.inflight()["ai/issue-71"].get("session_id") == "sid-ai/issue-71",
+            inflight_mod.inflight()["ai/issue-71"].get("session_id") == "sid-ai/issue-71",
             ["stop", "sid-71"] in claude_calls()[claude_before:],
             len(posted_comments()) == comments_before + 1,
             stall_body.startswith("dispatcher: the leg session "),
@@ -4898,7 +4899,7 @@ check(
 # the stall report rides the login of the agent: the self-trigger rule of
 # both paths must skip it, because the replacement leg of the entity holds
 # the slot after the same pass, and a release would stop its session
-dispatcher.take_slot("ai/issue-71", "s-71", "sid-71", 71)
+inflight_mod.take_slot("ai/issue-71", "s-71", "sid-71", 71)
 claude_before = len(claude_calls())
 event_rules.handle_payload(
     "issue_comment", comment_event(71, stall_body, sender=AGENT), "stall-3"
@@ -4907,12 +4908,12 @@ check(
     "a stall report that the receiver reads releases nothing and stops no session",
     all(
         [
-            "ai/issue-71" in dispatcher.inflight(),
+            "ai/issue-71" in inflight_mod.inflight(),
             ["stop", "sid-71"] not in claude_calls()[claude_before:],
         ]
     ),
 )
-dispatcher.release_entity(71)
+inflight_mod.release_entity(71)
 
 clear_spool()
 (state / "poll-cursor.json").unlink(missing_ok=True)
@@ -4929,19 +4930,19 @@ write_scenario(
         "pulls": {},
     }
 )
-dispatcher.take_slot("ai/issue-71", "s-71", "sid-71", 71)
+inflight_mod.take_slot("ai/issue-71", "s-71", "sid-71", 71)
 claude_before = len(claude_calls())
 dispatcher.poll()
 check(
     "a stall report that the poll reads releases nothing and stops no session",
     all(
         [
-            "ai/issue-71" in dispatcher.inflight(),
+            "ai/issue-71" in inflight_mod.inflight(),
             ["stop", "sid-71"] not in claude_calls()[claude_before:],
         ]
     ),
 )
-dispatcher.release_entity(71)
+inflight_mod.release_entity(71)
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
 
 stall_setup(72, entity=72)
@@ -4952,9 +4953,9 @@ check(
         72, json.dumps([{"id": "sid-72", "kind": "background", "state": "working"}])
     ),
 )
-dispatcher.release_inflight("ai/issue-72")
+inflight_mod.release_inflight("ai/issue-72")
 
-dispatcher.take_slot("ai/issue-73", "s-73", "sid-73", 73)
+inflight_mod.take_slot("ai/issue-73", "s-73", "sid-73", 73)
 sessions.record_session("ai/issue-73", "uuid-ai-issue-73", "/nowhere", False)
 check(
     "a plain entry whose transcript the read cannot find holds",
@@ -4962,16 +4963,16 @@ check(
         73, json.dumps([{"id": "sid-73", "kind": "background", "state": "working"}])
     ),
 )
-dispatcher.release_inflight("ai/issue-73")
+inflight_mod.release_inflight("ai/issue-73")
 
-dispatcher.take_slot("ai/issue-74", "s-74", "sid-74", 74)
+inflight_mod.take_slot("ai/issue-74", "s-74", "sid-74", 74)
 check(
     "a plain entry whose branch holds no session record holds",
     holds_stall(
         74, json.dumps([{"id": "sid-74", "kind": "background", "state": "working"}])
     ),
 )
-dispatcher.release_inflight("ai/issue-74")
+inflight_mod.release_inflight("ai/issue-74")
 
 stall_setup(75, entity=75)
 check(
@@ -4980,7 +4981,7 @@ check(
         75, json.dumps([{"id": "sid-75", "kind": "background", "state": "blocked"}])
     ),
 )
-dispatcher.release_inflight("ai/issue-75")
+inflight_mod.release_inflight("ai/issue-75")
 
 stall_setup(76, windowed=True, entity=76)
 check(
@@ -4989,10 +4990,10 @@ check(
         76, json.dumps([{"id": "sid-76", "kind": "background", "state": "working"}])
     ),
 )
-dispatcher.release_inflight("ai/issue-76")
+inflight_mod.release_inflight("ai/issue-76")
 
 stall_setup(77, entity=77)
-inflight = dispatcher.inflight()
+inflight = inflight_mod.inflight()
 inflight["ai/issue-77"].pop("windowed")
 dispatcher.store_json(state / "inflight.json", inflight)
 check(
@@ -5001,7 +5002,7 @@ check(
         77, json.dumps([{"id": "sid-77", "kind": "background", "state": "working"}])
     ),
 )
-dispatcher.release_inflight("ai/issue-77")
+inflight_mod.release_inflight("ai/issue-77")
 
 stall_setup(78, entity=None)
 check(
@@ -5010,7 +5011,7 @@ check(
         78, json.dumps([{"id": "sid-78", "kind": "background", "state": "working"}])
     ),
 )
-dispatcher.release_inflight("ai/issue-78")
+inflight_mod.release_inflight("ai/issue-78")
 os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
 
 # --------------------------- the failed stop of a released session (issue 696)
@@ -5019,17 +5020,17 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
 # names the session, the branch, and the entity on the owner surface, and the
 # record holds the session for the exception that a later release names
 os.environ["DISPATCHER_TEST_CLAUDE_STOP_FAIL"] = "sid-89"
-dispatcher.take_slot("ai/issue-89", "s-89", "sid-89", 89)
+inflight_mod.take_slot("ai/issue-89", "s-89", "sid-89", 89)
 comments_before = len(posted_comments())
 claude_before = len(claude_calls())
-dispatcher.release_entity(89)
+inflight_mod.release_entity(89)
 mark_body = posted_comments()[-1]
 recorded = dispatcher.stopfail().get("89", [])
 check(
     "a stop that fails marks the entity with the session, the branch, and the entity",
     all(
         [
-            "ai/issue-89" not in dispatcher.inflight(),
+            "ai/issue-89" not in inflight_mod.inflight(),
             ["stop", "sid-89"] in claude_calls()[claude_before:],
             len(posted_comments()) == comments_before + 1,
             mark_body.startswith("dispatcher: the stop of a leg session "),
@@ -5048,7 +5049,7 @@ check(
 # the entity names the exception, so the stop of the successor is silent no
 # more
 os.environ["DISPATCHER_TEST_CLAUDE_STOP_FAIL"] = ""
-dispatcher.take_slot("ai/issue-89", "s-89b", "sid-89b", 89)
+inflight_mod.take_slot("ai/issue-89", "s-89b", "sid-89b", 89)
 comments_before = len(posted_comments())
 claude_before = len(claude_calls())
 event_rules.handle_payload(
@@ -5061,7 +5062,7 @@ check(
     "the late comment of a released session names the release of the successor",
     all(
         [
-            "ai/issue-89" not in dispatcher.inflight(),
+            "ai/issue-89" not in inflight_mod.inflight(),
             ["stop", "sid-89b"] in claude_calls()[claude_before:],
             len(posted_comments()) == comments_before + 1,
             naming_body.startswith("dispatcher: the stop of a leg session "),
@@ -5075,7 +5076,7 @@ check(
 # both reports of the dispatcher ride the login of the agent: the self-trigger
 # rule of both paths must skip them, because the successor leg of the entity
 # holds the slot, and a release would stop its session
-dispatcher.take_slot("ai/issue-89", "s-89c", "sid-89c", 89)
+inflight_mod.take_slot("ai/issue-89", "s-89c", "sid-89c", 89)
 claude_before = len(claude_calls())
 event_rules.handle_payload(
     "issue_comment", comment_event(89, mark_body, sender=AGENT), "stopfail-2"
@@ -5084,12 +5085,12 @@ check(
     "a stop-failure report that the receiver reads releases nothing and stops no session",
     all(
         [
-            "ai/issue-89" in dispatcher.inflight(),
+            "ai/issue-89" in inflight_mod.inflight(),
             ["stop", "sid-89c"] not in claude_calls()[claude_before:],
         ]
     ),
 )
-dispatcher.release_entity(89)
+inflight_mod.release_entity(89)
 
 clear_spool()
 (state / "poll-cursor.json").unlink(missing_ok=True)
@@ -5106,19 +5107,19 @@ write_scenario(
         "pulls": {},
     }
 )
-dispatcher.take_slot("ai/issue-89", "s-89d", "sid-89d", 89)
+inflight_mod.take_slot("ai/issue-89", "s-89d", "sid-89d", 89)
 claude_before = len(claude_calls())
 dispatcher.poll()
 check(
     "a stop-failure report that the poll reads releases nothing and stops no session",
     all(
         [
-            "ai/issue-89" in dispatcher.inflight(),
+            "ai/issue-89" in inflight_mod.inflight(),
             ["stop", "sid-89d"] not in claude_calls()[claude_before:],
         ]
     ),
 )
-dispatcher.release_entity(89)
+inflight_mod.release_entity(89)
 
 # a record past the window answers nothing: the release of an entry runs with
 # no exception named, and the read prunes the expired record, the shape of a
@@ -5136,14 +5137,14 @@ dispatcher.store_json(
         ]
     },
 )
-dispatcher.take_slot("ai/issue-89", "s-89e", "sid-89e", 89)
+inflight_mod.take_slot("ai/issue-89", "s-89e", "sid-89e", 89)
 comments_before = len(posted_comments())
-dispatcher.release_entity(89)
+inflight_mod.release_entity(89)
 check(
     "a stop-failure record past the window names no release and prunes on the read",
     all(
         [
-            "ai/issue-89" not in dispatcher.inflight(),
+            "ai/issue-89" not in inflight_mod.inflight(),
             len(posted_comments()) == comments_before,
             dispatcher.stopfail() == {},
         ]
@@ -5153,16 +5154,16 @@ check(
 # an entry that names no entity comments nothing and records nothing: the
 # journal alone holds the failure, the same shape as the stall report
 os.environ["DISPATCHER_TEST_CLAUDE_STOP_FAIL"] = "sid-94"
-dispatcher.take_slot("ai/issue-94", "s-94", "sid-94", None)
+inflight_mod.take_slot("ai/issue-94", "s-94", "sid-94", None)
 comments_before = len(posted_comments())
 claude_before = len(claude_calls())
-dispatcher.release_inflight("ai/issue-94")
+inflight_mod.release_inflight("ai/issue-94")
 joined_log = " ".join(log_messages)
 check(
     "a stop failure of an entry that names no entity stays in the journal alone",
     all(
         [
-            "ai/issue-94" not in dispatcher.inflight(),
+            "ai/issue-94" not in inflight_mod.inflight(),
             ["stop", "sid-94"] in claude_calls()[claude_before:],
             len(posted_comments()) == comments_before,
             dispatcher.stopfail() == {},
@@ -5236,7 +5237,7 @@ check(
 tier_state = home / "projects" / "genixis-test" / ".claude-legs" / "ai-issue-70"
 tier_config = tier_state / "config"
 request = json.loads((tier_state / "request.json").read_text(encoding="utf-8"))
-entry = dispatcher.inflight().get("ai/issue-70") or {}
+entry = inflight_mod.inflight().get("ai/issue-70") or {}
 tier_units = entry.get("units") or []
 check(
     "the spawn writes its envelope to the leg state and records the runtime",
@@ -5335,7 +5336,7 @@ check(
 # system manager, where the log holds the pre-spawn stop and the two starts
 # of the spawn beside the stops of the release
 claude_calls_before = len(claude_calls())
-dispatcher.release_entity(70)
+inflight_mod.release_entity(70)
 tier_stops = read_log(systemctl_log)[3:]
 check(
     "the release of a tier leg stops the session and the supervisor of its instance and ends its units",
@@ -5368,7 +5369,7 @@ check(
     "the resume spawn of a tier leg relinks its socket directory",
     tier_link.is_symlink() and Path(os.readlink(tier_link)) == tier_socket_target,
 )
-dispatcher.release_entity(70)
+inflight_mod.release_entity(70)
 
 # the release removes the link of the leg from the daemon root, after the
 # daemon stop that itself speaks through the link, and a link that names
@@ -5532,7 +5533,7 @@ check(
     and (stale_agent_state / "spawn.out").is_file()
     and processed("tier-5") is not None,
 )
-dispatcher.release_entity(678)
+inflight_mod.release_entity(678)
 
 # the retry of a tier spawn over a live instance (issue 652): the cgroup
 # exit type of the leg template keeps the unit active while one process of
@@ -5567,7 +5568,7 @@ check(
     and retry_calls[4] == ["start", "leg-unit-genixistest@ai-issue-74"]
     and processed("tier-3") is not None,
 )
-dispatcher.release_entity(74)
+inflight_mod.release_entity(74)
 
 # the corner of the clear (issue 652): a stop that the system manager
 # denies leaves the instance active, so the start of the retry runs
@@ -5840,7 +5841,7 @@ check(
     and "The spawn itself failed" in first_body
     and "sid-old" not in first_body
     and (leftover_state / "spawn.out").read_text(encoding="utf-8") == ""
-    and dispatcher.inflight().get("ai/issue-76") is None
+    and inflight_mod.inflight().get("ai/issue-76") is None
     and (state / "failed" / "tier-10.json").exists(),
 )
 
