@@ -76,6 +76,7 @@ A workaround without a record is a defect. A stated design without a reason is a
     c. Why: the record shape of item 10.
     d. Enable: a change can cite the statement.
     e. Use: the owner walks the steps with no code open.
+14. The register of a comment sentence, a sentence of a code comment or a docstring, follows the function of the sentence. A sentence that explains reads as conventional English under the sentence-rule core of the `technical-english` skill. A sentence that instructs, rules, or states a contract follows the full rule set of that skill. The deciding test of that skill places each sentence in one register, and the record of the law sits in docs/adr/comment-register-by-function.md. Standing comments migrate per module, and each new sentence follows this item at once.
 
 ## Criteria Map
 
