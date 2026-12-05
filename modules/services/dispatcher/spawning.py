@@ -163,7 +163,7 @@ def refresh_clone() -> bool:
     older than the origin of the serving trunk, and nothing reported it, so
     the sweep verifies the base itself: no fetch, no spawn. The fetch also
     gives the reviewer branch the fresh tip it points at. The retries
-    follow the spawn schedule, so a short outage costs no leg; an outage
+    follow the spawn schedule, so a short outage costs no leg. An outage
     that outlasts them fails the event loudly instead.
     """
     main = main_clone()
@@ -1182,7 +1182,7 @@ def spawn_tier_leg(
     and one branch holds one leg at a time (claim_slot). The forking type
     and the cgroup exit type of the template make the unit outlive the
     spawn: the initial process exits after the envelope, and the
-    supervisor of the leg and its sessions stay in the cgroup; the unit
+    supervisor of the leg and its sessions stay in the cgroup. The unit
     ends when the last process leaves (systemd.service(5), ExitType=).
     The stdout and stderr of the unit land in files of the leg state,
     because the envelope carries the exit code in meta, so the file
@@ -1266,7 +1266,7 @@ def build_spawn_args(
     cannot name a trunk passes no base, so the spawn keeps its own guard. A
     nudge branch exists already, rule 6 prepares the reviewer branch, and
     the research-review branch of an issue exists through the research leg
-    that ran on it, so none of the three names a base; on the worktree of an
+    that ran on it, so none of the three names a base. On the worktree of an
     existing branch the tool applies no base, so the flag of a refinement
     branch is inert there.
     """
@@ -1302,7 +1302,7 @@ def spawn_leg(
 ) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str]:
     """Run project spawn --headless and parse the phase 3 envelope, and
     answer (code, envelope, runtime, failure_cause). Exit codes 11 and 12
-    are retried with a delay; every other failure goes back to the caller,
+    are retried with a delay. Every other failure goes back to the caller,
     which comments on the entity. The failure_cause is the empty string
     when an envelope answered — the envelope phases report their own error
     codes — and otherwise names the phase that failed and its error line,
@@ -1437,7 +1437,7 @@ def run_spawn(
     command: list[str], branch: str, stdout_file: str = "", stderr_file: str = ""
 ) -> tuple[int, SpawnEnvelope | None, str]:
     """Run one spawn command and parse its envelope. The plain scope pipes
-    the envelope and the exit code of the spawn back; the sandboxed unit of
+    the envelope and the exit code of the spawn back. The sandboxed unit of
     the tier (issue 607) writes both to files of the leg state, because the
     start job of a forking service returns when the initial process exits
     and the envelope carries the true exit code in meta.exit_code, exactly
@@ -1470,7 +1470,7 @@ def run_spawn(
     stdout_text = spawn_stdout_text(result, stdout_file)
     envelope = parse_spawn_envelope(stdout_text)
     if stdout_file:
-        # the exit code of the spawn lives in the envelope; a lost envelope
+        # the exit code of the spawn lives in the envelope. A lost envelope
         # names no code, so the caller reads a plain failure
         meta: EnvelopeMeta = (envelope or {}).get("meta") or {}
         exit_code = meta.get("exit_code")
@@ -1499,7 +1499,7 @@ def report_failure(
     cause: str = "",
 ) -> None:
     """One failure comment on the entity. The detail carries the error code
-    of an envelope that answered; the cause carries the phase that failed
+    of an envelope that answered. The cause carries the phase that failed
     and its error line when the spawn died before the envelope (issue 621).
     """
     detail = ""
