@@ -27,7 +27,7 @@ type sessionArgs struct {
 	identity       string
 	printSettings  bool
 	// target and remoteDir are set when the dir argument delegates over
-	// ssh; the rest of the flow runs on the remote host instead.
+	// ssh. The rest of the flow runs on the remote host instead.
 	target    string
 	remoteDir string
 }
@@ -39,15 +39,15 @@ type sessionResult struct {
 	// session names a headless background session.
 	session string
 	// sessionID is the id that `claude --bg` printed for a headless
-	// session. `claude attach` and `claude stop` take it, and it names one
-	// session alone: a stopped session stays listed under its name for
-	// about an hour, so the name of a re-looped leg can name two sessions
+	// session. `claude attach` and `claude stop` take it, and it names
+	// exactly one session. A stopped session stays listed under its name
+	// for about an hour. The name of a re-looped leg can name two sessions,
 	// and the id is the only handle that cannot pick the wrong one
 	// (issue #208).
 	sessionID string
 	// sessionUUID is the full session UUID of a headless session, read from
 	// the session listing. `claude --resume` takes it, and it is the one
-	// handle that continues a stopped session under its own id: the id that
+	// handle that continues a stopped session under its own id. The id that
 	// `claude --bg` prints is the short form, and the harness accepts the
 	// UUID alone (issue #524).
 	sessionUUID string
@@ -132,8 +132,8 @@ func cmdSession(action string, argv []string, stdout, stderr io.Writer) spec.Exi
 }
 
 // reportSession turns the outcome of a session command into the plain-text
-// or the envelope form. The machine switch and the warning print stay here;
-// the envelope itself comes from emitEnvelope.
+// or the envelope form. The machine switch and the warning print stay here.
+// The envelope itself comes from emitEnvelope.
 func reportSession(action string, machine bool, stdout, stderr io.Writer, started time.Time, result *sessionResult, err *toolError) spec.ExitCode {
 	var warnings []spec.Warning
 	var data any
@@ -181,10 +181,10 @@ func validateSessionArgs(action string, args *sessionArgs, positionals []string)
 		return errArg("add starts no session, so it takes no --headless")
 	}
 	// a resumed session keeps its launch flags, the permission mode among
-	// them (issue #524), so the resume belongs to the headless route alone:
-	// the watched mode of a windowed route may never reach a session that a
-	// plain leg started under a denying mode, and an open window runs
-	// interactive, with no session of the branch to continue
+	// them (issue #524), so the resume belongs to the headless route alone.
+	// The watched mode of a windowed route may never reach a session that a
+	// plain leg started under a denying mode. An open window runs
+	// interactive, with no session of the branch to continue.
 	if args.resume != "" && action != "spawn" {
 		return errArg("%s starts no headless session, so it takes no --resume", action)
 	}
@@ -193,8 +193,8 @@ func validateSessionArgs(action string, args *sessionArgs, positionals []string)
 	}
 	// --verified-trunk (issue #637) asserts a base that the caller verified
 	// against origin with its own fetch: the dispatcher sweep does so before
-	// every spawn. spawn alone takes it, because add and open run for a person
-	// whose own fetch answers
+	// every spawn. spawn alone takes it, because a person runs add and open
+	// and fetches on their own.
 	if args.verifiedTrunk != "" && action != "spawn" {
 		return errArg("%s takes no --verified-trunk; spawn alone asserts a base the caller verified", action)
 	}

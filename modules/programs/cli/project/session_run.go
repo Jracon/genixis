@@ -20,16 +20,16 @@ import (
 func runSession(action string, args *sessionArgs, positionals []string, stdout, stderr io.Writer) (*sessionResult, *toolError) {
 	result := &sessionResult{}
 	// a spawn without --plan inherits the plan of the session that runs it,
-	// which PROJECT_PLAN in the environment names; --plan none starts no
-	// plan, and the empty PROJECT_PLAN it writes stops a child of that
-	// session from inheriting one
+	// which PROJECT_PLAN in the environment names. The --plan none value
+	// starts no plan, and the empty PROJECT_PLAN it writes stops a child of
+	// that session from inheriting one
 	if args.plan == "" && action == "spawn" && os.Getenv("PROJECT_PLAN") != "" {
 		args.plan = os.Getenv("PROJECT_PLAN")
 		args.planFlag = args.plan
 	}
 
 	// scp-style delegation: user@host:<dir> runs on that host over ssh.
-	// Only open and spawn delegate; the remote form needs an existing
+	// Only open and spawn delegate. The remote form needs an existing
 	// project, because the questions below have no terminal to answer them.
 	if len(positionals) > 0 {
 		if hostPart, dir, ok := delegationForm(positionals[0]); ok {
@@ -54,7 +54,7 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 	// the memory gate (issue 267): a spawn starts a session that fills host
 	// memory, and a spawn refused here leaves no worktree behind. The gate
 	// sits after the delegation, so a delegated spawn reads the memory of the
-	// host that runs the session, and a --print-settings probe, which starts
+	// host that runs the session. A --print-settings probe, which starts
 	// nothing, passes without a read.
 	if action == "spawn" && !args.printSettings {
 		if err := memoryGate("spawn"); err != nil {
@@ -62,8 +62,9 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		}
 	}
 
-	// plan resolution: the empty value means no plan; none is reserved and
-	// starts no plan, so a plan file named none is not reachable
+	// plan resolution: the empty value means no plan. The value none is
+	// reserved and starts no plan, so a plan file named none is not
+	// reachable
 	planName := ""
 	var plan *settings.Plan
 	if args.plan != "" && args.plan != "none" {
@@ -164,7 +165,7 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 	}
 	memoryDir := filepath.Join(dir, ".claude", "memory")
 
-	// --print-settings answers the settings value on stdout and stops before
+	// --print-settings prints the settings value on stdout and stops before
 	// any session starts: every path below builds its settings and then asks
 	// this one question
 	settingsExit := func(claudeArgs []string) bool {
@@ -190,8 +191,8 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		return result, nil
 	}
 
-	// the claim: an existing worktree of the branch wins; else
-	// <dir>/<name>, the branch with / as - unless --as names one
+	// the claim: an existing worktree of the branch wins. Else the path is
+	// <dir>/<name>, the branch with / as -, unless --as names one
 	worktrees, err := gitBackend.Worktrees(mainDir)
 	if err != nil {
 		return nil, wrapGeneral(err)
@@ -205,12 +206,12 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		tree = filepath.Join(dir, name)
 	}
 
-	// the identity of the leg, resolved before anything is claimed: a
+	// the identity of the leg, resolved before anything is claimed. A
 	// repository whose settings resolve an ssh command beside the one that
-	// the environment already holds refuses here, and the refusal leaves no
+	// the environment already holds refuses here. The refusal leaves no
 	// worktree behind (issue 766). The refusal is a permission denial,
 	// because only the owner can remove the legacy env block of the served
-	// repository, and a retry would hit the same conflict.
+	// repository. A retry would hit the same conflict.
 	legIdentity, idErr := identity.Resolve(gitBackend, mainDir, args.identity)
 	if idErr != nil {
 		var conflict *identity.TransportConflictError
@@ -232,7 +233,7 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 	}
 	result.claim = coord.Claim{Branch: branch, Worktree: tree}
 
-	// the identity is also applied to a worktree that already exists: git
+	// the identity is also applied to a worktree that already exists. Git
 	// then applies it to every process in the worktree, not only to the
 	// shells that the agent session starts
 	if err := identity.Apply(gitBackend, mainDir, tree, legIdentity); err != nil {
@@ -244,7 +245,7 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 	}
 
 	// main/.git is outside the worktree, so the agent's reads of its own
-	// git metadata would prompt: allow every entry there (as found now) but
+	// git metadata would prompt. Allow every entry there (as found now) but
 	// other worktrees' metadata, and deny edits
 	gitDir, err := runCmd(tree, nil, "git", "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -266,9 +267,10 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		}
 		if args.resume != "" {
 			// claude --resume <uuid> --bg continues the session under its own
-			// id, or starts a copy under a new id with one note line (harness
-			// build 2.1.257 or newer); the session keeps its launch flags, so
-			// the settings and the mode ride along as they were (issue #524)
+			// id. It can also start a copy under a new id with one note line
+			// (harness build 2.1.257 or newer). The session keeps its launch
+			// flags, so the settings and the mode ride along as they were
+			// (issue #524)
 			claudeArgs = append(claudeArgs, "--resume", args.resume)
 		}
 		if !args.headless {

@@ -10,9 +10,9 @@ import (
 
 // spawnWindowDiag is the first line that a windowed spawn prints. It names
 // the tmux session that ideBuild creates, which is sessionName of the
-// project, never the raw project name: a name that holds a tmux target
-// separator would name a session that no spawn created, and a name that
-// holds a shell byte would break the pasted attach hints (issue #382).
+// project, never the raw project name. A name that holds a tmux target
+// separator would name a session that no spawn created. A name that holds
+// a shell byte would break the pasted attach hints (issue #382).
 func spawnWindowDiag(branch, project string) string {
 	return fmt.Sprintf("ide window %q in tmux session %q", branch, sessionName(project))
 }
@@ -39,7 +39,7 @@ func spawnWindowed(stderr io.Writer, result *sessionResult, project, tree, branc
 
 // spawnHeadless starts the session in the background and opens the view
 // window of the leg (see legview.go). A background session cannot ask for
-// permission, so it waits at every prompt; the forge hook denies a forge
+// permission, so it waits at every prompt. The forge hook denies a forge
 // command that it would ask about.
 func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branch string, claudeArgs []string, prompt string) (*sessionResult, *toolError) {
 	if !commandExists("claude") {
@@ -48,7 +48,7 @@ func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branc
 	if !argsHasPermissionMode(claudeArgs) {
 		warn(result, "NO_PERMISSION_MODE", "no --permission-mode, so the session waits at every permission prompt")
 	}
-	// run from the worktree, and in its direnv environment when that's
+	// run from the worktree, and in its direnv environment when that is
 	// allowed
 	runArgs := append([]string{"--bg", "--name", project + ": " + branch}, claudeArgs...)
 	runArgs = append(runArgs, "--", prompt)
@@ -63,8 +63,8 @@ func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branc
 	// `claude --bg` prints the id of the session on its way out, and that id
 	// is the one handle that attaches and stops exactly this session (issue
 	// #208). The print names no stream the docs pin, so both streams land in
-	// one buffer, and the whole output still reaches stderr after the run,
-	// as the machine contract keeps it (see docs/project.md).
+	// one buffer. The whole output still reaches stderr after the run, as
+	// the machine contract keeps it (see docs/project.md).
 	var output bytes.Buffer
 	cmd.Stdout = &output
 	cmd.Stderr = &output
@@ -84,8 +84,8 @@ func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branc
 	}
 	printfDiag(stderr, "session %q (claude attach %q)", result.session, legViewTarget(result.session, result.sessionID))
 	// the window needs the running session, so it opens after the start:
-	// one view window in the tmux session of the project, which a failure
-	// here never costs the leg (see legview.go)
+	// one view window in the tmux session of the project. A failure here
+	// never costs the leg (see legview.go)
 	legViewWindow(stderr, project, tree, branch, result.session, result.sessionID)
 	return result, nil
 }

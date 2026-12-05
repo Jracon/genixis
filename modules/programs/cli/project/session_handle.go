@@ -16,12 +16,12 @@ import (
 //	  claude logs 7c5dcf5d      show recent output
 //	  claude stop 7c5dcf5d      stop this session
 //
-// The first line names the id between two " · " separators; the name
+// The first line names the id between two " · " separators. The name
 // segment at the end is absent without --name, and a "Starting background
 // service" line can sit above the block. The attach hint names the id a
 // second time, so it serves as the second anchor when the first line
 // drifts. A candidate counts only when a pane command can quote it as one
-// word. An output that holds no anchor answers "", and the caller falls
+// word. An output that holds no anchor returns "", and the caller falls
 // back to the session name (issue #208).
 func parseSessionID(output string) string {
 	for _, line := range strings.Split(output, "\n") {
@@ -52,11 +52,11 @@ func paneWord(word string) bool {
 // (the harness docs, agent view, "List sessions as JSON"): `id`, the short
 // form that `claude --bg` prints and that attach, logs, and stop take, and
 // `sessionId`, the full session UUID that `claude --resume` alone accepts.
-// The short id matches first; the session name serves when claude printed no
-// id, because the spawn always passes --name. A listing that fails, holds no
-// JSON, or names neither handle answers "", the caller warns, and the
-// envelope carries no uuid: a session that no leg can resume loses nothing
-// else.
+// The short id matches first. The session name matches when claude printed
+// no id, because the spawn always passes --name. A listing that fails,
+// holds no JSON, or names neither handle gives "". The caller warns, and
+// the envelope carries no uuid: a session that no leg can resume loses
+// nothing else.
 func sessionUUIDOf(session, sessionID string) string {
 	if session == "" && sessionID == "" {
 		return ""

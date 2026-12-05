@@ -15,7 +15,7 @@ import (
 // origin, and the claim then fetches nothing and records no projectBase
 // (issue #637). A fetch with a limit brings in what was merged upstream since
 // main was last pulled. A spawn whose fetch fails refuses a new branch
-// from the default branch: a leg must not start on a base that may be
+// from the default branch. A leg must not start on a base that may be
 // older than origin main (issue #100).
 func acquireClaim(action, dir, mainDir, tree, branch string, args *sessionArgs, here string, result *sessionResult) (coord.Claim, *toolError) {
 	base := gitBackend.DefaultBranch(mainDir)
@@ -34,8 +34,8 @@ func acquireClaim(action, dir, mainDir, tree, branch string, args *sessionArgs, 
 	if verified != "" {
 		// --verified-trunk (issue #637): the caller asserts that it verified
 		// this trunk against origin outside this process, so the claim runs
-		// no fetch of its own. Inside a sandbox tier no key answers the
-		// fetch, and it fails by design (issue #607), so the dispatcher
+		// no fetch of its own. Inside a sandbox tier no key can run the
+		// fetch, and it fails by design (issue #607). The dispatcher then
 		// names the trunk its sweep verified (rule 4 of its README). The
 		// remote ref wins over the local branch, because the caller verified
 		// the origin tip. No projectBase is recorded: the forge hook asks on
@@ -58,18 +58,19 @@ func acquireClaim(action, dir, mainDir, tree, branch string, args *sessionArgs, 
 				return coord.Claim{}, errNotFound("no branch %s to start from", from)
 			}
 		}
-		// fetch so a new branch starts from what's been merged upstream since
-		// main was last pulled; the timeout covers remotes that are only
-		// reachable from some networks
+		// fetch so a new branch starts from what has been merged upstream
+		// since main was last pulled. The timeout covers remotes that are
+		// only reachable from some networks
 		fetched := gitBackend.Fetch(mainDir, false, 10*time.Second)
 		if fetched.TimedOut || fetched.Err != nil {
 			// a spawn starts a leg that works unattended, and a failed fetch
-			// means local main may be older than origin main: a leg on such a
-			// base works on problems that main already solved, so the spawn
-			// fails loudly instead (exit 12, which the dispatcher retries).
-			// A branch that already exists continues its own work, and --from
-			// names a base the caller chose, so neither depends on the fetch.
-			// open and add keep the fallback: a person reads the warning.
+			// means local main may be older than origin main. A leg on such
+			// a base works on problems that main already solved, so the
+			// spawn fails loudly instead (exit 12, which the dispatcher
+			// retries). A branch that already exists continues its own work,
+			// and --from names a base the caller chose, so neither depends
+			// on the fetch. open and add keep the fallback: a person reads
+			// the warning.
 			if action == "spawn" && from == "" &&
 				!gitBackend.RefExists(mainDir, "refs/heads/"+branch) &&
 				!gitBackend.RefExists(mainDir, "refs/remotes/origin/"+branch) {
@@ -103,8 +104,8 @@ func acquireClaim(action, dir, mainDir, tree, branch string, args *sessionArgs, 
 	}
 
 	// an .envrc that matches main's is as trusted as main's: allow it, so
-	// the environment loads without a manual `direnv allow` (a branch that
-	// edits .envrc still needs one)
+	// the environment loads without a manual `direnv allow`. A branch that
+	// edits .envrc still needs one
 	setupWorktree(mainDir, dir, tree)
 	return coord.Claim{Branch: branch, Worktree: tree}, nil
 }

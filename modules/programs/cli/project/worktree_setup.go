@@ -11,7 +11,7 @@ import (
 type envrcState int
 
 const (
-	// envrcAbsent: no direnv on PATH, or no .envrc; the environment plays
+	// envrcAbsent: no direnv on PATH, or no .envrc. The environment plays
 	// no part in what happens next
 	envrcAbsent envrcState = iota
 	// envrcAllowed: an .envrc exists and direnv holds it allowed
@@ -44,7 +44,7 @@ func envrcStateOf(dir string) envrcState {
 // into the tree (see includes.go).
 func setupWorktree(mainDir, dir, tree string) {
 	// filesEqual already asks for both .envrc files: a worktree .envrc that
-	// matches main's can only be the same content, and the allowed state of
+	// matches main's can only be the same content. The allowed state of
 	// main's own .envrc carries over (a branch that edits .envrc still
 	// needs a manual allow)
 	if filesEqual(filepath.Join(tree, ".envrc"), filepath.Join(mainDir, ".envrc")) && envrcStateOf(mainDir) == envrcAllowed {
