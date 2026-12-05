@@ -1232,10 +1232,7 @@ def report_breed_bound(entity: int) -> None:
 
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
-# of the module body would read a partially initialized sibling. While the
-# split of issue 801 runs, the spawn reads still live in dispatcher.py, and
-# the move of spawning retrargets the borrow at its new module
-from dispatcher import tea_read  # noqa: E402
+# of the module body would read a partially initialized sibling
 from gates import gate_delivery, gate_green  # noqa: E402
 from inflight import (  # noqa: E402
     STALL_MARK,
@@ -1245,6 +1242,7 @@ from inflight import (  # noqa: E402
     release_inflight,
     research_record_comment,
 )
+from spawning import tea_read  # noqa: E402
 from wake import (  # noqa: E402
     STOPFAIL_MARK,
     WAKE_COMMAND,

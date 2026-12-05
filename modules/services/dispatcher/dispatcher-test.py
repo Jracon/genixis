@@ -501,6 +501,7 @@ event_rules = sys.modules["events"]
 gates = sys.modules["gates"]
 inflight_mod = sys.modules["inflight"]
 wake_mod = sys.modules["wake"]
+spawning = sys.modules["spawning"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -1930,7 +1931,7 @@ sentence = subprocess.run(
 check(
     "the stub feeds the sentence of the empty set and the read answers the empty list",
     sentence.strip() == "No comments found"
-    and dispatcher.tea_read("comments", "list", "402") == [],
+    and spawning.tea_read("comments", "list", "402") == [],
 )
 event_rules.handle_payload(
     "pull_request", pr_event("opened", 402, "ai/issue-82", "Closes #82"), "pay-4b"

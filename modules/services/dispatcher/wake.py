@@ -425,10 +425,7 @@ def report_no_wake(entity: int, reason: str) -> None:
 
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
-# of the module body would read a partially initialized sibling. While the
-# split of issue 801 runs, the spawn reads still live in dispatcher.py, and
-# the move of spawning retrargets the borrow at its new module
-from dispatcher import tea_read  # noqa: E402
+# of the module body would read a partially initialized sibling
 from events import (  # noqa: E402
     AI_PREFIX,
     REVIEWER_PREFIX,
@@ -442,3 +439,4 @@ from events import (  # noqa: E402
     refs_issue,
     set_needs_owner,
 )
+from spawning import tea_read  # noqa: E402

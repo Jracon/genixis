@@ -26,6 +26,17 @@ state_lock = threading.Lock()
 
 AGENT_LOGIN = os.environ.get("DISPATCHER_AGENT_LOGIN", "claude-bot")
 REPO = os.environ.get("DISPATCHER_REPO", "jracon/genixis")
+# the marker of the instance that serves this repository (issue 773): one
+# instance serves one repository (machine decision 25), and this repository
+# is the repository of the factory itself. The prompts of this instance
+# alone name the machine gate commands of this repository. The prompts of
+# every other instance name no gate command of genixis, because a produced
+# project gates its legs with the commands of the project, which the
+# factory skill rules and the AGENTS.md of the project names. The prompts
+# read no gate command from the project, so a produced project that wants
+# its gates named in the leg prompt has no route today (machine decision
+# 41 of the README)
+FACTORY_REPO = REPO == "jracon/genixis"
 PROJECT_DIR = os.environ.get("DISPATCHER_PROJECT", "genixis")
 
 TEA = os.environ.get("DISPATCHER_TEA", "tea")
