@@ -79,8 +79,38 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TypeVar
+
+# the record types of the state directory sit beside this file, so the
+# runtime import resolves through the script directory. The type gate
+# resolves no sibling import in its invocation shape, and the ignore holds
+# the one unresolved edge: the checker still reads records.py itself, and
+# the names below carry the shapes that the module defines
+from records import (  # pyright: ignore[reportMissingImports]
+    BreedgateState,
+    EnvelopeMeta,
+    EventRecord,
+    InflightEntry,
+    InflightState,
+    LabelRecord,
+    LabelsState,
+    LegRuntime,
+    LinkState,
+    PaceRecord,
+    PollCursor,
+    RedgateState,
+    SessionsState,
+    SpawnEnvelope,
+    SpawnRequest,
+    StopfailRecord,
+    StopfailState,
+    WakegateState,
+    WakeholdState,
+)
 
 log = logging.getLogger("dispatcher")
+
+T = TypeVar("T")
 
 # the receiver is threaded, so the state files of one process share this
 # lock; sweeps of other processes share the file lock of SweepLock instead
@@ -348,7 +378,7 @@ def remove_stale_agent_socket(agent_socket: str) -> None:
     Path(agent_socket).unlink(missing_ok=True)
 
 
-def prepare_leg_runtime(branch: str) -> dict | None:
+def prepare_leg_runtime(branch: str) -> LegRuntime | None:
     """Build the per-leg state of one branch for a sandboxed spawn, or answer
     None when the tier is off. The config directory of the harness
     (CLAUDE_CONFIG_DIR) is the heart of the runtime: the supervisor of the
@@ -475,7 +505,7 @@ def seed_workspace_trust(config: Path, worktree: str) -> None:
             handle.write("\n")
 
 
-def start_leg_agent(unit: str, runtime: dict) -> str:
+def start_leg_agent(unit: str, runtime: LegRuntime) -> str:
     """Start the ssh agent of one leg and load the push key into it. The
     agent runs in its own leg-agent template instance on the system manager
     (modules/services/sandbox-tier.nix), so the release stops it with one
@@ -549,7 +579,7 @@ def git_ssh_command() -> str:
     )
 
 
-def leg_unit_environment(runtime: dict) -> list:
+def leg_unit_environment(runtime: LegRuntime) -> list[str]:
     """The env entries of the request file of a leg: the per-leg harness
     config directory, the agent socket with the ssh command and the remote
     rewrite that carry the git transport, and the PATH and TMUX_TMPDIR of
@@ -575,7 +605,7 @@ def leg_unit_environment(runtime: dict) -> list:
     return environment
 
 
-def teardown_leg_runtime(entry, branch: str) -> None:
+def teardown_leg_runtime(entry: InflightEntry | None, branch: str) -> None:
     """End the sandbox half of one leg after its session stopped: the
     supervisor of the leg (one instance per config directory) stops, so the
     cgroup of the template instance empties and the manager collects the
@@ -612,7 +642,7 @@ def teardown_leg_runtime(entry, branch: str) -> None:
             log.warning("unit stop of %s failed: %s", unit, err)
 
 
-def claude_env(entry) -> dict:
+def claude_env(entry: InflightEntry | None) -> dict:
     """The environment that reaches the harness of one leg from outside its
     unit: every claude call of the dispatcher — the stop of a release, the
     liveness listing, the fallback session listing — must speak to the
@@ -851,7 +881,7 @@ def init_state() -> None:
         state_path(name).mkdir(parents=True, exist_ok=True)
 
 
-def load_json(path: Path, default):
+def load_json(path: Path, default: T) -> T:
     """Read one JSON file, or the default when the file holds none or the read fails."""
     try:
         with open(path, encoding="utf-8") as handle:
@@ -1038,7 +1068,7 @@ def enqueue(
         if state_path(done, name + ".json").exists():
             log.info("delivery %s already known (%s), skip", delivery, done)
             return False
-    event = {
+    event: EventRecord = {
         "branch": branch,
         "cause": cause,
         "delivery": delivery,
@@ -1052,7 +1082,7 @@ def enqueue(
     }
     with state_lock:
         for pending_path in state_path("events").glob("*.json"):
-            pending = load_json(pending_path, {})
+            pending: EventRecord = load_json(pending_path, {})
             if pending.get("branch") != branch:
                 continue
             # the supersede trace (issue #665): the record names the pending
@@ -1705,8 +1735,8 @@ def label_diff(
     forge.humanLabels deny the agent every edge label.
     """
     with state_lock:
-        state = load_json(state_path("labels.json"), {})
-        entry = state.get(str(number))
+        state: LabelsState = load_json(state_path("labels.json"), {})
+        entry: LabelRecord | None = state.get(str(number))
         previous = (
             [str(name) for name in entry.get("labels") or []]
             if isinstance(entry, dict)
@@ -1828,8 +1858,8 @@ def advance_ready(number: int) -> None:
     if not label_write(number, "--add-labels", READY_LABEL):
         return
     with state_lock:
-        state = load_json(state_path("labels.json"), {})
-        entry = state.get(str(number))
+        state: LabelsState = load_json(state_path("labels.json"), {})
+        entry: LabelRecord | None = state.get(str(number))
         labels = (
             [str(name) for name in entry.get("labels") or []]
             if isinstance(entry, dict)
@@ -1870,9 +1900,10 @@ def queue_research_issue(delivery: str, number: int) -> None:
     )
 
 
-def breedgate() -> dict:
+def breedgate() -> BreedgateState:
     """The fired agent-chained transitions of the breed bound, one count per entity."""
-    return load_json(state_path("breedgate.json"), {})
+    state: BreedgateState = load_json(state_path("breedgate.json"), {})
+    return state
 
 
 def breed_allowed(entity: int) -> bool:
@@ -1962,14 +1993,16 @@ def pace_ok() -> bool:
     events stay in events/, and the next pass of the sweep timer takes them,
     so a burst of deliveries starts its legs one pass at a time (issue #225).
     """
-    last = float(load_json(state_path("pace.json"), {}).get("last") or 0)
+    pace: PaceRecord = load_json(state_path("pace.json"), {})
+    last = float(pace.get("last") or 0)
     return time.time() - last >= SPAWN_SPACING
 
 
 def pace_spawn() -> None:
     """Record the time of this spawn attempt, the clock of the spacing."""
     with state_lock:
-        store_json(state_path("pace.json"), {"last": time.time()})
+        pace: PaceRecord = {"last": time.time()}
+        store_json(state_path("pace.json"), pace)
 
 
 def sweep() -> None:
@@ -1986,7 +2019,7 @@ def sweep() -> None:
             return
         for path in sorted(state_path("events").glob("*.json")):
             attempted = False
-            event = load_json(path, {})
+            event: EventRecord = load_json(path, {})
             try:
                 attempted = process_event(event, path)
             except Exception as exc:  # noqa: BLE001 - one bad event stops no other
@@ -2017,7 +2050,7 @@ def prune_processed() -> None:
             pass
 
 
-def process_event(event: dict, path: Path) -> bool:
+def process_event(event: EventRecord, path: Path) -> bool:
     """Turn one queued event into at most one spawn attempt. Return True when
     this pass spent its attempt on the event, also an attempt that failed, and
     False when the event stays queued for a later pass.
@@ -2111,9 +2144,10 @@ def process_event(event: dict, path: Path) -> bool:
 # ------------------------------------------------------------ in-flight
 
 
-def inflight() -> dict:
+def inflight() -> InflightState:
     """The in-flight entries of the loop, one record per running branch."""
-    return load_json(state_path("inflight.json"), {})
+    state: InflightState = load_json(state_path("inflight.json"), {})
+    return state
 
 
 def claim_slot(branch: str) -> bool:
@@ -2158,7 +2192,7 @@ def claim_slot(branch: str) -> bool:
     return False
 
 
-def leg_is_dead(entry: dict, state: str) -> bool:
+def leg_is_dead(entry: InflightEntry, state: str) -> bool:
     """True when the state word of the session of one in-flight entry names
     it ended (issue #605). The caller reads the state word once for the dead
     and the stall rules together, and passes the empty word for an entry
@@ -2184,7 +2218,7 @@ def leg_is_dead(entry: dict, state: str) -> bool:
     return state in ("done", "failed", "stopped")
 
 
-def leg_is_stalled(entry: dict, branch: str, state: str) -> bool:
+def leg_is_stalled(entry: InflightEntry, branch: str, state: str) -> bool:
     """True when the session of one plain in-flight entry reports working
     and wrote no progress past the stall grace (issue #665). The transcript
     of the session is the progress signal: the harness appends to it as the
@@ -2212,7 +2246,7 @@ def leg_is_stalled(entry: dict, branch: str, state: str) -> bool:
     return time.time() - wrote >= STALL_GRACE
 
 
-def report_stalled_leg(branch: str, entry: dict) -> None:
+def report_stalled_leg(branch: str, entry: InflightEntry) -> None:
     """One comment on the entity of a stalled leg (issue #665): the release
     names the block, so a person reading the entity sees why no leg started.
     The comment names the session and the state word, the time past the
@@ -2287,7 +2321,7 @@ def release_inflight(branch: str) -> None:
         stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
 
 
-def release_entity(entity: int) -> list:
+def release_entity(entity: int) -> list[tuple[str, InflightEntry]]:
     """Free every in-flight entry whose entity matches, and return the freed
     entries as (branch, entry) pairs. A comment of the agent login on an
     entity is the declared end of its leg, so the entry no longer blocks the
@@ -2335,7 +2369,7 @@ def release_entity(entity: int) -> list:
     return held
 
 
-def release_research(entity: int) -> list:
+def release_research(entity: int) -> list[tuple[str, InflightEntry]]:
     """Free the in-flight entries of the research branches of one entity
     (issue 631, stage 2), and return the freed entries as (branch, entry)
     pairs. The research mark routes here: a comment of the agent login that
@@ -2438,7 +2472,7 @@ def name_stop_fail_release(entity: int, freed: list) -> None:
     post_comment(entity, body)
 
 
-def background_sessions(entry=None) -> list[tuple[str, str]]:
+def background_sessions(entry: InflightEntry | None = None) -> list[tuple[str, str]]:
     """The background sessions of the user, as (id, name) pairs, read with
     `claude agents --json`. The stop of a release names the recorded id of
     its session (issue #208), so this read serves only the fallback for an
@@ -2484,7 +2518,7 @@ def background_sessions(entry=None) -> list[tuple[str, str]]:
     return pairs
 
 
-def session_state(session_id: str, entry=None) -> str:
+def session_state(session_id: str, entry: InflightEntry | None = None) -> str:
     """The state word of one background session, read with
     `claude agents --json --all`. The listing of the harness names one state
     word per background session — `working`, `blocked`, `done`, `failed`, or
@@ -2529,7 +2563,9 @@ def session_state(session_id: str, entry=None) -> str:
     return ""
 
 
-def stop_session(session, session_id, branch: str, entry=None) -> None:
+def stop_session(
+    session, session_id, branch: str, entry: InflightEntry | None = None
+) -> None:
     """Stop the background session of a finished leg. The spawn envelope
     recorded the id that `claude --bg` printed, and `claude stop` takes that
     id, so the release stops that one session and no other: a stopped
@@ -2574,7 +2610,10 @@ def stop_session(session, session_id, branch: str, entry=None) -> None:
 
 
 def report_stop_fail(
-    session_id: str, branch: str, entry=None, reason: str = ""
+    session_id: str,
+    branch: str,
+    entry: InflightEntry | None = None,
+    reason: str = "",
 ) -> None:
     """Name one released session whose stop failed (issue #696): the journal
     holds the failure, the entity of the leg holds the mark, and the state
@@ -2611,7 +2650,9 @@ def report_stop_fail(
     post_comment(entity, body)
 
 
-def stop_by_id(session_id: str, branch: str, entry=None) -> None:
+def stop_by_id(
+    session_id: str, branch: str, entry: InflightEntry | None = None
+) -> None:
     """Stop one background session by its recorded id. A stop that fails
     leaves the session live, and the release that called the stop is done
     with the entry either way, so the failure names itself on the entity of
@@ -2645,7 +2686,7 @@ def stop_by_id(session_id: str, branch: str, entry=None) -> None:
 def record_link(pr: int, issue) -> None:
     """Record the issue number of one pull request in the link map of the loop."""
     with state_lock:
-        links = load_json(state_path("links.json"), {})
+        links: LinkState = load_json(state_path("links.json"), {})
         links[str(pr)] = issue
         store_json(state_path("links.json"), links)
 
@@ -2653,9 +2694,10 @@ def record_link(pr: int, issue) -> None:
 # -------------------------------------------------------- the session record
 
 
-def branch_sessions() -> dict:
+def branch_sessions() -> SessionsState:
     """The session records of the branches, one record per branch."""
-    return load_json(state_path("sessions.json"), {})
+    state: SessionsState = load_json(state_path("sessions.json"), {})
+    return state
 
 
 def record_session(
@@ -2774,9 +2816,10 @@ def resume_uuid(branch: str) -> str:
 # ------------------------------------------------------------- red gate
 
 
-def redgate() -> dict:
+def redgate() -> RedgateState:
     """The red-gate state, one bound counter per pull request."""
-    return load_json(state_path("redgate.json"), {})
+    state: RedgateState = load_json(state_path("redgate.json"), {})
+    return state
 
 
 def gate_delivery(
@@ -2890,9 +2933,10 @@ def report_redgate_bound(number: int) -> None:
 # ------------------------------------------------------------------ wake
 
 
-def wakegate() -> dict:
+def wakegate() -> WakegateState:
     """The wake state, one spent count per entity pair."""
-    return load_json(state_path("wakegate.json"), {})
+    state: WakegateState = load_json(state_path("wakegate.json"), {})
+    return state
 
 
 def wakehold() -> list:
@@ -2900,7 +2944,7 @@ def wakehold() -> list:
     per freed entry: the entity, the branch, the entry itself, and the time of
     the release.
     """
-    held = load_json(state_path("wakehold.json"), [])
+    held: WakeholdState = load_json(state_path("wakehold.json"), [])
     return held if isinstance(held, list) else []
 
 
@@ -2943,7 +2987,7 @@ def hold_wake(entity: int, branch: str, entry: dict) -> None:
     )
 
 
-def take_wake_hold(entity: int) -> list:
+def take_wake_hold(entity: int) -> list[tuple[str, InflightEntry]]:
     """Consume the parked records of one entity (issue #612) and return their
     (branch, entry) pairs, only the records inside the wake window. The
     consumption runs on every read of the entity: a comment of the agent
@@ -2968,12 +3012,12 @@ def take_wake_hold(entity: int) -> list:
         ]
 
 
-def stopfail() -> dict:
+def stopfail() -> StopfailState:
     """The released sessions whose stop failed (issue #696), one list of
     records per entity: the session id, the branch, the reason of the failed
     stop, and the time of it.
     """
-    held = load_json(state_path("stopfail.json"), {})
+    held: StopfailState = load_json(state_path("stopfail.json"), {})
     return held if isinstance(held, dict) else {}
 
 
@@ -2988,7 +3032,7 @@ def stop_fail_fresh(record: dict) -> bool:
         return False
 
 
-def prune_stop_fail(records: dict) -> dict:
+def prune_stop_fail(records: StopfailState) -> StopfailState:
     """The stop-failure records with every expired record gone (issue #696):
     the read keeps only the open windows and drops every key that no record
     fills, the same prune as the wake hold.
@@ -3032,7 +3076,7 @@ def record_stop_fail(entity: int, session_id: str, branch: str, reason: str) -> 
         store_json(state_path("stopfail.json"), records)
 
 
-def stop_fail_records(entity: int) -> list:
+def stop_fail_records(entity: int) -> list[StopfailRecord]:
     """The fresh stop-failure records of one entity (issue #696). The read
     prunes the expired records of every entity, and it consumes nothing: a
     released session can post more than one comment after its release, and
@@ -4085,7 +4129,7 @@ def spawn_leg(
     cause=None,
     windowed=False,
     trunks: list[str] | None = None,
-):
+) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str]:
     """Run project spawn --headless and parse the phase 3 envelope, and
     answer (code, envelope, runtime, failure_cause). Exit codes 11 and 12
     are retried with a delay; every other failure goes back to the caller,
@@ -4285,19 +4329,15 @@ def spawn_leg(
     # names, so the request carries no privilege, and the env entries are
     # the per-leg ones of leg_unit_environment, as the mapping the request
     # executor merges into the unit environment
+    request: SpawnRequest = {
+        "argv": spawn_args,
+        "env": {
+            entry.partition("=")[0]: entry.partition("=")[2]
+            for entry in leg_unit_environment(runtime)
+        },
+    }
     request_path = Path(runtime["base"]) / "request.json"
-    request_path.write_text(
-        json.dumps(
-            {
-                "argv": spawn_args,
-                "env": {
-                    entry.partition("=")[0]: entry.partition("=")[2]
-                    for entry in leg_unit_environment(runtime)
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
+    request_path.write_text(json.dumps(request), encoding="utf-8")
     attempts = len(RETRY_DELAYS) + 1
     code, envelope, failure_cause = 1, None, ""
     for attempt in range(attempts):
@@ -4359,7 +4399,7 @@ def spawn_leg(
     return code, envelope, runtime, ""
 
 
-def clear_spawn_envelopes(runtime: dict, branch: str) -> None:
+def clear_spawn_envelopes(runtime: LegRuntime, branch: str) -> None:
     """Empty the two envelope files of the leg state before a start of the
     leg unit (issues 652 and 653). The append directives of the template
     make the files carry the output of every start that ran, of this spawn
@@ -4380,7 +4420,7 @@ def clear_spawn_envelopes(runtime: dict, branch: str) -> None:
 
 def run_spawn(
     command: list[str], branch: str, stdout_file: str = "", stderr_file: str = ""
-):
+) -> tuple[int, SpawnEnvelope | None, str]:
     """Run one spawn command and parse its envelope. The plain scope pipes
     the envelope and the exit code of the spawn back; the sandboxed unit of
     the tier (issue 607) writes both to files of the leg state, because the
@@ -4437,7 +4477,7 @@ def run_spawn(
                 stdout_text = handle.read()
         except OSError:
             stdout_text = ""
-    envelope = None
+    envelope: SpawnEnvelope | None = None
     for line in reversed(stdout_text.splitlines()):
         try:
             envelope = json.loads(line)
@@ -4447,7 +4487,7 @@ def run_spawn(
     if stdout_file:
         # the exit code of the spawn lives in the envelope; a lost envelope
         # names no code, so the caller reads a plain failure
-        meta = (envelope or {}).get("meta") or {}
+        meta: EnvelopeMeta = (envelope or {}).get("meta") or {}
         if isinstance(meta, dict) and isinstance(meta.get("exit_code"), int):
             return int(meta["exit_code"]), envelope, ""
         if result.returncode != 0:
@@ -4465,7 +4505,12 @@ def run_spawn(
 
 
 def report_failure(
-    kind: str, entity: int, branch: str, code: int, envelope, cause: str = ""
+    kind: str,
+    entity: int,
+    branch: str,
+    code: int,
+    envelope: SpawnEnvelope | None,
+    cause: str = "",
 ) -> None:
     """One failure comment on the entity. The detail carries the error code
     of an envelope that answered; the cause carries the phase that failed
@@ -4508,7 +4553,7 @@ def exception_phase(exc: BaseException) -> str:
     return phase
 
 
-def report_event_exception(event: dict, exc: BaseException) -> None:
+def report_event_exception(event: EventRecord, exc: BaseException) -> None:
     """The failure report of an event that died by exception: the sweep
     moved the event to failed/ and logged the traceback in the journal, and
     the loop contract says a blocked leg reports its block on its entity,
@@ -4701,7 +4746,7 @@ def poll() -> None:
     """
     init_state()
     cursor_path = state_path("poll-cursor.json")
-    cursor = load_json(cursor_path, {"issues": {}, "prs": [], "ci": {}})
+    cursor: PollCursor = load_json(cursor_path, {"issues": {}, "prs": [], "ci": {}})
     # a cursor without the prc map is pre-upgrade, and the default of
     # load_json answers a missing or unreadable cursor file the same way:
     # both record the baseline, or the first poll after the upgrade would
@@ -4832,7 +4877,7 @@ def poll() -> None:
         # so a re-opened issue takes the baseline of the poll again (issue
         # 631, machine decision 34)
         with state_lock:
-            label_state = load_json(state_path("labels.json"), {})
+            label_state: LabelsState = load_json(state_path("labels.json"), {})
             for key in [key for key in label_state if as_int(key) not in open_issues]:
                 label_state.pop(key, None)
             store_json(state_path("labels.json"), label_state)
