@@ -13,7 +13,7 @@ import (
 
 // ideCloseReload implements `ide close` and `ide reload`, which run from a
 // pane of the ide window they act on. close refuses while nvim holds unsaved
-// buffers; reload picks up a rebuild: the tmux config, and nvim with its
+// buffers. reload picks up a rebuild: the tmux config, and nvim with its
 // tabs, its windows, and the file tree. The claude pane and the shells keep
 // running.
 func ideCloseReload(action string, stderr io.Writer) *toolError {
@@ -30,7 +30,7 @@ func ideCloseReload(action string, stderr io.Writer) *toolError {
 	}
 	// a viewer standing in for nvim (ide-view) has nvim's pane in a
 	// throwaway session: swap it back, clear the option, and close the
-	// viewer pane, the canonical restoreEditor of the ide verbs
+	// viewer pane. This is the canonical restoreEditor of the ide verbs
 	restoreEditor(editor)
 	if action == "close" {
 		// last: this ends the shell running it, and the session if it was
@@ -41,7 +41,7 @@ func ideCloseReload(action string, stderr io.Writer) *toolError {
 		return nil
 	}
 
-	// tmux: new options and bindings apply at once; removed ones linger
+	// tmux: new options and bindings apply at once. Removed ones linger
 	// until the server restarts
 	if configFiles := tmuxDisplay("", "#{config_files}"); configFiles != "" {
 		_, _ = tmux(append([]string{"source-file", "-q"}, strings.Split(configFiles, ",")...)...)
@@ -83,24 +83,24 @@ func ideCloseReload(action string, stderr io.Writer) *toolError {
 
 // popSessionName builds the tmux session name of `ide pop` from the live
 // window name and the live window id. The denylist of the ruling on issue
-// #382 rules the whole assembled name (issue #565): the window name comes
-// from outside this code — the -n flag of the builder, which passes a
-// branch name or a typed title, a rename-window typed at the keyboard, the
-// automatic rename of tmux — and behind a socket forward the name lands
-// unquoted in the executed tab line of remoteSessionCommand (remote.go),
-// so a byte of the unquoted-word class would expand or break that line. A
-// run of denied bytes becomes one underscore. The dot and the colon of a
-// window name, which this builder once mapped to a hyphen, collapse with
-// the rest of the class, the way sessionName treats every other session
-// name of this tool.
+// #382 rules the whole assembled name (issue #565). The window name comes
+// from outside this code: the -n flag of the builder (a branch name or a
+// typed title), a rename-window typed at the keyboard, or the automatic
+// rename of tmux. Behind a socket forward the name lands unquoted in the
+// executed tab line of remoteSessionCommand (remote.go). A byte of the
+// unquoted-word class would expand or break that line. A run of denied
+// bytes becomes one underscore. The dot and the colon of a window name,
+// which this builder once mapped to a hyphen, collapse with the rest of
+// the class. This is the way sessionName treats every other session name
+// of this tool.
 func popSessionName(windowName, windowID string) string {
 	return sessionName("pop-" + windowName + "-" + strings.TrimPrefix(windowID, "@"))
 }
 
 // idePop implements `ide pop`: the current tmux window moves into a WezTerm
-// window of its own. The window opens on the machine that owns the GUI, so
-// a shell behind the forward of a window of a remote login reaches it over
-// ssh, and a plain ssh login has no window that can show it.
+// window of its own. The window opens on the machine that owns the GUI. A
+// shell behind the forward of a remote login window reaches it over ssh.
+// A plain ssh login has no window that can show it.
 func idePop() *toolError {
 	pane := os.Getenv("TMUX_PANE")
 	if pane == "" {

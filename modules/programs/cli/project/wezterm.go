@@ -57,7 +57,7 @@ func weztermBase() []string {
 }
 
 // weztermHomeTab is the tab title of the home tab of the host window of
-// this machine. A project named home would share it; no project of this
+// this machine. A project named home would share it. No project of this
 // repository does.
 const weztermHomeTab = "home"
 
@@ -115,7 +115,7 @@ func weztermTabWithTitle(panes []weztermPane, windowID int, title string) (int, 
 
 // hostnameTitle is the host part of a window title: the host name without
 // its domain, in lower case, so the discovery and the title write of every
-// call agree whatever the resolver answers.
+// call agree whatever the resolver returns.
 func hostnameTitle(host string) string {
 	if at := strings.Index(host, "."); at >= 0 {
 		host = host[:at]
@@ -126,7 +126,7 @@ func hostnameTitle(host string) string {
 // hostWindowTitle is the title of the window of one user on one host:
 // user@host, both parts in lower case and the host without its domain, so
 // two calls agree however the prefix was typed and whatever the resolver
-// answers.
+// returns.
 func hostWindowTitle(user, host string) string {
 	return strings.ToLower(user) + "@" + hostnameTitle(host)
 }
@@ -167,14 +167,14 @@ type guiForward struct {
 // remoteSocketPath is the remote end of one forward: a path of the remote
 // host, unique to the connection that holds it, so an ssh that dropped
 // without its cleanup blocks no later connection. sshd of the remote host
-// must allow stream local forwarding; the NixOS default does.
+// must allow stream local forwarding. The NixOS default does.
 func remoteSocketPath() string {
 	return fmt.Sprintf("/tmp/wezterm-fwd-%d-%d", os.Getpid(), time.Now().UnixNano())
 }
 
 // localGuiForward builds the forward that a new tab of a remote host window
 // carries: a fresh remote path paired with the socket of the GUI on this
-// machine. nil when no GUI socket answers, and then the tab carries no
+// machine. nil when no GUI socket is found, and then the tab carries no
 // forward and a remote login keeps the behavior of a plain ssh. The local
 // path is read again for every tab, because a restart of the GUI changes
 // the pid in the name of its socket.
@@ -231,7 +231,7 @@ func guiForwardEnv() []string {
 // socket path that PROJECT_GUI_SOCKET names: the gui-sock of the GUI sits
 // in the .local/share/wezterm directory of that home, the form
 // weztermSocketDir takes on every system that is not Linux. A socket of the
-// Linux runtime dir or of /tmp names no home; the empty result says so, and
+// Linux runtime dir or of /tmp names no home. The empty result says so, and
 // guiForwardEnv then builds no entry of an unknown user.
 func guiSocketHome(socket string) string {
 	const inHome = "/.local/share/wezterm/gui-sock-"
@@ -283,12 +283,12 @@ func forwardEnvArgs(forward *guiForward) []string {
 // weztermSocketDir holds the sockets of the WezTerm GUI instances: the
 // gui-sock-<pid> socket of the GUI sits in it. Upstream computes this one
 // directory for its per-instance files (RUNTIME_DIR, config/src/lib.rs of
-// wezterm; its troubleshooting page states the same place for the log
-// files): the XDG runtime dir plus wezterm on Linux, and the
-// .local/share/wezterm directory of the home directory on macOS and
-// Windows. The issue names the same directory for m2pro-mbp. /tmp/wezterm
-// answers a Linux session without the runtime dir; no host of this fleet
-// runs one.
+// wezterm). Its troubleshooting page states the same place for the log
+// files. The directory is the XDG runtime dir plus wezterm on Linux, and
+// the .local/share/wezterm directory of the home directory on macOS and
+// Windows. The issue names the same directory for m2pro-mbp. A Linux
+// session without the runtime dir falls back to /tmp/wezterm. No host of
+// this fleet runs one.
 func weztermSocketDir() string {
 	if !goosLinux {
 		return filepath.Join(userHomeDir(), ".local", "share", "wezterm")
@@ -323,7 +323,7 @@ func newestGuiSocket(entries []guiSocketEntry) string {
 
 // guiSocketOnThisMachine names the socket of the running WezTerm GUI: the
 // variable of a pane while it points at a live socket, else the newest
-// gui-sock of the socket dir. Empty when none answers.
+// gui-sock of the socket dir. Empty when none is found.
 func guiSocketOnThisMachine(socketDir string) string {
 	if sock := os.Getenv("WEZTERM_UNIX_SOCKET"); isSocket(sock) {
 		return sock
@@ -349,9 +349,9 @@ func guiSocketOnThisMachine(socketDir string) string {
 // (issue #297), and a remote without the build starts the shell alone.
 // env sets PROJECT_HOME_TAB before the first shell starts: the
 // interactive init of fish runs no bare tmux under that mark (issue #134),
-// so the tab joins no session, and a plain ssh login keeps its
+// so the tab joins no session. A plain ssh login keeps its
 // auto-attach. The forward of the tab, when one exists, rides the same
-// env prefix (issue #141), so the shell of the home tab can open tabs in
+// env prefix (issue #141). The shell of the home tab can then open tabs in
 // the window it lives in.
 func remoteHomeCommand(forward *guiForward) string {
 	args := append([]string{"env", "PROJECT_HOME_TAB=1"}, forwardEnvArgs(forward)...)
@@ -454,7 +454,7 @@ func weztermAttach(target, name string, attached bool) (bool, error) {
 // the given title, the user@host of the layer above: it finds the window by
 // that title, it makes the window with its home tab when no window has the
 // title, and it hands over to weztermSessionTab for the tab. attached
-// reports that another client already shows the session; the return says
+// reports that another client already shows the session. The return says
 // whether a tab of the session is on screen. cmd is what the tab runs: a
 // tmux attach, or an ssh to a remote session.
 func weztermHostTab(title, name string, cmd []string, attached bool) (bool, error) {
@@ -466,7 +466,7 @@ func weztermHostTab(title, name string, cmd []string, attached bool) (bool, erro
 		}
 		pane, err := runEnvOutput(append(append([]string{}, cli...), weztermHomeTabArgs(title, userHomeDir(), localGuiForward())...)...)
 		if err != nil || pane == "" {
-			// no running WezTerm answers: start one on the session itself.
+			// no WezTerm is running: start one on the session itself.
 			// A window of `wezterm start` cannot be titled from here, so the
 			// window of this user appears with the next call that finds the
 			// GUI.
@@ -507,7 +507,7 @@ func weztermSessionTab(cli []string, windowID int, name string, cmd []string, at
 	}
 	// the tab title is pinned to the session name, so the next call finds
 	// the tab and tmux cannot rename it. A list right after the spawn can
-	// miss the fresh pane; the wait is bounded, and the titles of the next
+	// miss the fresh pane. The wait is bounded, and the titles of the next
 	// call put a lost tab right.
 	if tabID, _ := weztermPaneIDs(cli, pane); tabID != 0 {
 		_ = runEnv(append(append(append([]string{}, cli...), "set-tab-title", "--tab-id", fmt.Sprint(tabID)), name)...)
@@ -518,7 +518,7 @@ func weztermSessionTab(cli []string, windowID int, name string, cmd []string, at
 
 // weztermPaneIDs maps a spawned pane to its tab and window. A list right
 // after the spawn can miss the new tab, so the mapping waits for the pane to
-// appear; both stay 0 when it never does.
+// appear. Both stay 0 when it never does.
 func weztermPaneIDs(cli []string, pane string) (tabID, windowID int) {
 	for i := 0; i < 20; i++ {
 		for _, entry := range weztermList(cli) {
@@ -561,7 +561,8 @@ func weztermOwnWindow(session string) error {
 	return nil
 }
 
-// weztermList reads the panes of the running GUI, empty when none answers.
+// weztermList reads the panes of the running GUI, empty when no GUI is
+// running.
 func weztermList(cli []string) []weztermPane {
 	out, err := runEnvOutput(append(append([]string{}, cli...), "list", "--format", "json")...)
 	if err != nil || out == "" {

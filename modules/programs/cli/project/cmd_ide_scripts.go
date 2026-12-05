@@ -16,8 +16,8 @@ import (
 // This file is the port of the ide store scripts of tmux.nix and yazi.nix
 // (issue #74, phase 3, the ide leg): ide-layout, ide-open, ide-edit,
 // ide-tab, and ide-view, each behind the same PATH name, a symlink to this
-// binary. The tmux hooks and the yazi openers call them exactly as before;
-// the nvim lua side (genixis.ide) stays lua.
+// binary. The tmux hooks and the yazi openers call them exactly as before.
+// The nvim lua side (genixis.ide) stays lua.
 
 // cmdIdeLayout re-proportions the panes of an ide window. The tmux hooks
 // client-attached and client-resized run it on every attach and resize.
@@ -35,8 +35,8 @@ func cmdIdeLayout(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 }
 
 // cmdIdeOpen is the yazi edit opener: inside an ide session it opens each
-// file in the nvim pane over the socket, one tab each, and focuses it;
-// inside tmux elsewhere it falls back to a new window. It must not block: a
+// file in the nvim pane over the socket, one tab each, and focuses it.
+// Inside tmux elsewhere it falls back to a new window. It must not block: a
 // blocking opener makes yazi suspend and re-detect the terminal, a stall of
 // seconds on every open.
 func cmdIdeOpen(argv []string, stdout, stderr io.Writer) spec.ExitCode {

@@ -13,7 +13,7 @@ import (
 var goosDarwin = runtime.GOOS == "darwin"
 
 // tmuxLaunchdLabel is the label of the launchd agent that runs the tmux
-// server on Darwin; tmux.nix sets it and must stay in step.
+// server on Darwin. tmux.nix sets it and must stay in step.
 const tmuxLaunchdLabel = "org.nix-community.home.tmux"
 
 // tmuxServerCheck is the Darwin gate of the builder: launchd owns the tmux

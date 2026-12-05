@@ -12,9 +12,9 @@ import (
 // builder starts a fresh pane with it, and the replan of `project open`
 // restarts the pane under other settings with it. Typed-ahead input waits in
 // the tty's line buffer until fish starts, and macOS drops what passes about
-// 1 KiB (the Enter with it), so a long claude command goes through a script
-// that removes itself; the leading space of the source line keeps it out of
-// the fish history. The script bytes are frozen in internal/ide.
+// 1 KiB (the Enter with it). A long claude command therefore goes through a
+// script that removes itself. The leading space of the source line keeps it
+// out of the fish history. The script bytes are frozen in internal/ide.
 func claudePaneStart(pane, sock string, args []string) *toolError {
 	start := ide.ClaudeScript(sock)
 	if err := os.WriteFile(start, ide.ClaudeStartScript(start, args), 0o644); err != nil {

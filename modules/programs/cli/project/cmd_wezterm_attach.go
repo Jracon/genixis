@@ -21,7 +21,7 @@ func weztermAttachError(target, name string) *toolError {
 
 // cmdWeztermAttach is the PATH form of wezterm-attach, a symlink beside the
 // project binary. From a shell behind the socket forward of a remote host
-// window it opens the tab of one session in the window of the GUI; from
+// window it opens the tab of one session in the window of the GUI. From
 // every other shell — a local one, and a plain ssh login — it attaches the
 // session in this terminal (issue #520).
 func cmdWeztermAttach(argv []string, stdout, stderr io.Writer) spec.ExitCode {
