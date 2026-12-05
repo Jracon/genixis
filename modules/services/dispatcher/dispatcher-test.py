@@ -502,6 +502,7 @@ gates = sys.modules["gates"]
 inflight_mod = sys.modules["inflight"]
 wake_mod = sys.modules["wake"]
 spawning = sys.modules["spawning"]
+spool_mod = sys.modules["spool"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -721,7 +722,7 @@ check(
 loop_comment(35, "please work again", delivery="d1")
 check("the same delivery id is skipped", len(events()) == 1)
 
-dispatcher.sweep()
+spool_mod.sweep()
 entry = inflight_mod.inflight().get("ai/issue-35")
 spawn_argv = spawns()[0]["argv"]
 check(
@@ -773,7 +774,7 @@ check(
 # to the name lookup of issue #144, because `claude stop` accepts no name
 inflight_mod.take_slot("ai/issue-35", "live-session", "", 35)
 loop_comment(35, "and one more thing", delivery="d3")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "an event for an in-flight branch waits in the spool",
     "d3.json" in events() and len(spawns()) == 1,
@@ -787,7 +788,7 @@ check(
 )
 
 loop_comment(35, "done for real", sender=AGENT, delivery="d5")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the waiting event runs after the release",
     len(events()) == 0 and len(spawns()) == 2 and processed("d3") is not None,
@@ -881,7 +882,7 @@ check(
     and spool["d10.json"]["entity"] == 100,
 )
 loop_comment(35, "the worker finished", sender=AGENT, delivery="d10r")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the nudge prompt names the pull request and forbids a second one",
     len(spawns()) == 3
@@ -902,7 +903,7 @@ check(
     and spool["d11.json"]["issue"] == 35
     and dispatcher.load_json(state / "links.json", {}).get("100") == 35,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 git_args = git_calls()
 check(
     "the reviewer branch is pointed at the worker tip with plain git",
@@ -915,7 +916,7 @@ check(
 event_rules.handle_payload(
     "pull_request", pr_event("synchronized", 100, "ai/issue-35"), "d12"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a push while the review is in flight waits in the spool",
     "d12.json" in events() and len(spawns()) == 4,
@@ -991,7 +992,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
 
 codes_file.write_text("11\n0\n", encoding="utf-8")
 loop_comment(38, "work this too", delivery="d15")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a rate-limited spawn is retried and then succeeds",
     len(spawns()) == 6
@@ -1001,7 +1002,7 @@ check(
 
 codes_file.write_text("7\n", encoding="utf-8")
 loop_comment(39, "and this", delivery="d16")
-dispatcher.sweep()
+spool_mod.sweep()
 comment_bodies = [
     " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
 ]
@@ -1022,7 +1023,7 @@ check(
 # solved (issue #100), so the sweep says so on the entity instead
 os.environ["DISPATCHER_TEST_GIT_FAIL"] = "fetch"
 loop_comment(46, "work while offline", delivery="d17")
-dispatcher.sweep()
+spool_mod.sweep()
 comment_bodies = [
     " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
 ]
@@ -1041,7 +1042,7 @@ os.environ.pop("DISPATCHER_TEST_GIT_FAIL")
 # and the trunk read it feeds are the last git calls of that pass, and the
 # spawn they verified is the one after the guard
 loop_comment(47, "work again", delivery="d18")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a healthy fetch lets the spawn run",
     processed("d18") is not None
@@ -1064,21 +1065,21 @@ check(
 loop_comment(60, "burst one", delivery="dp-1")
 loop_comment(61, "burst two", delivery="dp-2")
 burst_before = len(spawns())
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "one sweep pass starts one leg of a burst",
     len(spawns()) == burst_before + 1 and len(events()) == 1,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the next pass starts the second leg of the burst",
     len(spawns()) == burst_before + 2 and len(events()) == 0,
 )
 
 loop_comment(62, "too soon", delivery="dp-3")
-setattr(dispatcher, "SPAWN_SPACING", 60.0)
+setattr(spool_mod, "SPAWN_SPACING", 60.0)
 paced_before = len(spawns())
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a pass inside the spacing of the last start defers the event",
     len(spawns()) == paced_before and len(events()) == 1,
@@ -1086,12 +1087,12 @@ check(
 pace = dispatcher.load_json(state / "pace.json", {})
 pace["last"] = time.time() - 61
 dispatcher.store_json(state / "pace.json", pace)
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a pass after the spacing starts the deferred leg",
     len(spawns()) == paced_before + 1 and len(events()) == 0,
 )
-setattr(dispatcher, "SPAWN_SPACING", 0.0)
+setattr(spool_mod, "SPAWN_SPACING", 0.0)
 
 
 # --------------------------------------------------------- poll fallback
@@ -1424,7 +1425,7 @@ check(
     len([e for e in events().values() if e["branch"] == "ai/issue-77"]) == 1,
 )
 
-dispatcher.sweep()
+spool_mod.sweep()
 spawned = spawns()
 check(
     "the red-gate nudge leg spawns with the red-gate prompt",
@@ -1442,7 +1443,7 @@ check(
     "the second red gate queues the second nudge leg",
     (events().get("st-5.json") or {}).get("kind") == "nudge",
 )
-dispatcher.sweep()
+spool_mod.sweep()
 head_scenario(200, "ai/issue-77", "badf00d")
 event_rules.handle_payload("status", status_event("failure", "badf00d"), "st-6")
 redgate_bodies = [
@@ -1538,7 +1539,7 @@ check(
     len([e for e in events().values() if e["branch"] == "ai/issue-79"]) == 1,
 )
 
-dispatcher.sweep()
+spool_mod.sweep()
 spawned = spawns()
 check(
     "the workflow-run nudge leg spawns with the red-gate prompt",
@@ -1770,7 +1771,7 @@ check(
     and spool["dg-1.json"]["branch"] == "ai/issue-90"
     and spool["dg-1.json"]["entity"] == 300,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 spawned = spawns()
 check(
     "the nudge leg of a gated comment opens no second pull request",
@@ -1838,7 +1839,7 @@ write_scenario(
 )
 
 loop_comment(82, "work with the payload", delivery="pay-1")
-dispatcher.sweep()
+spool_mod.sweep()
 prompt = spawns()[-1]["argv"][-1]
 check(
     "the worker prompt carries the issue payload and the time of the read",
@@ -1854,7 +1855,7 @@ check(
 event_rules.handle_payload(
     "pull_request", pr_event("opened", 400, "ai/issue-82", "Closes #82"), "pay-2"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 prompt = spawns()[-1]["argv"][-1]
 check(
     "the reviewer prompt carries the pull request payload with the linked issue",
@@ -1873,7 +1874,7 @@ inflight_mod.release_entity(82)
 event_rules.handle_payload(
     "issue_comment", comment_event(400, "/loop continue here", is_pr=True), "pay-3"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 prompt = spawns()[-1]["argv"][-1]
 check(
     "the nudge prompt resolves the linked issue from the pull request body",
@@ -1889,7 +1890,7 @@ write_scenario(scenario)
 event_rules.handle_payload(
     "issue_comment", comment_event(401, "/loop no link here", is_pr=True), "pay-4"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 prompt = spawns()[-1]["argv"][-1]
 check(
     "a payload without the linked issue keeps that read with the leg",
@@ -1936,7 +1937,7 @@ check(
 event_rules.handle_payload(
     "pull_request", pr_event("opened", 402, "ai/issue-82", "Closes #82"), "pay-4b"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 prompt = spawns()[-1]["argv"][-1]
 check(
     "the reviewer prompt of a pull request without a comment carries the payload",
@@ -1951,7 +1952,7 @@ check(
 # back to the read commands, with one sentence that names the cut, and the
 # leg runs
 loop_comment(84, "the fetch will fail", delivery="pay-5")
-dispatcher.sweep()
+spool_mod.sweep()
 prompt = spawns()[-1]["argv"][-1]
 check(
     "a failed payload fetch falls back to the read prompt",
@@ -1977,7 +1978,7 @@ scenario["issues"]["85"] = {
 }
 write_scenario(scenario)
 loop_comment(85, "too long", delivery="pay-6")
-dispatcher.sweep()
+spool_mod.sweep()
 prompt = spawns()[-1]["argv"][-1]
 check(
     "a payload past the cap falls back to the read prompt and names the cut",
@@ -2123,7 +2124,7 @@ check(
 # prompt of a looped leg on the same issue, beside the read time of the
 # payload, which the two reads stamp on their own
 loop_comment(86, "spawn the same brief", delivery="prnt-1")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the printed worker prompt equals the spawned prompt beside the read time",
     spawns()[-1]["argv"][2] == "ai/issue-86"
@@ -2579,7 +2580,7 @@ check(
     and queued_event("lbl-1").get("entity") == 141,
 )
 
-dispatcher.sweep()
+spool_mod.sweep()
 spawn_prompt = spawns()[-1]["argv"][-1]
 check(
     "the refinement leg spawns on any issue content with no readiness check",
@@ -2636,7 +2637,7 @@ check(
     spool.get("lbl-7.json", {}).get("kind") == "worker"
     and spool["lbl-7.json"]["branch"] == "ai/issue-140",
 )
-dispatcher.sweep()
+spool_mod.sweep()
 worker_prompt_text = spawns()[-1]["argv"][-1]
 check(
     "the worker prompt names the report label write of the status family",
@@ -2722,8 +2723,8 @@ check(
     and poll_label_event(144).get("kind") == "refinement"
     and poll_label_event(141) == {},
 )
-dispatcher.sweep()
-dispatcher.sweep()
+spool_mod.sweep()
+spool_mod.sweep()
 check(
     "the poll sweeps the legs of both edges",
     len(spawns()) == spawns_before + 2
@@ -2781,7 +2782,7 @@ check(
 # names, and it starts the refinement continuation with no command and no
 # re-set. The re-set row above left its event in the spool, so one sweep
 # consumes it, and the agent comment releases the slot of its branch
-dispatcher.sweep()
+spool_mod.sweep()
 loop_comment(
     141, "the re-set refinement posted its report", sender=AGENT, delivery="lbl-r3"
 )
@@ -2802,7 +2803,7 @@ check(
     and answer12.get("branch") == "ai/issue-141"
     and answer12.get("cause", "").startswith("A person answered on issue 141"),
 )
-dispatcher.sweep()
+spool_mod.sweep()
 continuation_prompt = spawns()[-1]["argv"][-1]
 check(
     "the continuation prompt names the fold of the answers and the clear of the ask status",
@@ -2840,7 +2841,7 @@ check(
 # the sweep inside the poll took the older event of the spool, so one more
 # sweep consumes the continuation of the poll row, and the agent comment
 # frees the branch for the rows below
-dispatcher.sweep()
+spool_mod.sweep()
 loop_comment(
     141, "the poll continuation posted its report", sender=AGENT, delivery="lbl-r5"
 )
@@ -2950,7 +2951,7 @@ def chained_starts_rows() -> None:
         and event_rules.breedgate().get("146", {}).get("starts") == 1,
     )
 
-    dispatcher.sweep()
+    spool_mod.sweep()
     research_spawn = spawns()[-1]
     research_prompt_text = research_spawn["argv"][-1]
     check(
@@ -2975,7 +2976,7 @@ def chained_starts_rows() -> None:
         ),
     )
 
-    dispatcher.sweep()
+    spool_mod.sweep()
     worker_prompt_text = spawns()[-1]["argv"][-1]
     check(
         "the worker leg of the chain spawns with the park write of the ask status",
@@ -3011,7 +3012,7 @@ def chained_starts_rows() -> None:
         == ("research-review", "ai/research-146", True, False, True, 2),
     )
 
-    dispatcher.sweep()
+    spool_mod.sweep()
     review_prompt_text = spawns()[-1]["argv"][-1]
     check(
         "the adversarial review spawns with the attack duty and the mark",
@@ -3053,8 +3054,8 @@ def chained_starts_rows() -> None:
     event_rules.handle_payload(
         "issues", label_event(147, [], sender=AGENT, action="label_cleared"), "brd-7"
     )
-    dispatcher.sweep()
-    dispatcher.sweep()
+    spool_mod.sweep()
+    spool_mod.sweep()
     check(
         "the transition of a second issue runs research and worker in parallel",
         "ai/research-147" in inflight_mod.inflight()
@@ -3268,7 +3269,7 @@ check(
     and spool["win-1.json"]["branch"] == "ai/issue-130"
     and spool["win-1.json"].get("windowed") is True,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 spawned = spawns()[-1]
 check(
     "the windowed worker keeps the headless shape and waits at its prompts",
@@ -3302,7 +3303,7 @@ clear_spool()
 event_rules.handle_payload(
     "issue_comment", comment_event(131, "/loop go", labels=[]), "win-3"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 spawned = spawns()[-1]
 check(
     "a plain loop command keeps the denying mode and the plain stop rule",
@@ -3334,7 +3335,7 @@ check(
     and spool["win-4.json"]["branch"] == "ai/issue-130"
     and spool["win-4.json"].get("windowed") is True,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 spawned = spawns()[-1]
 check(
     "the windowed nudge keeps the pull request rule and waits at its prompts",
@@ -3364,7 +3365,7 @@ check(
     and spool["win-5.json"]["entity"] == 140
     and spool["win-5.json"].get("windowed") is True,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 spawned = spawns()[-1]
 check(
     "the windowed nudge of a pull request comment waits at its prompts",
@@ -3467,7 +3468,7 @@ def write_transcript(uuid):
 
 
 loop_comment(150, "the first leg", delivery="res-1")
-dispatcher.sweep()
+spool_mod.sweep()
 first = spawns()[-1]
 check(
     "a spawned worker records the transcript uuid of its branch",
@@ -3489,7 +3490,7 @@ check(
 # a transcript the cleanup removed answers no resume: the next worker leg
 # starts fresh, with the full brief and no sentence of a resumed leg
 loop_comment(150, "the transcript is gone", delivery="res-2")
-dispatcher.sweep()
+spool_mod.sweep()
 fresh = spawns()[-1]
 check(
     "a resume on a missing transcript starts a fresh leg with the full brief",
@@ -3503,7 +3504,7 @@ inflight_mod.release_entity(150)
 # with the transcript on disk, the next worker leg of the branch resumes
 write_transcript("uuid-ai-issue-150")
 loop_comment(150, "the second leg", delivery="res-3")
-dispatcher.sweep()
+spool_mod.sweep()
 resumed = spawns()[-1]
 check(
     "a worker leg of a branch with a live transcript resumes the session",
@@ -3534,7 +3535,7 @@ scenario["pulls"]["160"] = {
 }
 write_scenario(scenario)
 loop_comment(150, "more work through the pull request", delivery="res-4")
-dispatcher.sweep()
+spool_mod.sweep()
 nudge = spawns()[-1]
 check(
     "a nudge leg of the branch resumes the session and names the cause",
@@ -3550,7 +3551,7 @@ inflight_mod.release_entity(160)
 event_rules.handle_payload(
     "pull_request", pr_event("synchronized", 160, "ai/issue-150"), "res-5"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a reviewer spawn takes no resume flag",
     spawns()[-1]["argv"][2] == "ai/review-160"
@@ -3561,7 +3562,7 @@ write_transcript("uuid-ai-review-160")  # the record of the review branch is liv
 event_rules.handle_payload(
     "pull_request", pr_event("synchronized", 160, "ai/issue-150"), "res-6"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a second reviewer spawn resumes nothing, live record or not",
     spawns()[-1]["argv"][2] == "ai/review-160"
@@ -3574,7 +3575,7 @@ inflight_mod.release_entity(160)
 # flags, so the waiting mode of a windowed leg may hang a plain leg that
 # nobody watches
 loop_comment(151, "a plain first leg", delivery="res-7")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the plain leg of issue 151 records its session",
     sessions.branch_sessions().get("ai/issue-151", {}).get("uuid")
@@ -3585,7 +3586,7 @@ write_transcript("uuid-ai-issue-151")
 event_rules.handle_payload(
     "issue_comment", comment_event(151, "/watch", labels=[]), "res-8"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a windowed leg takes no resume flag",
     spawns()[-1]["argv"][2] == "ai/issue-151"
@@ -3593,7 +3594,7 @@ check(
 )
 inflight_mod.release_entity(151)
 loop_comment(151, "a plain leg after a windowed one", delivery="res-9")
-dispatcher.sweep()
+spool_mod.sweep()
 plain = spawns()[-1]
 check(
     "the record of a windowed leg keeps the next plain leg fresh",
@@ -3653,7 +3654,7 @@ check(
     and ["stop", "sid-210"] in claude_calls()
     and wake_mod.wakegate().get("210-210", {}).get("wakes") == 1,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the woken nudge leg spawns with the verdict cause",
     spawns()[-1]["argv"][2] == "ai/issue-80"
@@ -3693,7 +3694,7 @@ check(
     (events().get("wk-4.json") or {}).get("kind") == "nudge"
     and wake_mod.wakegate().get("210-210", {}).get("wakes") == 2,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-5"
 )
@@ -3765,7 +3766,7 @@ check(
 )
 # the human comment queued a nudge leg of its own: drain it before the next
 # wake, so the pending event supersede rule keeps out of this check
-dispatcher.sweep()
+spool_mod.sweep()
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-7b"
 )
@@ -3778,7 +3779,7 @@ check(
     (events().get("wk-8.json") or {}).get("kind") == "nudge"
     and wake_mod.wakegate().get("210-210", {}).get("wakes") == 1,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 event_rules.handle_payload(
     "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-8b"
 )
@@ -3813,7 +3814,7 @@ check(
     and spool["wk-9.json"]["reason"] == "wake of a composition handoff"
     and wake_mod.wakegate().get("81-95", {}).get("wakes") == 1,
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the woken worker leg spawns on the Refs issue",
     spawns()[-1]["argv"][2] == "ai/issue-95"
@@ -3934,7 +3935,7 @@ check(
         ]
     ),
 )
-dispatcher.sweep()
+spool_mod.sweep()
 
 # the parked record answers one comment: a later comment of the agent login
 # on the entity frees no entry and wakes nothing, the standing rule of the
@@ -4233,8 +4234,8 @@ check(
     "the poll comment releases the reviewer slot and stops its session",
     ["stop", "sid-216"] in claude_calls(),
 )
-dispatcher.sweep()
-dispatcher.sweep()
+spool_mod.sweep()
+spool_mod.sweep()
 event_rules.handle_payload(
     "issue_comment", comment_event(216, "done", sender=AGENT, is_pr=True), "prc-r"
 )
@@ -4348,7 +4349,7 @@ def trunk_rows() -> None:
     # one non-default trunk through the retired knob
     write_git_config({"project.trunks": ["1.0.0/native/trunk"]})
     loop_comment(170, "serve the native trunk", delivery="trunk-1")
-    dispatcher.sweep()
+    spool_mod.sweep()
     worker = spawns()[-1]
     worker_text = worker["argv"][-1]
     check(
@@ -4389,7 +4390,7 @@ def trunk_rows() -> None:
         comment_event(230, "/loop go on with the trunk", is_pr=True),
         "trunk-2",
     )
-    dispatcher.sweep()
+    spool_mod.sweep()
     nudge = spawns()[-1]
     check(
         "the nudge prompt of a named trunk names the trunk for the catch-up merge",
@@ -4414,7 +4415,7 @@ def trunk_rows() -> None:
     write_git_config({"project.trunks": ["1.0.0/native/trunk", "1.0.0/jarmod/trunk"]})
     os.environ["DISPATCHER_TEST_GIT_FAIL"] = "fetch"
     loop_comment(172, "work while offline", delivery="trunk-3")
-    dispatcher.sweep()
+    spool_mod.sweep()
     comment_bodies = [
         " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
     ]
@@ -4435,7 +4436,7 @@ def trunk_rows() -> None:
     # sandbox tier
     write_git_config({})
     loop_comment(171, "and now the default trunk", delivery="trunk-4")
-    dispatcher.sweep()
+    spool_mod.sweep()
     plain = spawns()[-1]
     check(
         "a project with no named trunk passes the default branch as the verified trunk",
@@ -4453,7 +4454,7 @@ def trunk_rows() -> None:
     # of another kind and selects nothing
     write_git_config({"project.trunks": ["1.0.0/native/trunk", "1.0.0/jarmod/trunk"]})
     loop_comment(173, "a fresh branch of the project", delivery="trunk-5")
-    dispatcher.sweep()
+    spool_mod.sweep()
     primary = spawns()[-1]
     check(
         "an unnamed selection takes the primary trunk",
@@ -4470,7 +4471,7 @@ def trunk_rows() -> None:
         }
     )
     loop_comment(174, "work on the jarmod surface", delivery="trunk-7")
-    dispatcher.sweep()
+    spool_mod.sweep()
     named = spawns()[-1]
     check(
         "a branch record names the selection of a fresh worker leg",
@@ -4498,7 +4499,7 @@ def trunk_rows() -> None:
         comment_event(231, "/loop continue on the jarmod surface", is_pr=True),
         "trunk-6",
     )
-    dispatcher.sweep()
+    spool_mod.sweep()
     recorded = spawns()[-1]
     check(
         "the nudge leg of a recorded branch catches up against the selected trunk",
@@ -4519,7 +4520,7 @@ def trunk_rows() -> None:
         }
     )
     loop_comment(175, "a branch of another kind", delivery="trunk-8")
-    dispatcher.sweep()
+    spool_mod.sweep()
     outside = spawns()[-1]
     check(
         "a projectBase outside the set selects nothing",
@@ -4535,7 +4536,7 @@ def trunk_rows() -> None:
     os.environ["DISPATCHER_TEST_GIT_FAIL"] = "rev-parse"
     loop_comment(176, "work on a set with a ghost", delivery="trunk-9")
     spawns_before = len(spawns())
-    dispatcher.sweep()
+    spool_mod.sweep()
     comment_bodies = [
         " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
     ]
@@ -4555,7 +4556,7 @@ def trunk_rows() -> None:
     # passes no base, and the project tool keeps its own stale-base guard
     os.environ["DISPATCHER_TEST_GIT_ORIGIN_HEAD"] = ""
     loop_comment(172, "no origin head", delivery="trunk-10")
-    dispatcher.sweep()
+    spool_mod.sweep()
     bare = spawns()[-1]
     check(
         "a clone with no origin/HEAD names no verified trunk",
@@ -4592,7 +4593,7 @@ write_scenario(scenario)
 event_rules.handle_payload(
     "issue_comment", comment_event(66, "/watch", labels=[]), "crash-w"
 )
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "the in-flight entry of a windowed spawn carries the windowed mark",
     spawns()[-1]["argv"][2] == "ai/issue-66"
@@ -4601,7 +4602,7 @@ check(
 inflight_mod.release_entity(66)
 
 loop_comment(65, "the first leg", delivery="crash-1")
-dispatcher.sweep()
+spool_mod.sweep()
 entry = inflight_mod.inflight().get("ai/issue-65")
 check(
     "the in-flight entry of a plain spawn carries no windowed mark",
@@ -4624,7 +4625,7 @@ os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
 )
 spawns_before = len(spawns())
 loop_comment(65, "go on after the crash", delivery="crash-2")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a queued command waits while the session of the entry works",
     "crash-2.json" in events() and len(spawns()) == spawns_before,
@@ -4646,7 +4647,7 @@ claude_before = len(claude_calls())
 inflight = inflight_mod.inflight()
 inflight["ai/issue-65"]["since"] = int(time.time()) - 300
 dispatcher.store_json(state / "inflight.json", inflight)
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a session that ended with no comment frees the branch inside the ttl",
     len(spawns()) == spawns_before + 1
@@ -4879,7 +4880,7 @@ stall_transcript(71, 2000)
 spawns_before = len(spawns())
 comments_before = len(posted_comments())
 claude_before = len(claude_calls())
-dispatcher.sweep()
+spool_mod.sweep()
 stall_body = posted_comments()[-1]
 check(
     "a stalled plain session releases with one block comment and runs the queued command",
@@ -5222,7 +5223,7 @@ write_scenario(scenario)
 systemctl_log = root / "systemctl-log.jsonl"
 spawns_before = len(spawns())
 loop_comment(70, "the tier run", delivery="tier-1")
-dispatcher.sweep()
+spool_mod.sweep()
 tier_calls = read_log(systemctl_log)
 check(
     "a spawn under the tier clears its instances, then starts the agent and the unit through systemctl",
@@ -5361,7 +5362,7 @@ transcript = tier_config / "projects" / "-nowhere" / "uuid-ai-issue-70.jsonl"
 transcript.parent.mkdir(parents=True, exist_ok=True)
 transcript.write_text("{}", encoding="utf-8")
 loop_comment(70, "the tier resume", delivery="tier-2")
-dispatcher.sweep()
+spool_mod.sweep()
 check(
     "a resumed tier leg reads the transcript of its own instance",
     spawns()[-1]["argv"][spawns()[-1]["argv"].index("--resume") + 1]
@@ -5517,7 +5518,7 @@ write_scenario(scenario)
 stale_agent_calls_before = len(read_log(systemctl_log))
 stale_agent_spawns_before = len(spawns())
 loop_comment(678, "the spawn over a stale agent socket", delivery="tier-5")
-dispatcher.sweep()
+spool_mod.sweep()
 stale_agent_calls = read_log(systemctl_log)[stale_agent_calls_before:]
 check(
     "the prepare of a leg removes the stale socket of its agent, so the agent binds and the leg runs",
@@ -5554,7 +5555,7 @@ codes_file.write_text("11\n", encoding="utf-8")
 retry_calls_before = len(read_log(systemctl_log))
 retry_spawns_before = len(spawns())
 loop_comment(74, "retry over a live instance", delivery="tier-3")
-dispatcher.sweep()
+spool_mod.sweep()
 retry_calls = read_log(systemctl_log)[retry_calls_before:]
 retry_spawns = spawns()[retry_spawns_before:]
 check(
@@ -5592,7 +5593,7 @@ corner_comments_before = len(
     [call for call in tea_calls() if call[:2] == ["comments", "add"]]
 )
 loop_comment(75, "retry over a denied stop", delivery="tier-4")
-dispatcher.sweep()
+spool_mod.sweep()
 corner_calls = read_log(systemctl_log)[corner_calls_before:]
 corner_spawns = spawns()[corner_spawns_before:]
 corner_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
@@ -5645,7 +5646,7 @@ agent_comments_before = len(
     [call for call in tea_calls() if call[:2] == ["comments", "add"]]
 )
 loop_comment(720, "the agent start dies", delivery="tier-6")
-dispatcher.sweep()
+spool_mod.sweep()
 agent_calls = read_log(systemctl_log)[agent_calls_before:]
 agent_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
     agent_comments_before:
@@ -5679,7 +5680,7 @@ ssh_comments_before = len(
     [call for call in tea_calls() if call[:2] == ["comments", "add"]]
 )
 loop_comment(721, "the handshake dies", delivery="tier-7")
-dispatcher.sweep()
+spool_mod.sweep()
 ssh_calls = read_log(systemctl_log)[ssh_calls_before:]
 ssh_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
     ssh_comments_before:
@@ -5710,7 +5711,7 @@ unit_comments_before = len(
     [call for call in tea_calls() if call[:2] == ["comments", "add"]]
 )
 loop_comment(722, "the unit start dies", delivery="tier-8")
-dispatcher.sweep()
+spool_mod.sweep()
 unit_calls = read_log(systemctl_log)[unit_calls_before:]
 unit_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
     unit_comments_before:
@@ -5757,7 +5758,7 @@ exc_comments_before = len(
 )
 exc_spawns_before = len(spawns())
 loop_comment(723, "the prepare dies", delivery="tier-9")
-dispatcher.sweep()
+spool_mod.sweep()
 setattr(runtime, "remove_stale_agent_socket", original_remove)
 exc_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
     exc_comments_before:
@@ -5816,7 +5817,7 @@ first_comments_before = len(
 )
 first_logs_before = len(log_messages)
 loop_comment(76, "first start over a denied pre-spawn stop", delivery="tier-10")
-dispatcher.sweep()
+spool_mod.sweep()
 first_calls = read_log(systemctl_log)[first_calls_before:]
 first_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
     first_comments_before:
@@ -5867,7 +5868,7 @@ exhaust_comments_before = len(
 )
 exhaust_logs_before = len(log_messages)
 loop_comment(87, "exhausting retry", delivery="tier-11")
-dispatcher.sweep()
+spool_mod.sweep()
 exhaust_calls = read_log(systemctl_log)[exhaust_calls_before:]
 exhaust_spawns = spawns()[exhaust_spawns_before:]
 exhaust_comments = [call for call in tea_calls() if call[:2] == ["comments", "add"]][
