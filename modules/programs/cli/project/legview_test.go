@@ -12,7 +12,7 @@ import (
 // `claude --bg` printed, else the session name (issue #208) — the tmux
 // vectors add the window to the session of the project or make that
 // session, and the option sweep of `project close` reads @leg_dir. The tmux
-// calls themselves stay outside the tests; the scratch acceptance covers
+// calls themselves stay outside the tests. The scratch acceptance covers
 // them.
 
 func TestLegViewCommandQuotesTheTarget(t *testing.T) {
@@ -118,7 +118,7 @@ func TestLegViewNewSessionArgs(t *testing.T) {
 }
 
 // The parser reads the id out of the block that `claude --bg` prints, in
-// every documented shape, and answers "" for an output that holds no id, so
+// every documented shape, and gives "" for an output that holds no id, so
 // the caller falls back to the session name (issue #208). The block itself
 // is the documented print of the agent-view page of the Claude Code docs.
 func TestParseSessionID(t *testing.T) {

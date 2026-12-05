@@ -16,7 +16,7 @@ import (
 // no git plumbing and no fake binary takes part.
 
 // threadsScratch is a scratch whose repository names an agent login, so the
-// author default of the write verbs answers.
+// author default of the write verbs resolves.
 func threadsScratch(t *testing.T) *scratch {
 	t.Helper()
 	s := newScratch(t)
@@ -26,7 +26,7 @@ func threadsScratch(t *testing.T) *scratch {
 	return s
 }
 
-// bodyFile writes one scratch body and answers its path.
+// bodyFile writes one scratch body and returns its path.
 func bodyFile(t *testing.T, text string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "body.md")
@@ -189,7 +189,7 @@ func TestThreadsWriteValidatesArguments(t *testing.T) {
 		t.Errorf("repeated new exit = %d, stderr = %q", code, stderr)
 	}
 
-	// an unknown slug of show and of add answers not found
+	// an unknown slug of show and of add gives not found
 	code, _, stderr = s.run("threads", "show", "no-such-thread")
 	if spec.ExitCode(code) != spec.NotFound || !strings.Contains(stderr, "no thread no-such-thread") {
 		t.Errorf("show unknown exit = %d, stderr = %q", code, stderr)
@@ -249,7 +249,7 @@ func TestThreadsWriteRejectsTheFlagsOfTheOtherVerb(t *testing.T) {
 }
 
 // The flag set of each verb alone still passes: new takes --title, --author,
-// --origin, --status, and --body-file; add takes --type, --author, and
+// --origin, --status, and --body-file. add takes --type, --author, and
 // --body-file.
 func TestThreadsWriteTakesItsOwnFlagSet(t *testing.T) {
 	s := threadsScratch(t)

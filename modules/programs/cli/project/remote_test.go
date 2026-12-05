@@ -29,7 +29,7 @@ func TestDelegationCommandExportsPayload(t *testing.T) {
 // older than the last rebuild holds no new bindings), fails closed around
 // the attach (issue #161: has-session gates it, and the tab prints a
 // message that names the session instead of attaching against a host
-// whose server is gone; an attach starts no session, and the stray
+// whose server is gone. An attach starts no session, and the stray
 // session 0 came from the new-session -A -s 0 line of the tmux
 // configuration until the fix of issue #163 removed the line), and then
 // ends in an interactive login shell on that login,
@@ -85,7 +85,7 @@ func TestTmuxHasSessionLeavesNoServer(t *testing.T) {
 // The tab command that puts a remote tmux session on screen runs on the
 // machine that owns the window, so it ssh's into the login of the session
 // (issue #141). Without a forward the ssh line stays the plain form that
-// issue #141 does not change; with one, the ssh carries it and the command
+// issue #141 does not change. With one, the ssh carries it and the command
 // of the tab exports both socket paths.
 func TestRemoteAttachCommand(t *testing.T) {
 	got := remoteAttachCommand("dev@services", "genixis", nil)
