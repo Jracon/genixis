@@ -50,6 +50,7 @@ secret_file = root / "webhook-secret"
 secret_file.write_text("test-secret\n", encoding="utf-8")
 
 scenario_file = root / "tea-scenario.json"
+git_config_file = root / "git-config.json"
 spawn_log = root / "project-log.jsonl"
 tea_log = root / "tea-log.jsonl"
 git_log = root / "git-log.jsonl"
@@ -190,12 +191,26 @@ argv = sys.argv[1:]
 with open(os.environ["DISPATCHER_TEST_GIT_LOG"], "a") as handle:
     handle.write(json.dumps(argv) + "\n")
 if argv[:1] == ["symbolic-ref"]:
-    # origin/HEAD names the default branch of the clone; an empty knob of
-    # the environment answers no default branch
+    # origin/HEAD names the default branch of the clone; the environment
+    # of a row can empty the answer, so a clone with no origin/HEAD names
+    # no default branch
     print(os.environ.get("DISPATCHER_TEST_GIT_ORIGIN_HEAD", "origin/main"))
 fail = os.environ.get("DISPATCHER_TEST_GIT_FAIL", "")
 if fail and fail in " ".join(argv):
     sys.exit(1)
+if argv[:2] == ["config", "--get-all"] and len(argv) > 2:
+    # the config of the clone answers from the scenario the harness names
+    # (issue 640): the trunk set of the project rides the multi-valued
+    # project.trunks key and the selection record of a branch rides
+    # branch.NAME.projectBase, so a multi-value read prints one line per
+    # value of the scenario, and a key the scenario holds not answers
+    # nothing, the answer of git for a key with no value
+    path = os.environ.get("DISPATCHER_TEST_GIT_CONFIG", "")
+    values = {}
+    if path and os.path.exists(path):
+        values = json.load(open(path))
+    for value in values.get(argv[2], []):
+        print(value)
 sys.exit(0)
 """
 
@@ -445,6 +460,7 @@ os.environ.update(
         # read at import time
         "DISPATCHER_SPAWN_SPACING": "0",
         "DISPATCHER_TEST_TEA": str(scenario_file),
+        "DISPATCHER_TEST_GIT_CONFIG": str(git_config_file),
         "DISPATCHER_TEST_TEA_LOG": str(tea_log),
         "DISPATCHER_TEST_PROJECT_LOG": str(spawn_log),
         "DISPATCHER_TEST_PROJECT_CODES": str(codes_file),
@@ -504,6 +520,14 @@ def check(name: str, condition: bool) -> None:
 def write_scenario(scenario: dict) -> None:
     """Write the scenario map that the stub tea and git of the harness read."""
     scenario_file.write_text(json.dumps(scenario), encoding="utf-8")
+
+
+def write_git_config(mapping: dict) -> None:
+    """Set the clone-config scenario of the git stub: each key maps to its
+    list of values, the shape of the multi-valued project.trunks key and of
+    the single projectBase record of a branch (issue 640).
+    """
+    git_config_file.write_text(json.dumps(mapping), encoding="utf-8")
 
 
 def read_log(path: Path) -> list:
@@ -4160,127 +4184,265 @@ check(
 # ------------------------------------------------------- the serving trunk
 
 
-# a repository can hold a second live trunk beside its default branch
-# (issue #571): Minecraft_Recomposed holds 1.0.0/jarmod/trunk as the default
-# branch and 1.0.0/native/trunk beside it. An instance that serves the
-# native trunk names it through DISPATCHER_TRUNK, a knob the module reads at
-# import time, so this section turns the knob through the module global.
-# The spawn base, the pull request base, and the catch-up merge of the legs
-# read the trunk, and an instance whose knob is empty keeps the shape of a
-# single-trunk repository
-clear_spool()
-write_scenario(
-    {
-        "issues_list": [],
-        "issues": {
-            "170": {"index": 170, "body": ready_body()},
-            "171": {"index": 171, "body": ready_body()},
-            "172": {"index": 172, "body": ready_body()},
-        },
-        "pulls_list": [],
-        "pulls": {},
-    }
-)
-setattr(dispatcher, "TRUNK", "1.0.0/native/trunk")
+# a project names its trunks in the git config of its clone (issue 640, the
+# owner ruling on the surface): the multi-valued key project.trunks, the
+# first value the primary. Minecraft_Recomposed holds
+# 1.0.0/jarmod/trunk as the default branch and 1.0.0/native/trunk beside
+# it, so it names both. The projectBase record of a branch selects another
+# member of the set for the legs of that branch, and the sweep verifies
+# each named trunk after the fetch. A project that names no trunk keeps
+# the single-trunk shape of a repository whose default branch is its
+# trunk. The git stub answers the config reads from the scenario file, so
+# this section writes the set and the records through write_git_config.
+# The rows sit inside one function, because the type checker of the gate
+# bounds the code paths of the module body, and the wake rows before them
+# took the same shape for the same bound
+def trunk_rows() -> None:
+    """The rows of the per-project trunk set: one trunk, no trunk, several
+    trunks, the record selection, and the guards of the sweep.
+    """
+    clear_spool()
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {
+                "170": {"index": 170, "body": ready_body()},
+                "171": {"index": 171, "body": ready_body()},
+                "172": {"index": 172, "body": ready_body()},
+                "173": {"index": 173, "body": ready_body()},
+                "174": {"index": 174, "body": ready_body()},
+                "175": {"index": 175, "body": ready_body()},
+                "176": {"index": 176, "body": ready_body()},
+            },
+            "pulls_list": [],
+            "pulls": {},
+        }
+    )
 
-loop_comment(170, "serve the native trunk", delivery="trunk-1")
-dispatcher.sweep()
-worker = spawns()[-1]
-worker_text = worker["argv"][-1]
-check(
-    "a worker spawn of a named trunk starts the branch at the trunk",
-    worker["argv"][2] == "ai/issue-170"
-    and worker["argv"][worker["argv"].index("--verified-trunk") + 1]
-    == "1.0.0/native/trunk"
-    and "--from" not in worker["argv"],
-)
-check(
-    "the worker prompt of a named trunk reads the trunk at every point",
-    "The serving trunk of this dispatcher instance is 1.0.0/native/trunk" in worker_text
-    and "origin/1.0.0/native/trunk" in worker_text
-    and "tea pulls create --base 1.0.0/native/trunk" in worker_text
-    and "against the default branch" not in worker_text,
-)
+    # a project with one trunk, the migration shape of an instance that served
+    # one non-default trunk through the retired knob
+    write_git_config({"project.trunks": ["1.0.0/native/trunk"]})
+    loop_comment(170, "serve the native trunk", delivery="trunk-1")
+    dispatcher.sweep()
+    worker = spawns()[-1]
+    worker_text = worker["argv"][-1]
+    check(
+        "a worker spawn of a named trunk starts the branch at the trunk",
+        worker["argv"][2] == "ai/issue-170"
+        and worker["argv"][worker["argv"].index("--verified-trunk") + 1]
+        == "1.0.0/native/trunk"
+        and "--from" not in worker["argv"],
+    )
+    check(
+        "the worker prompt of a named trunk reads the trunk at every point",
+        "The serving trunk of this leg is 1.0.0/native/trunk" in worker_text
+        and "origin/1.0.0/native/trunk" in worker_text
+        and "tea pulls create --base 1.0.0/native/trunk" in worker_text
+        and "against the default branch" not in worker_text,
+    )
+    check(
+        "the sweep verified the named trunk against the fetched clone",
+        any(
+            call[:4]
+            == [
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "refs/remotes/origin/1.0.0/native/trunk",
+            ]
+            for call in git_calls()
+        ),
+    )
 
-loop_comment(170, "the worker ended", sender=AGENT, delivery="trunk-1r")
-scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
-scenario["pulls_list"] = [{"index": 230, "head": {"ref": "ai/issue-170"}}]
-scenario["pulls"]["230"] = {"head": {"ref": "ai/issue-170"}, "body": "Closes #170"}
-write_scenario(scenario)
-dispatcher.handle_payload(
-    "issue_comment",
-    comment_event(230, "/loop go on with the trunk", is_pr=True),
-    "trunk-2",
-)
-dispatcher.sweep()
-nudge = spawns()[-1]
-check(
-    "the nudge prompt of a named trunk names the trunk for the catch-up merge",
-    nudge["argv"][2] == "ai/issue-170"
-    and "origin/1.0.0/native/trunk" in nudge["argv"][-1]
-    and "--from" not in nudge["argv"]
-    and "--base" not in nudge["argv"][-1],
-)
-dispatcher.release_entity(230)
+    loop_comment(170, "the worker ended", sender=AGENT, delivery="trunk-1r")
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["pulls_list"] = [{"index": 230, "head": {"ref": "ai/issue-170"}}]
+    scenario["pulls"]["230"] = {"head": {"ref": "ai/issue-170"}, "body": "Closes #170"}
+    write_scenario(scenario)
+    dispatcher.handle_payload(
+        "issue_comment",
+        comment_event(230, "/loop go on with the trunk", is_pr=True),
+        "trunk-2",
+    )
+    dispatcher.sweep()
+    nudge = spawns()[-1]
+    check(
+        "the nudge prompt of a named trunk names the trunk for the catch-up merge",
+        nudge["argv"][2] == "ai/issue-170"
+        and "origin/1.0.0/native/trunk" in nudge["argv"][-1]
+        and "--from" not in nudge["argv"]
+        and "--base" not in nudge["argv"][-1],
+    )
+    dispatcher.release_entity(230)
 
-code, printed, err = run_prompt("worker", "171")
-check(
-    "the prompt command prints the trunk sentences of a hand spawn",
-    code == 0
-    and err == ""
-    and "serving trunk of this dispatcher instance is 1.0.0/native/trunk" in printed
-    and "tea pulls create --base 1.0.0/native/trunk" in printed,
-)
+    code, printed, err = run_prompt("worker", "171")
+    check(
+        "the prompt command prints the trunk sentences of a hand spawn",
+        code == 0
+        and err == ""
+        and "serving trunk of this leg is 1.0.0/native/trunk" in printed
+        and "tea pulls create --base 1.0.0/native/trunk" in printed,
+    )
 
-# the stale-base guard under a named trunk: the report names the origin of
-# the serving trunk, the base the fetch was to verify
-os.environ["DISPATCHER_TEST_GIT_FAIL"] = "fetch"
-loop_comment(172, "work while offline", delivery="trunk-3")
-dispatcher.sweep()
-comment_bodies = [
-    " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
-]
-check(
-    "the stale-base report under a named trunk names the serving trunk",
-    (state / "failed" / "trunk-3.json").exists()
-    and "172" in comment_bodies[-1]
-    and "origin of the serving trunk" in comment_bodies[-1]
-    and "origin main" not in comment_bodies[-1],
-)
-os.environ.pop("DISPATCHER_TEST_GIT_FAIL")
+    # the stale-base guard under a named set: the report names the origin side
+    # of every named trunk, the bases the fetch was to verify
+    write_git_config({"project.trunks": ["1.0.0/native/trunk", "1.0.0/jarmod/trunk"]})
+    os.environ["DISPATCHER_TEST_GIT_FAIL"] = "fetch"
+    loop_comment(172, "work while offline", delivery="trunk-3")
+    dispatcher.sweep()
+    comment_bodies = [
+        " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
+    ]
+    check(
+        "the stale-base report under a named set names the named trunks",
+        (state / "failed" / "trunk-3.json").exists()
+        and "172" in comment_bodies[-1]
+        and "the origin of the named trunks (1.0.0/native/trunk, 1.0.0/jarmod/trunk)"
+        in comment_bodies[-1]
+        and "origin main" not in comment_bodies[-1],
+    )
+    os.environ.pop("DISPATCHER_TEST_GIT_FAIL")
 
-# the knob empty keeps the single-trunk shape, and the ruled route of
-# issue #637 holds: the worker spawn names the default branch that
-# origin/HEAD holds in the clone as a base that rule 4 verified, so the
-# project tool runs no fetch of its own inside the sandbox tier
-setattr(dispatcher, "TRUNK", "")
-loop_comment(171, "and now the default trunk", delivery="trunk-4")
-dispatcher.sweep()
-plain = spawns()[-1]
-check(
-    "an instance with no named trunk passes the default branch as the verified trunk",
-    plain["argv"][2] == "ai/issue-171"
-    and plain["argv"][plain["argv"].index("--verified-trunk") + 1] == "main"
-    and "--from" not in plain["argv"]
-    and "against the default branch with tea pulls create" in plain["argv"][-1]
-    and "serving trunk" not in plain["argv"][-1],
-)
-loop_comment(171, "the section ended", sender=AGENT, delivery="trunk-4r")
+    # a project that names no trunk keeps the single-trunk shape, and the
+    # ruled route of issue #637 holds: the worker spawn names the default
+    # branch that origin/HEAD holds in the clone as a base that rule 4
+    # verified, so the project tool runs no fetch of its own inside the
+    # sandbox tier
+    write_git_config({})
+    loop_comment(171, "and now the default trunk", delivery="trunk-4")
+    dispatcher.sweep()
+    plain = spawns()[-1]
+    check(
+        "a project with no named trunk passes the default branch as the verified trunk",
+        plain["argv"][2] == "ai/issue-171"
+        and plain["argv"][plain["argv"].index("--verified-trunk") + 1] == "main"
+        and "--from" not in plain["argv"]
+        and "against the default branch with tea pulls create" in plain["argv"][-1]
+        and "serving trunk" not in plain["argv"][-1],
+    )
+    loop_comment(171, "the section ended", sender=AGENT, delivery="trunk-4r")
 
-# a clone whose origin/HEAD answers nothing names no trunk: the spawn then
-# passes no base, and the project tool keeps its own stale-base guard
-os.environ["DISPATCHER_TEST_GIT_ORIGIN_HEAD"] = ""
-loop_comment(172, "no origin head", delivery="trunk-5")
-dispatcher.sweep()
-bare = spawns()[-1]
-check(
-    "a clone with no origin/HEAD names no verified trunk",
-    bare["argv"][2] == "ai/issue-172"
-    and "--verified-trunk" not in bare["argv"]
-    and "--from" not in bare["argv"],
-)
-os.environ.pop("DISPATCHER_TEST_GIT_ORIGIN_HEAD")
-loop_comment(172, "the fallback row ended", sender=AGENT, delivery="trunk-5r")
+    # a project with several trunks, the shape of Minecraft_Recomposed: the
+    # primary trunk serves a leg that names no other, the projectBase record
+    # of a branch names the selection, and a record outside the set is a base
+    # of another kind and selects nothing
+    write_git_config({"project.trunks": ["1.0.0/native/trunk", "1.0.0/jarmod/trunk"]})
+    loop_comment(173, "a fresh branch of the project", delivery="trunk-5")
+    dispatcher.sweep()
+    primary = spawns()[-1]
+    check(
+        "an unnamed selection takes the primary trunk",
+        primary["argv"][2] == "ai/issue-173"
+        and primary["argv"][primary["argv"].index("--verified-trunk") + 1]
+        == "1.0.0/native/trunk",
+    )
+    loop_comment(173, "the fresh worker ended", sender=AGENT, delivery="trunk-5r")
+
+    write_git_config(
+        {
+            "project.trunks": ["1.0.0/native/trunk", "1.0.0/jarmod/trunk"],
+            "branch.ai/issue-174.projectBase": ["1.0.0/jarmod/trunk"],
+        }
+    )
+    loop_comment(174, "work on the jarmod surface", delivery="trunk-7")
+    dispatcher.sweep()
+    named = spawns()[-1]
+    check(
+        "a branch record names the selection of a fresh worker leg",
+        named["argv"][2] == "ai/issue-174"
+        and named["argv"][named["argv"].index("--verified-trunk") + 1]
+        == "1.0.0/jarmod/trunk"
+        and "tea pulls create --base 1.0.0/jarmod/trunk" in named["argv"][-1]
+        and "origin/1.0.0/jarmod/trunk" in named["argv"][-1]
+        and "1.0.0/native/trunk" not in named["argv"][-1],
+    )
+    loop_comment(174, "the worker ended", sender=AGENT, delivery="trunk-7r")
+
+    # the record keeps selecting for the continuation legs of the branch: the
+    # nudge leg of a branch whose record names the jarmod trunk catches up
+    # against jarmod, whatever the primary trunk is
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["pulls_list"] = [
+        {"index": 230, "head": {"ref": "ai/issue-170"}},
+        {"index": 231, "head": {"ref": "ai/issue-174"}},
+    ]
+    scenario["pulls"]["231"] = {"head": {"ref": "ai/issue-174"}, "body": "Closes #174"}
+    write_scenario(scenario)
+    dispatcher.handle_payload(
+        "issue_comment",
+        comment_event(231, "/loop continue on the jarmod surface", is_pr=True),
+        "trunk-6",
+    )
+    dispatcher.sweep()
+    recorded = spawns()[-1]
+    check(
+        "the nudge leg of a recorded branch catches up against the selected trunk",
+        recorded["argv"][2] == "ai/issue-174"
+        and "origin/1.0.0/jarmod/trunk" in recorded["argv"][-1]
+        and "1.0.0/native/trunk" not in recorded["argv"][-1]
+        and "--from" not in recorded["argv"],
+    )
+    dispatcher.release_entity(231)
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["pulls_list"] = [{"index": 230, "head": {"ref": "ai/issue-170"}}]
+    write_scenario(scenario)
+
+    write_git_config(
+        {
+            "project.trunks": ["1.0.0/native/trunk", "1.0.0/jarmod/trunk"],
+            "branch.ai/issue-175.projectBase": ["1.0.0/jarmod/area/ui"],
+        }
+    )
+    loop_comment(175, "a branch of another kind", delivery="trunk-8")
+    dispatcher.sweep()
+    outside = spawns()[-1]
+    check(
+        "a projectBase outside the set selects nothing",
+        outside["argv"][2] == "ai/issue-175"
+        and outside["argv"][outside["argv"].index("--verified-trunk") + 1]
+        == "1.0.0/native/trunk",
+    )
+    loop_comment(175, "the section moved on", sender=AGENT, delivery="trunk-8r")
+
+    # a named trunk that no remote ref holds is a defect of the set: the event
+    # fails loudly, the comment names the trunk and the config key, and no
+    # spawn happens
+    os.environ["DISPATCHER_TEST_GIT_FAIL"] = "rev-parse"
+    loop_comment(176, "work on a set with a ghost", delivery="trunk-9")
+    spawns_before = len(spawns())
+    dispatcher.sweep()
+    comment_bodies = [
+        " ".join(call[3:]) for call in tea_calls() if call[:2] == ["comments", "add"]
+    ]
+    check(
+        "a named trunk with no remote ref fails the event and names the trunk",
+        (state / "failed" / "trunk-9.json").exists()
+        and len(spawns()) == spawns_before
+        and "176" in comment_bodies[-1]
+        and "1.0.0/native/trunk" in comment_bodies[-1]
+        and "project.trunks" in comment_bodies[-1]
+        and "jracon" in comment_bodies[-1],
+    )
+    os.environ.pop("DISPATCHER_TEST_GIT_FAIL")
+    write_git_config({})
+
+    # a clone whose origin/HEAD answers nothing names no trunk: the spawn then
+    # passes no base, and the project tool keeps its own stale-base guard
+    os.environ["DISPATCHER_TEST_GIT_ORIGIN_HEAD"] = ""
+    loop_comment(172, "no origin head", delivery="trunk-10")
+    dispatcher.sweep()
+    bare = spawns()[-1]
+    check(
+        "a clone with no origin/HEAD names no verified trunk",
+        bare["argv"][2] == "ai/issue-172"
+        and "--verified-trunk" not in bare["argv"]
+        and "--from" not in bare["argv"],
+    )
+    os.environ.pop("DISPATCHER_TEST_GIT_ORIGIN_HEAD")
+    loop_comment(172, "the fallback row ended", sender=AGENT, delivery="trunk-10r")
+
+
+trunk_rows()
 
 
 # ------------------------------------------- the release of a crashed leg
