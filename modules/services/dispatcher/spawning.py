@@ -127,6 +127,25 @@ def clone_config_values(key: str) -> list[str]:
     return [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
 
 
+# the trunk set of a project (issue 640): the multi-valued key
+# project.trunks in the git config of main/ of the project clone, the
+# surface that the owner ruled on the issue (comment of 2026-12-04). The
+# key sits beside the project.defaultBranch override and the projectBase
+# record of a branch, and the first value is the primary trunk: the
+# selection of a leg that names no trunk. A project that names no trunk
+# keeps the default branch as its only trunk, the shape of this
+# repository. The selection of one leg (trunk_set and selected_trunk
+# below) is the projectBase of its branch when that record names a member
+# of the set: a person sets the record for a fresh branch, because the
+# --verified-trunk spawn records no projectBase (issue #637); a record
+# outside the set is a base of another kind, so it selects nothing. The
+# selection feeds the three points of a leg: the base of the spawn, the
+# base of the pull request, and the branch that the catch-up merge pulls
+# (rule 3 and machine decision 30). One instance serves one
+# repository, so the set of its clone serves every trunk of the
+# repository: a second instance of one repository is barred, because the
+# branch names of the loop are one per repository (machine decision
+# 25)
 def trunk_set() -> list[str]:
     """The named trunks of the project, in the order of the config (issue
     640): the multi-valued key project.trunks of the project clone. The
@@ -1583,4 +1602,9 @@ from events import (  # noqa: E402
     linked_issue,
     post_comment,
 )
-from runtime import SYSTEMCTL_BIN, PROJECT_UNIT_SEGMENT, leg_unit_environment, start_leg_agent  # noqa: E402
+from runtime import (  # noqa: E402
+    PROJECT_UNIT_SEGMENT,
+    SYSTEMCTL_BIN,
+    leg_unit_environment,
+    start_leg_agent,
+)

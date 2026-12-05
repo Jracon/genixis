@@ -430,11 +430,12 @@ in
   # case-insensitive, because a citation at a sentence head carries a
   # capital, and the missed citation of the manual sweep of issue 575
   # was the capitalized one. The row also scans each live citation
-  # surface outside the reference, the inventory of issue 587: the two
-  # surfaces are the dispatcher code, whose comment block cites machine
-  # decision 25 across a line end and whose prompt-builder docstring
-  # cites machine decision 29, and this file, whose comments cite the
-  # history of the row by number. The count of the issue named one live
+  # surface outside the reference, the inventory of issue 587: the
+  # surfaces are the python files of the dispatcher package, whose comment
+  # block cites machine decision 25 across a line end and whose
+  # prompt-builder docstring cites machine decision 29, and this file,
+  # whose comments cite the history of the row by number. The count of
+  # the issue named one live
   # citation, and a count is no inventory: the tree-wide sweep of the
   # leg found the surfaces, and the row scans the surfaces of that
   # inventory. A surface joins under its own grammar: a blank line ends
@@ -462,10 +463,24 @@ in
   dispatcher-citations =
     let
       # the live citation surfaces outside the reference, the inventory
-      # of issue 587. A file that joins this list scans under the
-      # citation grammar of the row
+      # of issue 587, refreshed for the package split of issue 801: the
+      # citations of the code moved from dispatcher.py into the section
+      # modules beside it, so every python file of the package scans. A
+      # file that joins this list scans under the citation grammar of the
+      # row
       surfaces = [
         "${self}/modules/services/dispatcher/dispatcher.py"
+        "${self}/modules/services/dispatcher/common.py"
+        "${self}/modules/services/dispatcher/events.py"
+        "${self}/modules/services/dispatcher/gates.py"
+        "${self}/modules/services/dispatcher/inflight.py"
+        "${self}/modules/services/dispatcher/wake.py"
+        "${self}/modules/services/dispatcher/spawning.py"
+        "${self}/modules/services/dispatcher/spool.py"
+        "${self}/modules/services/dispatcher/receiver.py"
+        "${self}/modules/services/dispatcher/fallback.py"
+        "${self}/modules/services/dispatcher/sessions.py"
+        "${self}/modules/services/dispatcher/runtime.py"
         "${self}/lib/checks.nix"
       ];
     in
@@ -613,25 +628,25 @@ in
         exit 1
       fi
 
-      # the teeth of the surfaces: a copy of the dispatcher code whose
+      # the teeth of the surfaces: a copy of the spawn module whose
       # wrapped citation of machine decision 25 names a number past the
       # end of the list, and the resolver must fail on the copy, so the
       # marker-stripping join of the surface scan has teeth
       awk '{ gsub(/# 25\)/, "# 98)"); print }' \
-        ${self}/modules/services/dispatcher/dispatcher.py >"$TMPDIR/stranded.py"
+        ${self}/modules/services/dispatcher/spawning.py >"$TMPDIR/stranded.py"
       if resolve "$ref" "$TMPDIR/stranded.py"; then
         echo "FAIL self-test: the resolver passed a stranded citation" >&2
         exit 1
       fi
 
-      # the teeth of the docstring citation: a copy of the dispatcher
-      # code whose docstring citation of item 29 names a number past
+      # the teeth of the docstring citation: a copy of the spawn module
+      # whose docstring citation of item 29 names a number past
       # the end of the list, and the resolver must fail on the copy, so
       # the plain-text scan of a surface has teeth. The pattern reads
       # no citation words, because this file is a surface of its own
       # row: a matchable fixture literal here would strand itself
       awk '{ gsub(/decision 29 of the README/, "decision 99 of the README"); print }' \
-        ${self}/modules/services/dispatcher/dispatcher.py >"$TMPDIR/stranded-docstring.py"
+        ${self}/modules/services/dispatcher/spawning.py >"$TMPDIR/stranded-docstring.py"
       if resolve "$ref" "$TMPDIR/stranded-docstring.py"; then
         echo "FAIL self-test: the resolver passed a stranded citation" >&2
         exit 1
