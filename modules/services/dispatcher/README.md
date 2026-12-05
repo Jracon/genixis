@@ -7,11 +7,59 @@ the same `project spawn --headless` command that the owner could type. Nothing i
 directory runs as root. The long reference for the roles that the legs follow is the
 `factory` skill (`modules/programs/cli/claude/skills/factory/SKILL.md`).
 
+## The vocabulary of the loop
+
+The same vocabulary block as the module docstring of `dispatcher.py`, so a
+reader of the reference and a reader of the code see one set of definitions.
+Each term names one concept of the loop, and the sections below carry the
+rule that each term serves.
+
+| Term | Meaning |
+| --- | --- |
+| delivery | one webhook request of the forge, named by its id |
+| entity | one issue or pull request of the forge, by number |
+| event | one queued spawn order, one JSON file of `events/` |
+| leg | one agent session of the loop on one branch |
+| worker | the leg that works an issue and opens a pull request |
+| reviewer | the leg that reads a pull request and posts a verdict |
+| nudge | the leg that continues the open pull request of a branch |
+| refinement | the leg that works the brief of an issue, and writes no code |
+| research | the leg that records approaches of a brief, and writes no code |
+| research review | the leg that attacks the approaches of a research record |
+| spawn | the start of one leg through `project spawn --headless` |
+| sweep | one pass of the run entry point over the event spool |
+| poll | the timed fallback that reads the forge with tea |
+| in-flight | the record that names the leg that holds a branch |
+| release | the act that frees the in-flight entries of an entity |
+| supersede | the recording of a delivery that a pending event displaced |
+| wake | the `/wake` first word of a final comment, with one target |
+| wake bound | the per-pair limit of agent wakes before a human act |
+| wake hold | the parked entry of a dead session, kept for its comment |
+| breed bound | the per-entity limit of agent-chained transitions |
+| red gate | a failed machine gate on the head of an open `ai/` pull |
+| stall report | the comment that names a leg with no transcript write |
+| stop-fail | the comment that names a session that a stop could not end |
+| status labels | the `status/` family: rough, ask, ready, report, verified |
+| ask status | the label that names a wait for a human answer |
+| needs-owner | the label that marks a thread that a person must act on |
+| readiness gate | the check of the six Readiness lines before a worker |
+| windowed | the leg kind whose prompts a person answers in the view |
+| serving trunk | the base branch of a leg, named by the clone config |
+| envelope | the JSON answer of a spawn, with its exit code |
+| self-trigger | the rule that a comment of the agent login starts no leg |
+| pace | the spacing floor of one spawn attempt per sweep pass |
+| state directory | the home of every JSON record the dispatcher reads |
+
+A citation names where its fact lives: `issue #N` resolves on the issues of
+the forge of this repository, and `machine decision N` resolves in the
+numbered Machine decisions section of this reference.
+
 ## Files
 
 | File | Purpose |
 | --- | --- |
 | `dispatcher.py` | One program with five entry points: `serve` (the receiver), `run` (one spool pass), `poll` (the tea fallback), `prompt` (print the brief of one leg, and start no leg), `release` (free the in-flight entry of one branch, and start no leg). |
+| `records.py` | The record types of the state directory: one TypedDict per JSON record, beside the spawn envelope and the two dicts of the leg runtime. The dispatcher imports the names and writes them into the annotations of each load and store site. |
 | `dispatcher-test.py` | The stub harness of the program: stub `project`, `tea`, `git`, `systemd-run`, `systemctl`, and `claude` binaries in a temporary state directory. The CI of a pull request runs it. |
 | `leg-run.py` | The request executor of the leg template of the sandbox tier: reads the request file of the leg state and execs its argv with its env as the user the template names. |
 | `sandbox-probe.py` | The probe harness of the sandbox tier of issue 555: one probe per control, run live on `services` inside a session. The CI of a pull request runs the static checks of the file and no live probe. |

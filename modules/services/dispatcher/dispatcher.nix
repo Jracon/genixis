@@ -40,7 +40,15 @@ let
   # the direnv environment of that worktree loaded, and a spawn outside a
   # loaded environment starts the leg with no toolchain
   unitPath = "${pkgs.python3}/bin:${pkgs.go}/bin:/etc/profiles/per-user/dev/bin:/run/current-system/sw/bin";
-  dispatcher = "${pkgs.python3}/bin/python3 ${./dispatcher.py}";
+
+  # the dispatcher program and its records module ship in one store path,
+  # because dispatcher.py imports the record types that sit beside it
+  dispatcherSources = pkgs.runCommand "dispatcher-sources" { } ''
+    mkdir -p $out
+    cp ${./dispatcher.py} $out/dispatcher.py
+    cp ${./records.py} $out/records.py
+  '';
+  dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 
   # no sandbox option may enter these user units: each of them must reach the
   # ssh config of dev, the tea login, and the whole home, and every sandbox
