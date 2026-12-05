@@ -26,7 +26,7 @@ from records import InflightEntry, LegRuntime
 # runs inside an instance of the leg-unit template of the tier, on the
 # system manager, whose properties the tier module authored
 # (modules/services/sandbox-tier.nix). The tier knob is the environment of
-# the receiver units (dispatcher.nix, DISPATCHER_TIER): without it every
+# the receiver units (dispatcher.nix, DISPATCHER_TIER). Without it every
 # spawn runs on the plain scope of the code before the tier, so the loop
 # keeps working on a host without the tier, and the missing knob degrades
 # to the unbounded state that the probe harness quotes. The unit properties
@@ -35,7 +35,7 @@ from records import InflightEntry, LegRuntime
 # delegation scoped to unit names could not stop a caller from smuggling
 # any property, above all User=, into a leg-named unit. StartUnit carries
 # no properties, so the dispatcher starts the root-authored template
-# instance and passes only the per-spawn argv and env, which ride the
+# instance and passes only the per-spawn argv and env. They ride the
 # request file that the ExecStart of the template reads
 # (modules/services/dispatcher/leg-run.py)
 TIER = bool(os.environ.get("DISPATCHER_TIER"))
@@ -72,7 +72,7 @@ DAEMON_TMP_ROOT = Path(os.environ.get("DISPATCHER_DAEMON_TMP_ROOT", "/tmp"))
 # name of the forge ssh host: the ssh port of the forge is the publish of
 # its container, the publish DNATs every connect to the container address,
 # and the allow list of a leg unit names that address, so the name route
-# answers inside the tier (issue 658, modules/services/sandbox-tier.nix)
+# works inside the tier (issue 658, modules/services/sandbox-tier.nix)
 PUSH_KEY = os.environ.get("DISPATCHER_PUSH_KEY", "")
 FORGE_HOST = os.environ.get("DISPATCHER_FORGE_HOST", "forgejo.local.jracon.xyz")
 FORGE_SSH_HOST = os.environ.get("DISPATCHER_FORGE_SSH_HOST", "services")
@@ -120,7 +120,7 @@ def daemon_socket_hash(config_dir: str) -> str:
     """The name of the socket directory of one config directory, as the
     harness derives it: the first eight hex chars of the sha256 of the
     directory string (the bundle of the harness, the hash function beside
-    the socket path builder; issue 633).
+    the socket path builder, issue 633).
     """
     return hashlib.sha256(config_dir.encode("utf-8")).hexdigest()[:8]
 
@@ -129,11 +129,11 @@ def daemon_socket_paths(config_dir: str) -> tuple[Path, Path]:
     """The two halves of the socket placement of one leg (issue 633). The
     socket directory of the leg state is the bind source that the leg-unit
     template instance on the system manager mounts over the hardcoded
-    daemon root of the harness, and the link beside it is the path that
-    the attach of the view window and every claude call of the dispatcher
-    resolve on the host: both namespaces then resolve one socket path to
+    daemon root of the harness. The link beside it is the path that the
+    attach of the view window and every claude call of the dispatcher
+    resolve on the host, so both namespaces resolve one socket path to
     one inode. The link carries the name that the harness itself derives,
-    so it answers the path that the harness computes, and one config
+    so it matches the path that the harness computes, and one config
     directory owns one link.
     """
     socket_dir = Path(config_dir).parent / "daemon-socket"
@@ -149,10 +149,10 @@ def prepare_daemon_socket(config_dir: str) -> None:
     puts that path into the private tmp of the unit, where no attach
     reaches it, and the stall recovery of the attach then replaces the
     supervisor from the tmux pane and moves the session out of the cgroup
-    of the unit. The rebuild answers the other half: a supervisor of a
+    of the unit. The rebuild covers the other half: a supervisor of a
     previous run that died without its own cleanup leaves its socket file
     behind, and a fresh supervisor could refuse to bind the path. The link
-    may dangle until the supervisor binds: the spawn opens the view window
+    may dangle until the supervisor binds. The spawn opens the view window
     only after the envelope, and the supervisor binds its socket before the
     envelope.
     """
@@ -187,15 +187,15 @@ def remove_stale_agent_socket(agent_socket: str) -> None:
     a clean exit, but an unclean stop of the leg or of the host leaves the
     file on disk, and ssh-agent refuses to bind a path that exists, so one
     stale file failed every later spawn of the branch. A live agent of a
-    leftover keeps serving through its open socket, and the pre-spawn stop
-    that follows the preparation ends it, so the unlink of the path costs
+    leftover keeps serving through its open socket. The pre-spawn stop
+    that follows the preparation ends it, so removing the path costs
     it nothing.
     """
     Path(agent_socket).unlink(missing_ok=True)
 
 
 def prepare_leg_runtime(branch: str) -> LegRuntime | None:
-    """Build the per-leg state of one branch for a sandboxed spawn, or answer
+    """Build the per-leg state of one branch for a sandboxed spawn, or return
     None when the tier is off. The config directory of the harness
     (CLAUDE_CONFIG_DIR) is the heart of the runtime: the supervisor of the
     background sessions runs one instance per config directory, so each leg
@@ -203,14 +203,14 @@ def prepare_leg_runtime(branch: str) -> LegRuntime | None:
     land in the cgroup of that unit (the harness docs, Where state is
     stored). The dispatcher copies the live user layer into the directory
     before each spawn — the settings, the instructions, the onboarding state
-    — because the config directory holds the whole harness state, and a
-    fresh directory would start the session with no allow rules and no forge
+    — because the config directory holds the whole harness state. A fresh
+    directory would start the session with no allow rules and no forge
     hook. The skills tree is a symlink, so one copy serves every leg. Each
     copy of the settings and the instructions lands writable, whatever mode
     its source holds: a mode-propagating copy of a store-backed source
     leaves a read-only file behind, and the next spawn of the branch cannot
     rewrite it. The trust of the worktree is seeded into the config state
-    on every spawn, because a session of the tier answers no trust dialog
+    on every spawn, because a session of the tier sees no trust dialog
     and the harness refuses an untrusted working directory (see
     seed_workspace_trust).
     """
@@ -265,7 +265,7 @@ def leg_worktree(branch: str) -> str:
     spawn runs the session there, and the trust gate of the harness reads
     the record of exactly that path, so the dispatcher derives it the same
     way. The harness resolves the directory through the real path before it
-    reads the record; a worktree that the first spawn of a branch has not
+    reads the record. A worktree that the first spawn of a branch has not
     created yet resolves through its deepest existing ancestor, which the
     created worktree then matches, because no symlink sits under the
     project root.
@@ -277,14 +277,14 @@ def leg_worktree(branch: str) -> str:
 def seed_workspace_trust(config: Path, worktree: str) -> None:
     """Seed the workspace trust of one worktree into the harness state of
     the leg config, before the spawn (issue 607, the records of 2026-11-21
-    14:10 and 14:44). A session of the tier answers no trust dialog, and
+    14:10 and 14:44). A session of the tier sees no trust dialog, and
     the harness refuses an untrusted working directory in that mode, so the
     dispatcher writes the record that an accepted dialog would write:
     projects[worktree].hasTrustDialogAccepted, merged into the state the
     config holds, the same merge the harness applies itself. The seed runs
     on every spawn, because the harness rewrites the file beside a leg and
     a rewrite that predates the trust of the worktree leaves it untrusted
-    again. It also covers the backup directory: the harness names the
+    again. It also covers the backup directory: the harness picks the
     newest backup of a lost config file as the restore source, so a
     restore must land on a state that already holds the trust. A backup
     that holds no JSON object keeps its bytes, because the config file
@@ -326,10 +326,11 @@ def start_leg_agent(unit: str, runtime: LegRuntime) -> str:
     agent runs in its own leg-agent template instance on the system manager
     (modules/services/sandbox-tier.nix), so the release stops it with one
     systemctl call and no pid bookkeeping. The key load retries, because
-    the unit start returns before the agent binds its socket. The answer is
-    the empty string on success, and otherwise the cause of the failed
-    phase: the phase name and the error line that the journal holds, so the
-    spawn threads it into the failure comment of the leg (issue 621).
+    the unit start returns before the agent binds its socket. The return
+    value is the empty string on success, and otherwise the cause of the
+    failed phase: the phase name and the error line that the journal holds,
+    so the spawn threads it into the failure comment of the leg
+    (issue 621).
     """
     if not PUSH_KEY or not Path(PUSH_KEY).is_file():
         line = f"push key {PUSH_KEY} is missing, so a sandboxed leg cannot push"
@@ -384,8 +385,8 @@ def git_ssh_command() -> str:
     and carries no port on its own (issue 644), and batch mode, so no
     prompt can hang a headless fetch. The connect target stays the name of
     the forge ssh host: the publish of the port DNATs every connect to the
-    container address of the forge, the allow list of a leg unit names that
-    address, so the name route answers inside the tier (issue 658).
+    container address of the forge, and the allow list of a leg unit names
+    that address, so the name route works inside the tier (issue 658).
     """
     return (
         f"ssh -F /dev/null -p {FORGE_SSH_PORT} -o User=git "
@@ -430,7 +431,7 @@ def teardown_leg_runtime(entry: InflightEntry | LegRuntime | None, branch: str) 
     placement (issue 633), so the link goes after the stop, and the stop of
     the units follows the removal. The entry is the in-flight record of the
     leg or the runtime of a spawn that never answered, and both carry the
-    config directory and the units; an entry of the code before the tier
+    config directory and the units. An entry of the code before the tier
     holds none of the keys, so each step is optional.
     """
     config_dir = str((entry or {}).get("config_dir") or "")
