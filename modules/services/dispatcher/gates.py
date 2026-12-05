@@ -50,8 +50,8 @@ def gate_delivery(
     the open pull requests, and a delivery that names neither keeps the sha
     scan, which pays one head-sha read per open ai/ pull request. The
     named form trusts the name over the commit, so a stale conclusion of an
-    older commit of the named pull request reaches gate_red, and its bound
-    limits what it starts (machine decision 31 of the README).
+    older commit of the named pull request still reaches gate_red, and its
+    bound limits what it starts (machine decision 31 of the README).
     """
     if not sha or state not in (RED_STATE, GREEN_STATE):
         return
