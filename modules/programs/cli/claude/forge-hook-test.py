@@ -87,6 +87,14 @@ CASES = [
     ("tea pulls create --repo jracon/genixis --title t", "allow", "feat/x"),
     ("tea comment 35 'done'", "allow", "feat/x"),
     ("tea comments add 35 'done'", "allow", "feat/x"),
+    # the double-quoted body of a comment: an apostrophe, parentheses, and a colon ride in
+    # the body, and the policy keeps its allow (issue 636)
+    ('tea comments add 35 "the leg\'s report (done): verified"', "allow", "feat/x"),
+    ('tea comment 35 "the branch\'s head, at the merge base"', "allow", "feat/x"),
+    ('tea comments add 35 "first line\nsecond line\'s end"', "allow", "feat/x"),
+    # a dollar and a backtick stay barred in a double-quoted body: the policy asks
+    ('tea comments add 35 "the $HOME of the leg"', "ask", "feat/x"),
+    ('tea comments add 35 "a `code` span"', "ask", "feat/x"),
     ("tea issues create --title t --description d", "allow", "feat/x"),
     # a description file under the scratch directory of the worktree: allow
     ("tea issues create --description-file .scratch/body.md", "allow", "feat/x"),
@@ -392,6 +400,8 @@ HEADLESS_CASES = [
     # allow and deny keep their verdict
     ("ls -la", None, "1", "1"),
     ("tea issues list", "allow", "1", "1"),
+    # the double-quoted comment body of issue 636 holds headless: no prompt and no deny
+    ('tea comments add 35 "the leg\'s report: verified"', "allow", "1", "1"),
     ("git push -u origin feat/x", "allow", "1", "1"),
     ("git push origin main", "deny", "1", "1"),
     ("tea comments delete 5", "deny", "1", "1"),
@@ -514,6 +524,8 @@ WRAP_CASES = [
     ("check-permissions -- tea api /user", 0, None),
     # a word that holds spaces keeps its shape after the double dash
     ('check-permissions -- tea comment 35 "done, and verified"', 0, "allow"),
+    # the wrapper allows a double-quoted body that holds an apostrophe (issue 636)
+    ('check-permissions -- tea comments add 35 "the leg\'s report"', 0, "allow"),
     # a wrong call
     ("check-permissions --", 2, None),
     ("check-permissions", 2, None),

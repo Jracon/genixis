@@ -64,14 +64,15 @@ does not answer for them, so they stop at a permission prompt.
 | Command | Action |
 | --- | --- |
 | `tea comments list` (`ls`) `<n>` | Lists the comments of issue or pull request `<n>`, with the ID of each comment. |
-| `tea comments add` (`a`) `<n> <body>` | Adds a comment to issue or pull request `<n>`. |
-| `tea comments <n> <body>` | Does the same as `tea comments add`. |
+| `tea comments add` (`a`) `<n> "<body>"` | Adds a comment to issue or pull request `<n>`. |
+| `tea comments <n> "<body>"` | Does the same as `tea comments add`. |
 | `tea comments edit` (`e`) `<id> <body>` | Changes the body of the comment with the ID `<id>`. |
 | `tea comments delete` (`rm`) `<id>` | Deletes a comment. Never run it. |
 
-Post a comment in the verb form: `tea comments add <n> <body>`. The hook allows the verb form in the working
-repository, also with a multi-line body. Do not put a repository flag between the entity and the verb. The hook does
-not see the verb behind a flag, and it gives no allow for that form.
+Post a comment in the verb form: `tea comments add <n> "<body>"`. Write the body in double quotes, so an apostrophe,
+parentheses, and a multi-line span ride in the body (issue 636). The hook allows the verb form in the working
+repository. Do not put a repository flag between the entity and the verb. The hook does not see the verb behind a
+flag, and it gives no allow for that form.
 
 `tea labels` (alias `label`):
 
@@ -141,7 +142,10 @@ when the body of an issue or a pull request has a backtick or a `$`:
    ignores the directory, so no commit sees the file.
 2. Pass the file with `--description-file <path>`.
 
-`tea comments add` has no `--description-file`. Write a comment without a backtick and without a `$`.
+`tea comments add` has no `--description-file`. Write the body of a comment in double quotes. An apostrophe,
+parentheses, and a multi-line span stay literal in a double-quoted body. A comment thus holds no backtick and no
+`$`. Do not write a double quote in a comment. A double quote ends the quoted body, and it does not reach the
+posted comment.
 
 Angle brackets swallow the span between them in a comment and in the body of an issue or a pull request. Forgejo
 renders angle brackets as HTML, so a key name or a ref template between the brackets disappears from the posted
