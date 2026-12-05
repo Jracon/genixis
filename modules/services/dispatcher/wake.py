@@ -29,10 +29,10 @@ from records import (
 # comment of a leg, the comment that releases the in-flight entries of its
 # entity. The command takes no arguments and names no target: the released
 # entry carries the routing. A released reviewer branch wakes the worker
-# nudge of the same pull request; a released worker or nudge branch wakes
-# the issue that the Refs keyword of the branch's open pull request names.
-# The self-trigger rule narrows to this word: every other agent comment
-# still starts nothing
+# nudge of the same pull request, and a released worker or nudge branch
+# wakes the issue that the Refs keyword of the branch's open pull request
+# names. The self-trigger rule narrows to this word: every other agent
+# comment still starts nothing
 WAKE_COMMAND = os.environ.get("DISPATCHER_WAKE_COMMAND", "/wake")
 # the bound of the wake, the red-gate rule as the template (issue #525): at
 # most this many agent wakes per entity pair, waker entity to woken entity,
