@@ -2,9 +2,32 @@
 
 Project binary and ide window: the git workflow of one project directory.
 
+## Concepts
+
+The nouns of the tool, one line each:
+
+1. Project directory: one directory that holds `main/` and one worktree per branch beside it. The `project` binary owns the git workflow of that directory.
+2. `main/`: the clone of the repository, which holds the default branch.
+3. Worktree: one linked worktree of the repository of `main/`, at a path beside it, holding one branch.
+4. Branch namespace: the prefix of a branch name, which names the worker. `ai/` names a dispatcher leg, `review/` an interactive agent session, `research/` an investigation, and a plain name names the owner.
+5. Claim: the exclusive right to work one branch. The worktree of the branch holds the claim, so `add` and `spawn` report the same worktree twice.
+6. Frontier: every claim in flight and every loose branch, each with its merge state. `list` prints it.
+7. Merge slot: the point where one branch integrates: the default branch, or the projectBase of the branch.
+8. ProjectBase: the base branch that a branch started from, recorded as `branch.<branch>.projectBase` in the git config. `close` and `clean` count a merge into it as merged.
+9. Session: one Claude Code session in a checkout of the project. A windowed session runs in an ide window, and a headless session runs in the background.
+10. Ide window: the window of one checkout: nvim over a shell in one column, the file tree in a left split of nvim, and claude in the other column.
+11. View window: the window of one headless leg. It opens in the tmux session of the project after the session starts.
+12. Envelope: the JSON answer of a machine-facing subcommand on stdout, with the exit code of the run.
+13. Thread: one coordination record of the loop as plain markdown, one directory of the `threads/` tree.
+14. Board: one view that joins the frontier with the open issues and the open pull requests of the forge.
+15. Ask and tell: the question and fact pair of the live session. `ask` sends one question to the claude pane of the checkout. `btw` sends one fact to the pane or into the shared memory of the project. `lmk` answers one question with one standalone claude call.
+16. Plan: the named file under `~/.config/project/plans` that a session starts under. It holds an environment object and a token file.
+17. Identity: the git identity that a leg commits and pushes under: `agent` by default, `owner`, or a profile of `main/.claude/settings.local.json`.
+18. Include lists: the optional files that name the untracked files of `main/` that a new worktree needs. `main/.worktreeinclude` is shared by every clone, and `<project dir>/.projectinclude` serves one machine.
+
 ## Project Directory and Command Groups
 
-One project binary owns the git workflow. A project directory holds `main/`, a clone, and one git worktree per branch beside it. No state lives inside a clone, and no path is hardcoded. No second workflow tool is added while this binary answers.
+One project binary owns the git workflow. No state lives inside a clone, and no path is hardcoded. No second workflow tool is added while this binary answers.
 
 Commands sit in four groups (modules/programs/cli/project/help.go):
 
