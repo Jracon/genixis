@@ -271,11 +271,12 @@ Forms that run with no prompt:
 1. The read verbs of `tea` in the working repository: `tea issues`, `tea issues <n>`,
    `tea pulls`, `tea pulls <n>`, `tea pulls review-comments <n>`, `tea comments list
    <n>`, `tea labels list`, and `tea whoami`.
-2. The write verbs of `tea` in the working repository: `tea comments add <n> <body>`,
-   `tea comments <n> <body>`, and `tea issues create` and `tea pulls create` with
-   `--description-file` under `.scratch/`. Two forms run in every project, also when
-   the working repository is another repository: `tea issues create --repo
-   jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis`. The
+2. The write verbs of `tea` in the working repository: `tea comments add <n> "<body>"`,
+   `tea comments <n> "<body>"`, and `tea issues create` and `tea pulls create` with
+   `--description-file` under `.scratch/`. The double quotes carry an apostrophe, parentheses,
+   and a multi-line span in the body of a comment (issue 636). Two forms run in every project,
+   also when the working repository is another repository: `tea issues create --repo
+   jracon/genixis` and `tea comments add <n> "<body>" --repo jracon/genixis`. The
    second form is the route of a cross-instance report: a leg of any instance
    reports headless on an entity of `jracon/genixis` with it (issue 778).
 3. An edit of the title or the body of an entity that the login of the session wrote.

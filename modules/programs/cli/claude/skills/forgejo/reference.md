@@ -27,7 +27,7 @@ The hook allows these commands in the working repository. The working repository
 4. `tea labels list`.
 5. `tea whoami`.
 6. `tea issues create` and `tea pulls create` with no human-only label in a label option (see "Human-only labels"
-   below), `tea comments add`, and `tea comments <n> <body>`.
+   below), `tea comments add`, and `tea comments <n> "<body>"`.
 7. `tea labels create`.
 8. `tea issues edit <n> --add-labels <labels>` and `--remove-labels <labels>`, when the command changes labels only,
    no label is human-only, and the repository sets the `forge.humanLabels` key. See "Human-only labels" below.
@@ -40,7 +40,7 @@ The hook allows these commands in the working repository. The working repository
 13. A `tea` or `gh` command that ends in `--help`, when no flag stands before `--help`.
 
 Two commands are the exceptions to the working repository: the hook allows `tea issues create --repo
-jracon/genixis` and `tea comments add <n> <body> --repo jracon/genixis` in every project, also when the working
+jracon/genixis` and `tea comments add <n> "<body>" --repo jracon/genixis` in every project, also when the working
 repository is another repository. Use the first form to open an issue for a change in the global instructions, a
 global skill, or the global allowlist. Use the second form when a leg of another project reports on an entity of
 `jracon/genixis`, for example a cross-instance report of the factory loop (issue 778).
