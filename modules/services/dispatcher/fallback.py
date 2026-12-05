@@ -447,11 +447,15 @@ from events import (  # noqa: E402
     queue_answered_issue,
     queue_gated_issue,
     queue_held_issue,
-    release_entity,
     route_label_edges,
 )
 from gates import GREEN_STATE, RED_STATE, gate_green, gate_red  # noqa: E402
-from inflight import inflight, release_inflight, research_record_comment  # noqa: E402
+from inflight import (  # noqa: E402
+    inflight,
+    release_entity,
+    release_inflight,
+    research_record_comment,
+)
 from spawning import tea_read  # noqa: E402
 from spool import sweep  # noqa: E402
 from wake import wake_released, wake_reset  # noqa: E402
