@@ -1430,8 +1430,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
     `git config` command in
     `main/` of the clone. A record outside the set is a base of another kind,
     a composition branch, so it selects nothing. A leg with no record inside
-    the set takes the primary trunk. The selection feeds the three points of
-    a leg: the worker spawn starts at the trunk (`--verified-trunk`, rule 3
+    the set takes the primary trunk. The owner ruled the leg path of the
+    native trunk on issue 788 (comment of 2026-12-04): the trunk set of pull
+    request #791 is the route. The demonstration leg of genixis issue 777
+    starts at that trunk, through the projectBase record of its branch or
+    through the first value. The first value that names the native trunk moves
+    the whole loop of the produced project onto the native platform. The
+    owner alone rules that platform move. The selection feeds the three points
+    of a leg: the worker spawn starts at the trunk (`--verified-trunk`, rule 3
     and machine decision 1, a project that names no trunk naming the default
     branch, issue #637), the worker prompt names the trunk as the base of the
     pull request (`tea pulls create --base <trunk>`), and the worker and
