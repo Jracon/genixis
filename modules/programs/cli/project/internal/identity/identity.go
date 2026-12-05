@@ -94,7 +94,7 @@ func (e *TransportConflictError) Error() string {
 
 // Resolve picks the identity of a leg. git is the backend the caller works
 // with, so the owner profile reads the global config through the same seam
-// as every other git read of the tool; mainDir is the project's main
+// as every other git read of the tool. mainDir is the project's main
 // checkout, whose settings.local.json holds the profiles. Unknown profile
 // names are an error, so a typo never silently writes the agent identity
 // into an owner leg.

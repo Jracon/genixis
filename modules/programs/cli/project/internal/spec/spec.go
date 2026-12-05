@@ -85,7 +85,7 @@ func (c ExitCode) Retryable() bool {
 }
 
 // Error is a structured failure for an envelope. Code is a stable identifier
-// the caller branches on; the vendored schema pins its shape to
+// the caller branches on. The vendored schema pins its shape to
 // ^[A-Z][A-Z0-9_]+$.
 type Error struct {
 	Code        string `json:"code"`
@@ -105,7 +105,7 @@ type Warning struct {
 }
 
 // Meta carries the self-describing fields of an envelope. The vendored schema
-// requires exit_code and duration_ms; the rest are the optional fields this
+// requires exit_code and duration_ms. The rest are the optional fields this
 // tool fills in.
 type Meta struct {
 	Command       string `json:"command"`

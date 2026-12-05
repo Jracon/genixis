@@ -4,7 +4,7 @@ import "testing"
 
 // Quote is jq's @sh form: every input comes back single-quoted, whatever it
 // holds, and an embedded quote closes and reopens the quoting. The settings
-// bytes and the viewer pane command pin this form end to end; this table
+// bytes and the viewer pane command pin this form end to end. This table
 // pins the escaper itself.
 func TestQuote(t *testing.T) {
 	for _, table := range []struct{ in, want string }{

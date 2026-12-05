@@ -78,11 +78,12 @@ func atLeast(v, low int) int {
 const specials = " \\$*&;()<>~%'\"[]{}"
 
 // FishEscape reproduces fish's `string escape --` (verified against fish
-// 4.9): an empty word comes back as two single quotes; a word that needs no
-// quoting comes back unchanged; a word with a special character but no
+// 4.9): an empty word comes back as two single quotes. A word that needs no
+// quoting comes back unchanged. A word with a special character but no
 // escaped control
-// character comes back quoted, single quotes preferred, double quotes only
-// when the word holds a single quote and no double quote and no dollar; a
+// character comes back quoted, single quotes preferred. Double quotes
+// appear only when the word holds a single quote and no double quote and
+// no dollar. A
 // word with an escaped control character comes back in the backslash form.
 // A # is special only as the first character, and four control characters
 // (0x1a and 0x1c through 0x1f) pass through raw in every form. The golden
@@ -160,9 +161,10 @@ func escapedControl(r rune) bool {
 // ClaudeStartScript is the script that starts claude in the agent pane of an
 // ide window: one line that removes the script itself, then the claude
 // command line with each argument fish-escaped. Typed-ahead input waits in
-// the tty and macOS drops what passes about 1 KiB, so a long command goes
-// through this script instead of the pane input; the pane sources it with a
-// leading space, which keeps the line out of the fish history.
+// the tty, and macOS drops what passes about 1 KiB. A long command
+// therefore goes through this script instead of the pane input. The pane
+// sources it with a leading space, which keeps the line out of the fish
+// history.
 func ClaudeStartScript(start string, args []string) []byte {
 	parts := make([]string, 0, len(args)+1)
 	parts = append(parts, "claude")
@@ -178,12 +180,12 @@ func ClaudePaneSource(start string) string {
 }
 
 // OptionWrites are the @ide_* window-option writes of a finished ide window,
-// in emission order: the tmux argument vector of each write, on the editor
-// pane, with the pane ids and paths that the tmux hooks, the yazi openers,
-// and `project open` read. The plan is empty when the claude session runs no
-// plan. The spawn marker is "1" when the claude session started through
-// `project spawn`, and empty for `project open`, so a replan restores the
-// marker of the window (issue 356, L9).
+// in emission order. Each write is one tmux argument vector, on the editor
+// pane. It carries the pane ids and paths that the tmux hooks, the yazi
+// openers, and `project open` read. The plan is empty when the claude
+// session runs no plan. The spawn marker is "1" when the claude session
+// started through `project spawn`, and empty for `project open`, so a
+// replan restores the marker of the window (issue 356, L9).
 func OptionWrites(editor, agent, dir, plan, spawn, shell, sock string) [][]string {
 	return [][]string{
 		{"set-option", "-w", "-t", editor, "@ide_agent", agent},
@@ -261,9 +263,9 @@ func ManglePath(path string) string {
 // transcripts of a working directory as
 // ~/.claude/projects/<name>/<session-id>.jsonl, where <name> is ManglePath
 // of the directory. A name longer than 200 characters takes a truncated
-// form with a hash suffix that this function does not derive: it answers
+// form with a hash suffix that this function does not derive. It returns
 // false, and the caller falls back to --continue. CLAUDE_CONFIG_DIR moves
-// the root away from ~/.claude; no session of these project tools sets it.
+// the root away from ~/.claude. No session of these project tools sets it.
 func TranscriptExists(dir, sessionID string) bool {
 	if dir == "" || sessionID == "" {
 		return false
