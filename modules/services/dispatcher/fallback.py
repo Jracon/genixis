@@ -54,7 +54,7 @@ def poll_issue_detail(number: int) -> dict:
 
 def poll_issue_labels(number: int, detail_data: dict, baseline: bool) -> bool:
     """Route the status edges of one open issue from the label state of its
-    detail read (issue 631), and answer whether the issue holds the ask
+    detail read (issue 631), and return whether the issue holds the ask
     status. The diff against the state that labels.json records reaches the
     same edges as the webhook path. The first sighting of an issue records
     its baseline, the same rule as the comments, and the only edge labels
@@ -62,7 +62,7 @@ def poll_issue_labels(number: int, detail_data: dict, baseline: bool) -> bool:
     author of the change: the ready label that the dispatcher itself writes
     records its state with the write, so this diff never sees it. The ask
     clear routes as the ruled transition of stage 2 when no edge came with
-    it: a re-set that adds a status routes its edge alone, and a person that
+    it. A re-set that adds a status routes its edge alone, and a person that
     clears the ask status by hand fires the chain on this path alone, the
     deviation that the record names, because the poll reads no author. The
     event name of a pass carries the time of it, so a second edge of the
@@ -386,7 +386,7 @@ def poll() -> None:
     cursor_path = state_path("poll-cursor.json")
     cursor: PollCursor = load_json(cursor_path, {"issues": {}, "prs": [], "ci": {}})
     # a cursor without the prc map is pre-upgrade, and the default of
-    # load_json answers a missing or unreadable cursor file the same way:
+    # load_json serves a missing or unreadable cursor file the same way:
     # both record the baseline, or the first poll after the upgrade would
     # replay every comment that the widened surface newly reads
     baseline = "prc" not in cursor
