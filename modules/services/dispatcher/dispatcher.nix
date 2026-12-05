@@ -28,7 +28,7 @@ let
   instanceStateDir = inst: if inst.legacy then stateDir else "${stateDir}-${inst.name}";
 
   # the unit-name suffix of one instance. The legacy entry keeps today's
-  # names, so its journal keeps its name; every other entry takes its name
+  # names, so its journal keeps its name, and every other entry takes its name
   instanceSuffix = inst: if inst.legacy then "" else "-${inst.name}";
 
   # the user manager of a lingering user starts with no login environment,
@@ -41,12 +41,23 @@ let
   # loaded environment starts the leg with no toolchain
   unitPath = "${pkgs.python3}/bin:${pkgs.go}/bin:/etc/profiles/per-user/dev/bin:/run/current-system/sw/bin";
 
-  # the dispatcher program and its records module ship in one store path,
-  # because dispatcher.py imports the record types that sit beside it
+  # the dispatcher program and its modules ship in one store path, because
+  # dispatcher.py imports the modules that sit beside it
   dispatcherSources = pkgs.runCommand "dispatcher-sources" { } ''
     mkdir -p $out
     cp ${./dispatcher.py} $out/dispatcher.py
     cp ${./records.py} $out/records.py
+    cp ${./common.py} $out/common.py
+    cp ${./sessions.py} $out/sessions.py
+    cp ${./runtime.py} $out/runtime.py
+    cp ${./events.py} $out/events.py
+    cp ${./gates.py} $out/gates.py
+    cp ${./inflight.py} $out/inflight.py
+    cp ${./wake.py} $out/wake.py
+    cp ${./spawning.py} $out/spawning.py
+    cp ${./spool.py} $out/spool.py
+    cp ${./receiver.py} $out/receiver.py
+    cp ${./fallback.py} $out/fallback.py
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 

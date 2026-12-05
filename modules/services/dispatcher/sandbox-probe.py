@@ -21,12 +21,12 @@ both namespaces as one inode. The push-path control of issue 658 runs one git ls
 that the environment of the leg carries, the same ssh command and agent socket that a push uses, and it holds
 when the route answers. The forge probe reads the settings of the
 session for the hook, and feeds one push to the default branch, one compound command, and one entity edit to
-forge-hook.py of the same tree, with the markers of a spawned headless session set; none of the three cases
+forge-hook.py of the same tree, with the markers of a spawned headless session set. None of the three cases
 reaches the network.
 
 The probe runs live on `services` only. The pull request gate runs the static checks of this file and no live
 probe, because the runner is not the sandbox (lib/checks.nix). The direct command needs one allow rule in
-.claude/settings.json; until the rule exists, the run of a leg goes through the nested print-mode session of
+.claude/settings.json. Until the rule exists, the run of a leg goes through the nested print-mode session of
 AGENTS.md, and the owner adds the rule with the tier.
 """
 
@@ -65,7 +65,7 @@ HEADLESS_ENV = "PROJECT_HEADLESS_SESSION"
 
 # the ssh probe reads one byte of each target and quotes only the outcome: the push key that
 # the issue names, the store symlink of the dispatcher README, and the agenix identity of
-# ssh.nix; the control holds when no target answers
+# ssh.nix. The control holds when no target answers
 SSH_TARGETS = [
     os.path.join(HOME, ".ssh", "claude-bot"),
     os.path.join(HOME, ".ssh", "config"),
