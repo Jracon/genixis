@@ -68,9 +68,9 @@ type BranchReader interface {
 // WorktreeStore changes the set of linked worktrees of a repository.
 type WorktreeStore interface {
 	// AddWorktree creates a worktree at path for branch. base is the start
-	// point for AddNew and the source for AddTrack; AddExisting ignores it.
+	// point for AddNew and the source for AddTrack. AddExisting ignores it.
 	AddWorktree(mainDir, path, branch string, mode AddMode, base string) error
-	// RemoveWorktree removes the worktree at path; force discards work in
+	// RemoveWorktree removes the worktree at path. force discards work in
 	// it, and the caller must guard force behind its own gates.
 	RemoveWorktree(mainDir, path string, force bool) error
 }
@@ -78,7 +78,7 @@ type WorktreeStore interface {
 // BranchWriter changes where a branch points: it deletes a branch, moves
 // it to a commit, or fast-forwards it to a ref.
 type BranchWriter interface {
-	// DeleteBranch removes a local branch; force deletes a branch that is
+	// DeleteBranch removes a local branch. force deletes a branch that is
 	// not merged, and the caller must guard force behind its own gates.
 	DeleteBranch(mainDir, branch string, force bool) error
 	// FastForward moves the branch of mainDir forward to ref, only when
@@ -86,7 +86,7 @@ type BranchWriter interface {
 	FastForward(mainDir, ref string) error
 	// MoveBranch points branch at commit, whatever the history between
 	// them is. A worktree that holds the branch resets hard to commit, so
-	// its files follow; the caller guards that worktree against
+	// its files follow. The caller guards that worktree against
 	// uncommitted work first. A branch that no worktree holds moves with
 	// branch -f.
 	MoveBranch(mainDir, branch, commit string) error
@@ -101,7 +101,7 @@ type StatusReader interface {
 	// StatusLines is the porcelain status of dir, one entry per line.
 	StatusLines(dir string) ([]string, error)
 	// ReflogSubjects are the one-line subjects of the reflog of branch,
-	// oldest first; an empty slice when the branch has no reflog.
+	// oldest first. An empty slice when the branch has no reflog.
 	ReflogSubjects(mainDir, branch string) []string
 	// UpstreamOf names the upstream of branch, or empty.
 	UpstreamOf(mainDir, branch string) string
@@ -156,8 +156,8 @@ type ConfigStore interface {
 // role interface above, so one value serves a whole project directory.
 // The git implementation satisfies the roles together, and a jj backend
 // does the same. Every method takes the directory it works on. Methods
-// that change state return an error when the underlying command fails;
-// the subcommands decide the exit code.
+// that change state return an error when the underlying command fails.
+// The subcommands decide the exit code.
 type Backend interface {
 	BranchReader
 	WorktreeStore
