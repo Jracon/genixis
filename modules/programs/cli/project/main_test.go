@@ -1514,7 +1514,7 @@ func TestSpawnPrintSettingsMatchesFrozenShape(t *testing.T) {
 	// the spawn markers in the frozen order and form, and the absolute-path
 	// session rules with their leading //
 	for _, needle := range []string{
-		`"PROJECT_HEADLESS_SESSION":"1","PROJECT_SPAWN_SESSION":"1","PROJECT_PLAN":""`,
+		`"PROJECT_HEADLESS_SESSION":"1","PROJECT_SPAWN_SESSION":"1","CLAUDE_BG_ISOLATION":"none","PROJECT_PLAN":""`,
 		`"Read(/` + gitDir + `)"`,
 		`"Read(/` + gitDir + `/**)"`,
 		`"Bash(ls ` + s.main + `/.git)"`,

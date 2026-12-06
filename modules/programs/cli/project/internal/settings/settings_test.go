@@ -109,10 +109,11 @@ func TestFollowHookBytes(t *testing.T) {
 }
 
 // The marker order is part of the frozen bytes: headless first, spawn beside
-// it, plan name last.
+// it, the background isolation switch after them, plan name last.
 func TestMarkerOrder(t *testing.T) {
 	markers := headless()
-	if len(markers) != 2 || markers[0].Key != "PROJECT_HEADLESS_SESSION" || markers[1].Key != "PROJECT_SPAWN_SESSION" {
+	if len(markers) != 3 || markers[0].Key != "PROJECT_HEADLESS_SESSION" || markers[1].Key != "PROJECT_SPAWN_SESSION" ||
+		markers[2].Key != "CLAUDE_BG_ISOLATION" || markers[2].Value != "none" {
 		t.Errorf("headless markers out of order: %v", markers)
 	}
 	markers = windowed()

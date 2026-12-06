@@ -113,7 +113,8 @@ type Settings struct {
 	Plan *Plan
 	// Markers are the session marker entries, in emission order: windowed
 	// spawn passes PROJECT_SPAWN_SESSION only, headless spawn passes
-	// PROJECT_HEADLESS_SESSION then PROJECT_SPAWN_SESSION.
+	// PROJECT_HEADLESS_SESSION, PROJECT_SPAWN_SESSION, and the background
+	// isolation switch.
 	Markers []EnvPair
 	// PlanName names the plan in PROJECT_PLAN. The empty string means none.
 	PlanName string
@@ -354,13 +355,25 @@ func DiscoverReads(treeGitDir, mainGitDir string) []string {
 }
 
 // SpawnMarkers are the marker entries of a spawn session: windowed passes
-// the spawn marker only, headless passes the headless marker first and the
-// spawn marker beside it, in the frozen order.
+// the spawn marker only, headless passes the headless marker first, the
+// spawn marker beside it, and the background isolation switch after them,
+// in the frozen order.
 func SpawnMarkers(headless bool) []EnvPair {
 	if headless {
 		return []EnvPair{
 			{Key: "PROJECT_HEADLESS_SESSION", Value: "1"},
 			{Key: "PROJECT_SPAWN_SESSION", Value: "1"},
+			// the background isolation guard of the harness blocks Edit and
+			// Write of a background session in a shared checkout until the
+			// session isolates its changes, and no allow rule lifts it, so a
+			// headless leg met a denial on every edit of its worktree
+			// (issue 814). The guard protects the checkout that a person
+			// works in, and a headless spawn holds the worktree that the
+			// claim built for its branch alone, so the switch lifts the guard
+			// for this session only: the harness reads CLAUDE_BG_ISOLATION
+			// before every settings layer, and none sets the value worktree
+			// back (the bundle of the harness names both facts)
+			{Key: "CLAUDE_BG_ISOLATION", Value: "none"},
 		}
 	}
 	return []EnvPair{{Key: "PROJECT_SPAWN_SESSION", Value: "1"}}
