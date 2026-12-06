@@ -2132,6 +2132,47 @@ check(
     and no_stamp(spawns()[-1]["argv"][-1]) == no_stamp(printed),
 )
 
+# issue #764: a brief that holds a backtick cannot ride the command line of
+# the spawning shell, so the prompt command writes the same brief to a file
+# and names the spawn flag that takes the file
+code, plain, _ = run_prompt("worker", "86")
+brief_file = str(root / "hand" / ".scratch" / "brief-86.md")
+code, printed, err = run_prompt("worker", "86", "--file", brief_file)
+check(
+    "the prompt command writes the brief to the named file and names the spawn flag",
+    code == 0
+    and err == ""
+    and f"wrote the brief to {brief_file}" in printed
+    and f"--prompt-file {brief_file}" in printed
+    and "Work issue 86" not in printed,
+)
+written = Path(brief_file).read_text(encoding="utf-8")
+check(
+    "the written brief equals the printed brief beside the read time",
+    no_stamp(written) == no_stamp(plain)
+    and written.endswith("End of the entity payload.\n"),
+)
+code, windowed_printed, _ = run_prompt("worker", "86", "watch")
+code, printed, err = run_prompt("worker", "86", "watch", "--file", brief_file)
+check(
+    "the watch word and a file write the windowed brief into the file",
+    code == 0
+    and err == ""
+    and f"wrote the brief to {brief_file}" in printed
+    and no_stamp(Path(brief_file).read_text(encoding="utf-8"))
+    == no_stamp(windowed_printed),
+)
+code, prompt, err = run_prompt("worker", "86", "--file")
+check(
+    "a --file without a value prints the usage and exits 2",
+    code == 2 and prompt == "" and "[--file <path>]" in err,
+)
+code, prompt, err = run_prompt("reviewer", "410", "watch", "--file", brief_file)
+check(
+    "the watch word of a non-worker role prints the usage and exits 2",
+    code == 2 and prompt == "" and "prompt worker <issue>" in err,
+)
+
 
 # ------------------------------------------------- the gates of the prompt
 

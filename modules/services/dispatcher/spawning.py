@@ -912,57 +912,43 @@ def reviewer_prompt(entity: int, branch: str, issue, payload: dict) -> str:
     )
 
 
-def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
-    """Print the prompt of one role for one entity, with the entity payload
-    rendered and its read time named, and start no leg (issue #388). A hand
-    spawner passes the printed text to project spawn, so a hand-spawned leg
-    and a looped leg receive the same brief shape. The worker role takes an
-    issue number, and its payload fetch owns the cut fallback of the looped
-    path. The windowed variant of the worker role prints the brief of a
-    watched leg (issue #470): the hand spawner then passes a permission mode
-    that waits, and answers the prompts of the session. The nudge and
-    reviewer roles take a pull request number. One pull read resolves the
-    linked issue of both and the nudge branch, the same fields the event
-    path records at enqueue time. A pull read that fails fails the command,
-    because the nudge prompt would name no branch. The hand spawner must see
-    the failure, not paste a broken brief.
+def render_prompt(kind: str, entity: int, windowed: bool = False) -> str | None:
+    """Render the brief of one role for one entity, or answer None when the
+    entity read fails. The rendering is the one brief of the role: the hand
+    route and the looped route deliver the same text (issue #388). The
+    worker role takes an issue number, and its payload fetch owns the cut
+    fallback of the looped path. The windowed variant of the worker role
+    renders the brief of a watched leg (issue #470). The nudge and reviewer
+    roles take a pull request number. One pull read resolves the linked
+    issue of both and the nudge branch, the same fields the event path
+    records at enqueue time. A pull read that fails answers None, because
+    the nudge prompt would name no branch: the hand spawner must see the
+    failure, not paste a broken brief.
     """
     if kind == "worker":
         payload = entity_payload(kind, entity, None)
         branch = WORKER_BRANCH.format(n=entity)
-        sys.stdout.write(
-            worker_prompt(
-                entity,
-                branch,
-                payload,
-                windowed,
-                trunk=named_trunk(selected_trunk(branch)),
-            )
+        return worker_prompt(
+            entity,
+            branch,
+            payload,
+            windowed,
+            trunk=named_trunk(selected_trunk(branch)),
         )
-        return 0
     if kind == "refinement":
         payload = entity_payload(kind, entity, None)
-        sys.stdout.write(
-            refinement_prompt(entity, WORKER_BRANCH.format(n=entity), payload)
-        )
-        return 0
+        return refinement_prompt(entity, WORKER_BRANCH.format(n=entity), payload)
     if kind == "research":
         payload = entity_payload(kind, entity, None)
-        sys.stdout.write(
-            research_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
-        )
-        return 0
+        return research_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
     if kind == "research-review":
         payload = entity_payload(kind, entity, None)
-        sys.stdout.write(
-            research_review_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
-        )
-        return 0
+        return research_review_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
     try:
         pull = tea_read("pulls", str(entity))
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         log.error("could not read pull request %s for the prompt: %s", entity, err)
-        return 1
+        return None
     body = str(pull.get("body") or "") if isinstance(pull, dict) else ""
     issue = linked_issue(body)
     payload = entity_payload(kind, entity, issue)
@@ -970,16 +956,43 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
         branch = ref_name(pull.get("head")) if isinstance(pull, dict) else ""
         if not branch:
             log.error("pull request %s names no head branch", entity)
-            return 1
-        sys.stdout.write(
-            nudge_prompt(
-                entity, branch, "", payload, trunk=named_trunk(selected_trunk(branch))
-            )
+            return None
+        return nudge_prompt(
+            entity, branch, "", payload, trunk=named_trunk(selected_trunk(branch))
         )
+    return reviewer_prompt(entity, REVIEWER_BRANCH.format(n=entity), issue, payload)
+
+
+def print_prompt(kind: str, entity: int, windowed: bool = False, out_file: str = "") -> int:
+    """Print the brief of one role for one entity, with the entity payload
+    rendered and its read time named, and start no leg (issue #388). Without
+    a file path the brief lands on stdout, and a hand spawner passes the
+    printed text to project spawn, so a hand-spawned leg and a looped leg
+    receive the same brief shape. With a file path (issue #764) the brief
+    lands in that file instead, and stdout names the path and the
+    --prompt-file flag that takes it: a brief that holds a backtick cannot
+    ride the command line of the spawning shell, so the spawner writes it
+    under .scratch/ of the checkout that runs the spawn and passes the file.
+    A render or a write that fails answers 1, and the hand spawner sees the
+    failure, not a broken brief.
+    """
+    text = render_prompt(kind, entity, windowed)
+    if text is None:
+        return 1
+    if not out_file:
+        sys.stdout.write(text)
         return 0
-    sys.stdout.write(
-        reviewer_prompt(entity, REVIEWER_BRANCH.format(n=entity), issue, payload)
-    )
+    parent = os.path.dirname(out_file)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    try:
+        with open(out_file, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    except OSError as err:
+        log.error("could not write the brief to %s: %s", out_file, err)
+        return 1
+    print(f"wrote the brief to {out_file}")
+    print(f"pass --prompt-file {out_file} to project spawn")
     return 0
 
 
