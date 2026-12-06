@@ -35,7 +35,11 @@ def record_session(
     keeps only the latest transcript, and a stale entry would resume a
     session older than the work of a whole leg. The record also carries the
     config directory of the tier, so a resume reads the transcript from the
-    harness instance of the leg.
+    harness instance of the leg. The record marks whether the background
+    isolation switch reached the session (issue 823): a plain headless
+    spawn of this dispatcher starts its session under the switch, and a
+    windowed spawn starts none. A record without the mark resumes nothing,
+    so no resume writes the mark over a session that lacks it.
     """
     with state_lock:
         state = branch_sessions()
@@ -44,6 +48,7 @@ def record_session(
                 "uuid": uuid,
                 "windowed": windowed,
                 "worktree": worktree,
+                "isolation_switch": not windowed,
             }
             if isinstance(runtime, dict) and runtime.get("config_dir"):
                 state[branch]["config_dir"] = runtime["config_dir"]
@@ -123,14 +128,22 @@ def resume_uuid(branch: str) -> str:
     session keeps its launch flags. The waiting mode of a windowed launch
     would hang an unattended leg that the owner does not watch. A record
     whose transcript is gone resumes nothing, so the leg starts fresh with
-    the full brief.
+    the full brief. A record whose session started without the background
+    isolation switch resumes nothing too (issue 823). A resumed session
+    keeps the launch state of its recording, the switch included. No
+    carrier of a new spawn reaches that state. The leg then starts fresh,
+    and its record carries the mark.
     """
     entry = branch_sessions().get(branch)
     if not isinstance(entry, dict):
         return ""
     uuid = str(entry.get("uuid") or "")
-    if entry.get("windowed") or not transcript_exists(
-        str(entry.get("worktree") or ""), uuid, str(entry.get("config_dir") or "")
+    if (
+        entry.get("windowed")
+        or not entry.get("isolation_switch")
+        or not transcript_exists(
+            str(entry.get("worktree") or ""), uuid, str(entry.get("config_dir") or "")
+        )
     ):
         return ""
     return uuid

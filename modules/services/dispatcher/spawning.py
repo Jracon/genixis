@@ -1357,7 +1357,11 @@ def spawn_leg(
     that dedicated it (issue 631, stage 4), and a resumed session keeps its
     launch flags, so the
     waiting mode of a windowed launch may never reach a session that a plain
-    leg started under dontAsk (machine decision 29 of the README). The
+    leg started under dontAsk (machine decision 29 of the README). A record
+    whose session started without the background isolation switch resumes
+    nothing too: the switch rides the launch state that a resume keeps, and
+    no carrier of a new spawn reaches it, so that leg starts fresh
+    (issue 823, machine decision 29 of the README). The
     refinement leg is never windowed (machine decision 34), and neither is a
     research leg nor its review, because a chained start names no permission
     mode. The research spawn
