@@ -1480,7 +1480,7 @@ The phase text leaves these open. The brief of the pull request repeats them.
     fresh id per leg. The record is `sessions.json`, loop mechanics state
     in the family of `inflight.json` and `redgate.json`, not a second
     record of work, so the D13 ruling of issue #350 keeps its meaning; the
-    register record of the stance is the owner's to take. Three guards rule
+    register record of the stance is the owner's to take. Four guards rule
     the resume. A worker or nudge spawn alone takes the flag, because a
     reviewer's value is the independent read. A windowed spawn takes it
     never, because a resumed session keeps its launch flags, so the waiting
