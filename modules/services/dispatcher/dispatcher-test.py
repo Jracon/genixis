@@ -3588,10 +3588,10 @@ check(
 
 
 def isolation_switch_rows() -> None:
-    """The rows of the switch mark, one subroutine of the flat harness: the
-    module-level codeflow graph of this file passed the complexity budget
-    of basedpyright with these rows at the top level, and a function holds
-    its own budget, the shape of chained_starts_rows (issue 706).
+    """The rows of the switch mark, one subroutine of the flat harness:
+    these rows pushed the module-level codeflow graph of this file past
+    the complexity budget of basedpyright, and a function holds its own
+    budget, the shape of chained_starts_rows (issue 706).
     """
     sessions_state = json.loads((state / "sessions.json").read_text(encoding="utf-8"))
     del sessions_state["ai/issue-150"]["isolation_switch"]
