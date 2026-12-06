@@ -748,6 +748,93 @@ func TestResumeFlagRefusesTheOtherRoutes(t *testing.T) {
 	}
 }
 
+// ------------------------------------------------------------- the prompt file
+
+// A spawn with --prompt-file takes the whole content of that file as its
+// prompt: the content reaches claude as one argument after --, exactly the
+// shape the trailing words take, so a brief that a command line cannot
+// carry, for example one with a backtick, rides the file (issue #764). The
+// stub claude logs its whole argument line, and a trailing newline of the
+// file is no part of the brief.
+func TestHeadlessSpawnReadsThePromptFromAFile(t *testing.T) {
+	s := newScratch(t)
+	log := filepath.Join(s.t.TempDir(), "claude.log")
+	s.t.Setenv("FAKE_CLAUDE_LOG", log)
+	s.fakeBin(t, "claude", "#!/bin/sh\n"+
+		"printf '%s\\n' \"$*\" >>\"$FAKE_CLAUDE_LOG\"\n"+
+		"if [ \"$1\" = agents ]; then exit 0; fi\n"+
+		"printf 'backgrounded · 7c5dcf5d · demo: feat/x\\n'\n")
+	s.run("add", s.dir, "feat/x")
+	brief := "Work issue 764. The brief holds a `backtick` and\na second line.\n"
+	briefPath := filepath.Join(s.dir, ".scratch", "brief.md")
+	must(t, os.MkdirAll(filepath.Dir(briefPath), 0o755))
+	must(t, os.WriteFile(briefPath, []byte(brief), 0o644))
+	code, _, stderr := s.run("spawn", s.dir, "feat/x", "--headless",
+		"--permission-mode", "dontAsk", "--prompt-file", briefPath)
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("spawn exit = %d: %s", code, stderr)
+	}
+	raw := string(mustRead(t, log))
+	// the stub also answers the agents listing of the uuid lookup, so the
+	// spawn call is the part of the log before it
+	spawnCall := strings.SplitN(raw, "\nagents --json\n", 2)[0]
+	want := "-- Work issue 764. The brief holds a `backtick` and\na second line."
+	if !strings.Contains(spawnCall, want) {
+		t.Errorf("claude call holds no file prompt: %q", spawnCall)
+	}
+	if !strings.HasSuffix(spawnCall, want) {
+		t.Errorf("the file prompt is not the last argument: %q", spawnCall)
+	}
+}
+
+// The prompt file is read before any worktree work: a missing file refuses
+// with the not-found code, and an empty file is an argument error, because a
+// spawn needs a prompt (issue #764).
+func TestPromptFileRefusesTheMissingAndTheEmpty(t *testing.T) {
+	s := newScratch(t)
+	s.run("add", s.dir, "feat/x")
+	missing := filepath.Join(s.dir, "no-such-brief.md")
+	code, _, stderr := s.run("spawn", s.dir, "feat/x", "--headless",
+		"--permission-mode", "dontAsk", "--prompt-file", missing)
+	if spec.ExitCode(code) != spec.NotFound {
+		t.Fatalf("missing file exit = %d, want %d: %s", code, spec.NotFound, stderr)
+	}
+	if !strings.Contains(stderr, "--prompt-file") {
+		t.Errorf("stderr names no prompt file: %q", stderr)
+	}
+	empty := filepath.Join(s.dir, "empty-brief.md")
+	must(t, os.WriteFile(empty, []byte("\n"), 0o644))
+	code, _, stderr = s.run("spawn", s.dir, "feat/x", "--headless",
+		"--permission-mode", "dontAsk", "--prompt-file", empty)
+	if spec.ExitCode(code) != spec.ArgError {
+		t.Fatalf("empty file exit = %d, want %d: %s", code, spec.ArgError, stderr)
+	}
+	if !strings.Contains(stderr, "holds no prompt") {
+		t.Errorf("stderr names no empty brief: %q", stderr)
+	}
+}
+
+// The file and the trailing words name one prompt, so the two forms never
+// mix, and open and add start no session from prompt words: each wrong
+// combination is an argument error (issue #764).
+func TestPromptFileRefusesTheOtherForms(t *testing.T) {
+	s := newScratch(t)
+	s.run("add", s.dir, "feat/x")
+	for _, argv := range [][]string{
+		{"spawn", s.dir, "feat/x", "--headless", "--prompt-file", "brief.md", "work"},
+		{"add", s.dir, "feat/x2", "--prompt-file", "brief.md"},
+		{"open", s.dir, "feat/x", "--prompt-file", "brief.md"},
+	} {
+		code, _, stderr := s.run(argv...)
+		if spec.ExitCode(code) != spec.ArgError {
+			t.Fatalf("%v exit = %d, want %d: %s", argv[:1], code, spec.ArgError, stderr)
+		}
+		if !strings.Contains(stderr, "--prompt-file") {
+			t.Errorf("%v stderr names no prompt file: %q", argv[:1], stderr)
+		}
+	}
+}
+
 // A spawn carries the rules of the tracked project layer of its worktree in
 // the settings file, beside the spawn rules (issue 627): the settings file
 // is the one layer that every session kind on record loaded, so the gate
@@ -2307,6 +2394,33 @@ func TestDelegationPayloadLayout(t *testing.T) {
 	for _, part := range got {
 		if strings.Contains(part, "dev@services") {
 			t.Errorf("payload leaks the delegation prefix: %v", got)
+		}
+	}
+}
+
+// The prompt-file path travels to the remote as it is: a delegated spawn
+// reads the file on the host that runs the session, beside the flags it
+// already carried (issue #764).
+func TestDelegationPayloadCarriesThePromptFile(t *testing.T) {
+	newScratch(t)
+	args := &sessionArgs{
+		headless:   true,
+		promptFile: ".scratch/brief.md",
+		remoteDir:  "genixis",
+		target:     "dev@services",
+	}
+	rest := []string{"dev@services:genixis", "feat/nav"}
+	got := delegationArgs("spawn", args, rest)
+	want := []string{
+		"spawn", "genixis", "feat/nav", "--headless",
+		"--prompt-file", ".scratch/brief.md",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("payload = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("payload[%d] = %q, want %q", i, got[i], want[i])
 		}
 	}
 }
