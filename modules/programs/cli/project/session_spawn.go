@@ -62,11 +62,11 @@ func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branc
 	}
 	cmd.Dir = tree
 	// the background isolation switch rides the process environment of the
-	// claude call beside the settings bytes: a resumed session keeps its
-	// launch settings (issue 524), so the settings pair reaches no session
-	// whose recording predates it, and every resumed leg of such a branch met
-	// the guard again (issue 817). The process environment is built here at
-	// each spawn, and no resume keeps it
+	// claude call beside the settings bytes. Both carriers reach a fresh
+	// session alone: a session resumed from a recording that predates the
+	// switch kept its guarded launch state on the live runs of the rebuilt
+	// host (issue 823), so the dispatcher starts the legs of such recordings
+	// fresh by rule, and the pair here serves the fresh start
 	cmd.Env = envWith("CLAUDE_BG_ISOLATION", "none")
 	// `claude --bg` prints the id of the session on its way out, and that id
 	// is the one handle that attaches and stops exactly this session (issue

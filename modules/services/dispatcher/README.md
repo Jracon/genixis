@@ -102,7 +102,7 @@ the first instance to the backup set.
 | `failed/` | Deliveries whose leg failed after every retry. |
 | `inflight.json` | The in-flight map: branch to session name, session id, entity, the windowed mark of its leg, start time, the deliveries that arrived while the branch was blocked and were superseded, and under the sandbox tier the config directory and the template instances of the leg. |
 | `links.json` | The pull request to issue links, read from the closing keyword or the `Refs` keyword of each pull request body. |
-| `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, and under the sandbox tier the config directory that holds the transcript. The record survives the release of the in-flight entry, so a later worker or nudge leg of the branch resumes the session (issue #524). |
+| `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, under the sandbox tier the config directory that holds the transcript, and whether the background isolation switch reached the session (issue 823). The record survives the release of the in-flight entry, so a later worker or nudge leg of the branch resumes the session (issue #524). |
 | `poll-cursor.json` | The cursor of the poll fallback: the newest comment id of each issue and of each open `ai/` pull request, the pull requests it already queued, and, per pull request, the last CI status with its head commit that it saw. |
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
@@ -642,7 +642,12 @@ a labeled entity as on any other.
    a copy under a new id with one note line (issue #524, machine decision 29).
    A reviewer event and a windowed event add nothing, and a record whose
    transcript the cleanup removed resumes nothing: that leg starts fresh with
-   the full brief. A worker event adds `--verified-trunk <serving trunk>`: the
+   the full brief. A record whose session started without the background
+   isolation switch resumes nothing too: a resumed session keeps the launch
+   state of its recording, and no carrier of a new spawn reaches that state
+   (issue 823), so that leg starts fresh with the full brief, and the record
+   of the fresh spawn marks the switch for the legs that follow. A worker
+   event adds `--verified-trunk <serving trunk>`: the
    selected trunk of the leg names it (machine decision 30), and a project
    that names no trunk names the default branch that `origin/HEAD` holds in
    the clone, so the branch
@@ -1475,7 +1480,7 @@ The phase text leaves these open. The brief of the pull request repeats them.
     fresh id per leg. The record is `sessions.json`, loop mechanics state
     in the family of `inflight.json` and `redgate.json`, not a second
     record of work, so the D13 ruling of issue #350 keeps its meaning; the
-    register record of the stance is the owner's to take. Three guards rule
+    register record of the stance is the owner's to take. Four guards rule
     the resume. A worker or nudge spawn alone takes the flag, because a
     reviewer's value is the independent read. A windowed spawn takes it
     never, because a resumed session keeps its launch flags, so the waiting
@@ -1484,7 +1489,19 @@ The phase text leaves these open. The brief of the pull request repeats them.
     plain leg must not resume a session that a windowed leg started under a
     waiting mode, so the record marks a windowed leg and the next plain leg
     starts fresh. A record whose transcript is gone resumes nothing, so the
-    leg starts fresh with the full brief. The brief of a resumed leg names
+    leg starts fresh with the full brief. A record whose session started
+    without the background isolation switch resumes nothing (issue 823): the
+    switch rides the launch state that a resume keeps, and the live runs of
+    issue 823 proved that neither the settings pair of the spawn nor the
+    process pair of the claude call reaches a session whose recording
+    predates them, so that leg starts fresh and the record of its spawn
+    carries the mark that later legs resume. The mark rides the record of a
+    plain headless spawn alone, because the plain spawn of this dispatcher
+    writes the switch into the settings bytes and the process environment of
+    its claude call, a windowed spawn carries none, and the dispatcher code
+    and the project binary build from one flake generation, so a dispatcher
+    that writes the mark spawns through a binary that writes the switch. The
+    brief of a resumed leg names
     where the delta since the prior leg sits and says that the permission
     rules may have changed: the session keeps its denial history, so it may
     skip a command that a fresh leg would retry — the permission-half kin

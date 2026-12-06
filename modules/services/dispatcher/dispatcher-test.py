@@ -3526,7 +3526,12 @@ check(
     "a spawned worker records the transcript uuid of its branch",
     "--resume" not in first["argv"]
     and sessions.branch_sessions().get("ai/issue-150")
-    == {"uuid": "uuid-ai-issue-150", "windowed": False, "worktree": "/nowhere"},
+    == {
+        "uuid": "uuid-ai-issue-150",
+        "windowed": False,
+        "worktree": "/nowhere",
+        "isolation_switch": True,
+    },
 )
 
 # the final comment of the leg releases the in-flight entry, and the record
@@ -3574,6 +3579,52 @@ check(
     [call for call in claude_calls() if call[:1] == ["stop"]]
     == stops_before + [["stop", "sid-ai/issue-150"]],
 )
+
+# a record whose session started without the isolation switch resumes
+# nothing (issue 823): a resumed session keeps the launch state of its
+# recording, the switch included, so the leg starts fresh with the full
+# brief, and the record of the fresh spawn marks the switch for the legs
+# that follow
+
+
+def isolation_switch_rows() -> None:
+    """The rows of the switch mark, one subroutine of the flat harness:
+    these rows pushed the module-level codeflow graph of this file past
+    the complexity budget of basedpyright, and a function holds its own
+    budget, the shape of chained_starts_rows (issue 706).
+    """
+    sessions_state = json.loads((state / "sessions.json").read_text(encoding="utf-8"))
+    del sessions_state["ai/issue-150"]["isolation_switch"]
+    (state / "sessions.json").write_text(json.dumps(sessions_state), encoding="utf-8")
+    loop_comment(150, "the recording predates the switch", delivery="res-2b")
+    spool_mod.sweep()
+    unmarked = spawns()[-1]
+    check(
+        "a record whose session predates the isolation switch starts a fresh leg",
+        unmarked["argv"][2] == "ai/issue-150"
+        and "--resume" not in unmarked["argv"]
+        and "resumes the recorded session" not in unmarked["argv"][-1]
+        and "first entity read of this leg" in unmarked["argv"][-1],
+    )
+    inflight_mod.release_entity(150)
+    check(
+        "the fresh leg records its session with the switch mark",
+        sessions.branch_sessions().get("ai/issue-150", {}).get("isolation_switch")
+        is True,
+    )
+    loop_comment(150, "the next leg of the marked session", delivery="res-2c")
+    spool_mod.sweep()
+    marked = spawns()[-1]
+    check(
+        "a recorded session with the switch mark resumes again",
+        marked["argv"][2] == "ai/issue-150"
+        and marked["argv"][marked["argv"].index("--resume") + 1] == "uuid-ai-issue-150"
+        and "resumes the recorded session" in marked["argv"][-1],
+    )
+    inflight_mod.release_entity(150)
+
+
+isolation_switch_rows()
 
 # the nudge leg of the branch resumes with it and names the cause as the
 # delta since the prior leg
