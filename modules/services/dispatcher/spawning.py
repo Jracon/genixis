@@ -963,7 +963,9 @@ def render_prompt(kind: str, entity: int, windowed: bool = False) -> str | None:
     return reviewer_prompt(entity, REVIEWER_BRANCH.format(n=entity), issue, payload)
 
 
-def print_prompt(kind: str, entity: int, windowed: bool = False, out_file: str = "") -> int:
+def print_prompt(
+    kind: str, entity: int, windowed: bool = False, out_file: str = ""
+) -> int:
     """Print the brief of one role for one entity, with the entity payload
     rendered and its read time named, and start no leg (issue #388). Without
     a file path the brief lands on stdout, and a hand spawner passes the
