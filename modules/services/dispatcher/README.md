@@ -1062,9 +1062,19 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
    `prompt reviewer N` with a pull request number instead. Use `prompt worker N
    watch` for the brief of a windowed leg (issues #470 and #525). The command renders the
    entity payload into the prompt, names the time of the read, and starts no leg
-   (issue #388). A hand spawn and a looped spawn then deliver the same brief shape.
+   (issue #388). A hand spawn and a looped spawn then deliver the same brief
+   shape. A brief that holds a backtick cannot ride the command line of the
+   spawning shell (issue #764): add `--file .scratch/<name>.md` to the command,
+   and it writes the same brief to that file, under the `.scratch/` of the
+   checkout that runs it, and prints the written path with the `--prompt-file`
+   flag of the spawn instead of the brief text.
 3. Start a worker leg: `project spawn genixis ai/issue-N --plan zai --headless
-   --permission-mode acceptEdits "<printed prompt>"`. A windowed leg takes
+   --permission-mode acceptEdits "<printed prompt>"`. A brief that holds a
+   backtick rides a file instead: the `--file` pair of step 2 writes it under
+   `.scratch/`, and the spawn takes `--prompt-file .scratch/<name>.md` in the
+   place of the quoted prompt. The content of the file is the prompt, read
+   before the worktree is made, and it reaches the session as one prompt
+   argument, the same shape the quoted words take. A windowed leg takes
    `--permission-mode default` and the printed windowed brief. A project whose
    selected trunk is not empty takes `--from <trunk>` in the
    same command: read the set with `git config --get-all project.trunks` in
