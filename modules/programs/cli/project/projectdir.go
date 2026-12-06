@@ -137,7 +137,7 @@ func cwd() string {
 // both parentheses, the asterisk, the question mark, both square
 // brackets, both braces, and the backslash. The name lands unquoted in
 // the executed tab line of remoteSessionCommand (remote.go) and in the
-// pasted attach hints, so a carried byte would expand or break the line.
+// pasted attach hints. A carried byte would expand or break the line.
 // A run of denied bytes becomes one underscore. Every other byte stays:
 // the ruling on the issue records why each staying byte is safe in fish
 // and in the POSIX shells.

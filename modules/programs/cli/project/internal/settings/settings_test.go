@@ -96,7 +96,7 @@ func TestBuildMatchesFrozenBytes(t *testing.T) {
 
 // The hooks key of issue #190 is part of the frozen bytes: one PostToolUse
 // hook on the tools that write files, which runs `project ide follow`. The
-// golden shapes pin it in place; this test pins its value and its place as
+// golden shapes pin it in place. This test pins its value and its place as
 // the last key once, in plain sight.
 func TestFollowHookBytes(t *testing.T) {
 	want := `,"hooks":{"PostToolUse":[{"matcher":"Write|Edit|NotebookEdit","hooks":[{"type":"command","command":"project ide follow"}]}]}`
@@ -185,7 +185,7 @@ func TestProjectRulesRideThePermissionsBlock(t *testing.T) {
 	}
 }
 
-// LoadProjectRules answers the rule strings of the tracked project layer of
+// LoadProjectRules returns the rule strings of the tracked project layer of
 // one worktree: a missing file is no error, a readable file keeps its order,
 // and a file that holds no rule set is one error.
 func TestLoadProjectRules(t *testing.T) {

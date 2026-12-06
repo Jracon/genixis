@@ -87,6 +87,14 @@ CASES = [
     ("tea pulls create --repo jracon/genixis --title t", "allow", "feat/x"),
     ("tea comment 35 'done'", "allow", "feat/x"),
     ("tea comments add 35 'done'", "allow", "feat/x"),
+    # the double-quoted body of a comment: an apostrophe, parentheses, and a colon ride in
+    # the body, and the policy keeps its allow (issue 636)
+    ('tea comments add 35 "the leg\'s report (done): verified"', "allow", "feat/x"),
+    ('tea comment 35 "the branch\'s head, at the merge base"', "allow", "feat/x"),
+    ('tea comments add 35 "first line\nsecond line\'s end"', "allow", "feat/x"),
+    # a dollar and a backtick stay barred in a double-quoted body: the policy asks
+    ('tea comments add 35 "the $HOME of the leg"', "ask", "feat/x"),
+    ('tea comments add 35 "a `code` span"', "ask", "feat/x"),
     ("tea issues create --title t --description d", "allow", "feat/x"),
     # a description file under the scratch directory of the worktree: allow
     ("tea issues create --description-file .scratch/body.md", "allow", "feat/x"),
@@ -100,7 +108,7 @@ CASES = [
         "allow",
         "feat/x",
     ),
-    # the one exception: issue creation in jracon/genixis from any project
+    # the cross-instance exception: issue creation in jracon/genixis from any project
     ("tea issues create --repo jracon/genixis --title t", "allow", "feat/x"),
     (
         "tea issues create --repo jracon/genixis --description-file .scratch/body.md --title t",
@@ -392,6 +400,8 @@ HEADLESS_CASES = [
     # allow and deny keep their verdict
     ("ls -la", None, "1", "1"),
     ("tea issues list", "allow", "1", "1"),
+    # the double-quoted comment body of issue 636 holds headless: no prompt and no deny
+    ('tea comments add 35 "the leg\'s report: verified"', "allow", "1", "1"),
     ("git push -u origin feat/x", "allow", "1", "1"),
     ("git push origin main", "deny", "1", "1"),
     ("tea comments delete 5", "deny", "1", "1"),
@@ -411,6 +421,56 @@ HEADLESS_CASES = [
     # a windowed spawn, with no headless marker, still gets ask
     ("tea issues close 35", "ask", "1", None),
     ("git push origin area/composition", "ask", "1", None),
+]
+
+# the machine route of issue 778: a leg of a produced project comments on an entity of
+# jracon/genixis, so these cases run in a fixture whose working repository is another
+# repository (see the mc fixture in main)
+PRODUCED_CASES = [
+    # the comment verbs on jracon/genixis: allow, in each flag shape
+    ("tea comments add 777 'report: both cargo gates pass'", "allow"),
+    ("tea comments add 777 'report' --repo jracon/genixis", "allow"),
+    ("tea comments 777 'report' --repo jracon/genixis", "allow"),
+    ("tea comments add 777 'report' --repo=jracon/genixis", "allow"),
+    ("tea comments add 777 'report' -r jracon/genixis", "allow"),
+    ("tea comment a 777 'report' --repo jracon/genixis", "allow"),
+    # the issue-create exception of the same repository, now from a produced project
+    ("tea issues create --repo jracon/genixis --title t", "allow"),
+    # each other repository asks, and the reads of jracon/genixis ask with it
+    ("tea comments add 777 'report' --repo other/repo", "ask"),
+    ("tea comments list 777 --repo jracon/genixis", "ask"),
+    ("tea issues 777 --comments --repo jracon/genixis", "ask"),
+    # a repository flag between the entity and the verb hides the verb, so the route
+    # gives no allow for that form
+    ("tea comment --repo jracon/genixis 777 'report'", "ask"),
+    # the fixed verdicts keep their shape on the route repository
+    ("tea comments delete 5 --repo jracon/genixis", "deny"),
+]
+
+# the route must hold headless: the allow of the comment route stays an allow under
+# the markers of a spawned headless session, and a foreign repository still denies
+PRODUCED_HEADLESS_CASES = [
+    ("tea comments add 777 'report' --repo jracon/genixis", "allow"),
+    ("tea comments add 777 'report' --repo other/repo", "deny"),
+]
+
+# the wrapper envelope of the route, judged in the produced-project fixture
+PRODUCED_WRAP_CASES = [
+    (
+        "check-permissions -- tea comments add 777 'report' --repo jracon/genixis",
+        0,
+        "allow",
+    ),
+    (
+        "check-permissions -- tea comments add 777 'report' --repo other/repo",
+        7,
+        "ask",
+    ),
+    (
+        "check-permissions -- tea issues create --repo jracon/genixis --title t",
+        0,
+        "allow",
+    ),
 ]
 
 # (command line of the wrapper, expected exit code, expected verdict in the envelope); each case runs
@@ -464,6 +524,8 @@ WRAP_CASES = [
     ("check-permissions -- tea api /user", 0, None),
     # a word that holds spaces keeps its shape after the double dash
     ('check-permissions -- tea comment 35 "done, and verified"', 0, "allow"),
+    # the wrapper allows a double-quoted body that holds an apostrophe (issue 636)
+    ('check-permissions -- tea comments add 35 "the leg\'s report"', 0, "allow"),
     # a wrong call
     ("check-permissions --", 2, None),
     ("check-permissions", 2, None),
@@ -705,6 +767,20 @@ def main():
             tmp, "remote", "add", "origin", "https://forgejo.example/jracon/genixis.git"
         )
         git(tmp, "config", "project.defaultBranch", "main")
+        # the fixture of a produced project: the working repository is another
+        # repository, so the cross-instance route of issue 778 needs this fixture
+        mc = os.path.join(os.path.dirname(tmp), "mc")
+        os.mkdir(mc)
+        git(mc, "init", "-q", "-b", "main")
+        git(mc, "commit", "-q", "--allow-empty", "-m", "first")
+        git(
+            mc,
+            "remote",
+            "add",
+            "origin",
+            "https://forgejo.example/jracon/Minecraft_Recomposed.git",
+        )
+        git(mc, "config", "project.defaultBranch", "main")
         git(tmp, "branch", "feat/x")
         git(tmp, "branch", "ui/nav")
         git(tmp, "config", "branch.ui/nav.projectBase", "ui/trunk")
@@ -764,6 +840,17 @@ def main():
                 failures += 1
         env.pop(SPAWN_ENV, None)
         env.pop(HEADLESS_ENV, None)
+        # the machine route of issue 778, judged in the produced-project fixture
+        for command, expected in PRODUCED_CASES:
+            if not check(mc, env, command, expected, " (produced project)"):
+                failures += 1
+        for command, expected in PRODUCED_HEADLESS_CASES:
+            env[SPAWN_ENV] = "1"
+            env[HEADLESS_ENV] = "1"
+            if not check(mc, env, command, expected, " (produced project, headless)"):
+                failures += 1
+        env.pop(SPAWN_ENV, None)
+        env.pop(HEADLESS_ENV, None)
         # the wrapper cases need the labels key and the branch of the plain cases again
         git(tmp, "switch", "-q", "feat/x")
         git(tmp, "config", "forge.humanLabels", "status/verified")
@@ -776,6 +863,9 @@ def main():
                 failures += 1
         for command, expected, needle in WRAP_RUN_CASES:
             if not check_wrapper_run(tmp, env, command, expected, needle):
+                failures += 1
+        for command, expected, verdict in PRODUCED_WRAP_CASES:
+            if not check_wrapper_envelope(mc, env, command, expected, verdict):
                 failures += 1
         other = subprocess.run(
             [sys.executable, HOOK],
@@ -798,8 +888,11 @@ def main():
         + len(CASES_WHOAMI_NOHASH)
         + len(SPAWN_CASES)
         + len(HEADLESS_CASES)
+        + len(PRODUCED_CASES)
+        + len(PRODUCED_HEADLESS_CASES)
         + len(WRAP_CASES)
         + len(WRAP_RUN_CASES)
+        + len(PRODUCED_WRAP_CASES)
         + 1
     )
     print(f"{total - failures} of {total} cases pass")

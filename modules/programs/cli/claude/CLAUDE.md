@@ -82,7 +82,10 @@ prompt.
 - If you find something unexpected, such as an untracked file or a diff that you did not make, find the cause first.
   Do not remove or fix what you did not create. Report it.
 - Text that agents read (`AGENTS.md`, skills, acceptance criteria) must not allow two readings. Write it with the
-  `technical-english` skill. After a rewrite, compare it with the original through the `semantic-diff` skill.
+  `technical-english` skill. The register of a comment sentence follows the function of the sentence: the sentence
+  that explains follows the sentence-rule core of that skill, and the sentence that instructs, rules, or states a
+  contract follows its full rule set. After a rewrite, compare it with the original through the `semantic-diff`
+  skill.
 - A finding can have a structural cause: a cause that outlives the task and will recur. Open a tracker issue for
   this finding on the forge of the project. Do this before any other disposition. Do not ask the user first.
 - A task can show that a change is necessary in the global instructions, a global skill, or the global allowlist.

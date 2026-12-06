@@ -13,7 +13,7 @@ Origin of this repository is a self-hosted Forgejo server (`git+https://forgejo.
 >
 > Update README.md in the same commit if install or rebuild steps change. If the code and this file disagree, fix whichever is wrong. Do not work around the disagreement.
 >
-> **Writing rules.** Write every change to this file in Simplified Technical English (ASD-STE100). Use short sentences, active voice, and one word for one meaning. Put one instruction in each sentence. Its text must also read fluently. Do not use sentence fragments or long chains of clauses. Use the `technical-english` skill when you write or rewrite a section. Compare each rewrite with its original through the `semantic-diff` skill.
+> **Writing rules.** Write every change to this file in Simplified Technical English (ASD-STE100). Use short sentences, active voice, and one word for one meaning. Put one instruction in each sentence. Its text must also read fluently. Do not use sentence fragments or long chains of clauses. Use the `technical-english` skill when you write or rewrite a section. Compare each rewrite with its original through the `semantic-diff` skill. Code comments follow the comment register criterion of the Documentation Law (docs/design.md).
 
 ---
 
@@ -22,13 +22,15 @@ Origin of this repository is a self-hosted Forgejo server (`git+https://forgejo.
 - `nix fmt` formats the repository. Use it, not `nixfmt` directly. `nixd` is the Nix language server.
 - `gofmt -l modules/programs/cli/project` lists the Go files with formatting drift. `gofmt -w` with the same path fixes the drift. The rules cover the module path only, and the check phase of the project package runs the same gate (lib/project-package.nix).
 - `python3 --version` probes whether the session holds a `python3`. Run it before you leave a harness run to CI (docs/ci.md).
+- `python3 -m py_compile <python file>` compiles one file as a syntax probe. The command runs no code of the file, and it writes `__pycache__` beside the source. The user layer allows the form.
 - `nix build .#checks.x86_64-linux.<check> --no-link` builds one check of the gate alone, so a session verifies a change without the full nix flake check run. The allow rule matches each command that starts with `nix build .#checks.x86_64-linux.`.
 - `nh` runs builds and switches, through the fish functions `rebuild` and `rehome`. Do not run a rebuild unless the user asks.
 - modules/services/dispatcher/README.md holds the deep reference of the factory loop, and the gate sweeps it (docs/adr/deep-homes-of-subsumed-products.md).
 - `.claude/settings.json` is the command allowlist of this repository. Git tracks the file, so every worktree gets it. Read the file for the exact allowed forms, and run each allowlisted command in that exact form. docs/agent-context.md holds the hook behavior and the settings layers. The command inventory of docs/agent-context.md maps each command that this repository names for agent work to its allowing layer.
 - On services, a sandboxed Bash command cannot read origin over ssh. No key file answers inside the sandbox, and ssh stops at the owner check of a root-owned config include. Read origin over https instead. The section Reads of origin inside a sandbox (docs/agent-context.md) names the failure lines and the two commands of the path.
 - `bash .forgejo/scripts/check-commit-subjects.sh` with one commit range checks each subject of the range against the rules of section COMMITS. The worker gate of the factory skill runs it with the range `origin/main..HEAD`. The allow rule covers each range argument, so a branch with another base keeps the rule.
-- Post a comment with `tea comments add <n> <body>`. The forgejo skill holds the verb tables, the hook answers, and the pull request conventions.
+- `git reset --soft <commit>` moves the branch pointer to the named commit, and keeps the tree and the index. Use it to reword a commit below the head of your unpushed branch. Rebuild the commits above it with `git commit`. The user layer allows the form, and it destroys no content.
+- Post a comment with `tea comments add <n> "<body>"`: the double quotes carry an apostrophe, parentheses, and a multi-line span in the body. The forgejo skill holds the verb tables, the hook answers, and the pull request conventions.
 - An issue filed on this forge carries the six `Readiness` lines of the issue template (.forgejo/ISSUE_TEMPLATE/issue.md), filled or seeded.
 - `git rm` with one or more paths removes tracked files of the worktree. Its allowlist holds no rule for `rm`.
 - `git config branch.NAME.projectBase` reads the projectBase entry of a branch. Convention 1 of the forgejo skill uses the entry as the base of a pull request.
@@ -49,6 +51,7 @@ genixis/
 ├── common/                    # Modules shared across hosts — see flake.nix's module lists for which file goes where
 ├── lib/                       # Non-module helpers that modules import (no host lists it, so expandModules never loads it)
 │   ├── checks.nix             # the gate and report check derivations of the workflows (docs/ci.md)
+│   ├── dispatcher-instances.nix  # the one list of the dispatcher instances; the dispatcher module, the sandbox tier, and the leg-units check generate their units from it
 │   ├── glyphs.nix             # the one list of the powerline glyphs; tmux and starship draw their caps and arrows from it
 │   ├── host-toplevels-broken-target.nix  # the throwing import target of the teeth fixture of the host-toplevels check (lib/checks.nix)
 │   ├── keymap.nix             # the one list of terminal bindings; tmux, wezterm, and fish derive their bind lines from it
@@ -70,6 +73,7 @@ genixis/
 │       └── oci-containers/      # self-hosted services, one subdir per group
 ├── users/                       # optional per-user Home Manager overrides (users/<name>.nix, loaded if present)
 ├── disk-layouts/                # disko partitioning templates
+├── threads/                     # the thread store: one directory of markdown per coordination record (docs/threads.md)
 └── docs/                        # the documentation tree; see The docs tree below
 ```
 
@@ -91,6 +95,7 @@ One file holds one topic, and each criterion lives with the concept that it gove
 - `docs/terminal-aesthetic.md` — the rules of the four terminal surfaces and the frame.
 - `docs/cli.md` — the shell, the editor, the plain-word commands, and the tmux server of Darwin.
 - `docs/project.md` — the project binary and the ide window.
+- `docs/threads.md` — the thread store: the format of a thread and the commands of the store.
 - `docs/agent-context.md` — the settings layers, the plans, the answers of the forge hook, and the command inventory.
 - `docs/containers.md` — the container groups, the services, and the reverse proxy.
 - `docs/services.md` — the dispatcher loop, the tailnet, the sync, the naming chain of the forge, and the spawn-storm resilience layers.

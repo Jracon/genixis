@@ -13,7 +13,7 @@ import (
 // The windows of issue #101, one per user and host: the pure finders read
 // what `wezterm cli list --format json` reports, a window is found by its
 // computed title (issue #115), and the tab of a session by its pinned name.
-// The WezTerm calls themselves stay outside the tests; the scratch
+// The WezTerm calls themselves stay outside the tests. The scratch
 // acceptance covers them.
 
 // hostWindowList is a desktop of two windows: the local one with a home tab
@@ -189,7 +189,7 @@ func TestRemoteHomeCommand(t *testing.T) {
 // of that window: the copy in the config must stay word for word the same
 // as the form of no forward, or a new tab drifts from its home tab. The
 // Nix build of this check ships the Go module alone, so the probe skips
-// where the file is not beside it; a run from a checkout holds both halves.
+// where the file is not beside it. A run from a checkout holds both halves.
 func TestRemoteHomeCommandAgreesWithWeztermConfig(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "gui", "wezterm.nix"))
 	if err != nil {
@@ -235,7 +235,7 @@ func TestHomeTabCommand(t *testing.T) {
 	if slices.Contains(got, "--cwd") {
 		t.Errorf("home tab command of a remote login keeps a local cwd: %q", got)
 	}
-	// a GUI that answers gives the ssh of the tab a forward: -R names the
+	// a GUI that is up gives the ssh of the tab a forward: -R names the
 	// remote socket and the GUI socket of this machine, and the remote
 	// command exports both paths to the login
 	forward := &guiForward{local: "/tmp/gui-sock-4", remote: "/tmp/wezterm-fwd-7"}
@@ -332,7 +332,7 @@ func TestGuiSocketOnThisMachine(t *testing.T) {
 	}
 }
 
-// newestGuiSocket picks the entry that changed last; ties keep the first
+// newestGuiSocket picks the entry that changed last. Ties keep the first
 // entry, and no entry picks none.
 func TestNewestGuiSocket(t *testing.T) {
 	if got := newestGuiSocket(nil); got != "" {

@@ -7,11 +7,79 @@ the same `project spawn --headless` command that the owner could type. Nothing i
 directory runs as root. The long reference for the roles that the legs follow is the
 `factory` skill (`modules/programs/cli/claude/skills/factory/SKILL.md`).
 
+## The vocabulary of the loop
+
+The same vocabulary block as the module docstring of `dispatcher.py`, so a
+reader of the reference and a reader of the code see one set of definitions.
+Each term names one concept of the loop, and the sections below carry the
+rule that each term serves.
+
+| Term | Meaning |
+| --- | --- |
+| delivery | one webhook request of the forge, named by its id |
+| entity | one issue or pull request of the forge, by number |
+| event | one queued spawn order, one JSON file of `events/` |
+| leg | one agent session of the loop on one branch |
+| worker | the leg that works an issue and opens a pull request |
+| reviewer | the leg that reads a pull request and posts a verdict |
+| nudge | the leg that continues the open pull request of a branch |
+| refinement | the leg that works the brief of an issue, and writes no code |
+| research | the leg that records approaches of a brief, and writes no code |
+| research review | the leg that attacks the approaches of a research record |
+| spawn | the start of one leg through `project spawn --headless` |
+| sweep | one pass of the run entry point over the event spool |
+| poll | the timed fallback that reads the forge with tea |
+| in-flight | the record that names the leg that holds a branch |
+| release | the act that frees the in-flight entries of an entity |
+| supersede | the recording of a delivery that a pending event displaced |
+| wake | the `/wake` first word of a final comment, with one target |
+| wake bound | the per-pair limit of agent wakes before a human act |
+| wake hold | the parked entry of a dead session, kept for its comment |
+| breed bound | the per-entity limit of agent-chained transitions |
+| red gate | a failed machine gate on the head of an open `ai/` pull |
+| stall report | the comment that names a leg with no transcript write |
+| stop-fail | the comment that names a session that a stop could not end |
+| status labels | the `status/` family: rough, ask, ready, report, verified |
+| ask status | the label that names a wait for a human answer |
+| needs-owner | the label that marks a thread that a person must act on |
+| readiness gate | the check of the six Readiness lines before a worker |
+| windowed | the leg kind whose prompts a person answers in the view |
+| serving trunk | the base branch of a leg, named by the clone config |
+| envelope | the JSON answer of a spawn, with its exit code |
+| self-trigger | the rule that a comment of the agent login starts no leg |
+| pace | the spacing floor of one spawn attempt per sweep pass |
+| state directory | the home of every JSON record the dispatcher reads |
+
+A citation names where its fact lives: `issue #N` resolves on the issues of
+the forge of this repository, and `machine decision N` resolves in the
+numbered Machine decisions section of this reference.
+
 ## Files
+
+One program, one package: `dispatcher.py` holds the module docstring, the
+vocabulary block, and the entry dispatch, and one module per section of the
+loop sits beside it. Every module reads the shared layer (`common.py`: the
+state directory, its JSON helpers, and the knobs that name the forge and the
+tools) and the record types (`records.py`). The routers of the loop call each
+other in cycles, so each module binds the names it borrows from its siblings
+at the end of its module body, after every definition, and every call
+resolves at call time.
 
 | File | Purpose |
 | --- | --- |
-| `dispatcher.py` | One program with five entry points: `serve` (the receiver), `run` (one spool pass), `poll` (the tea fallback), `prompt` (print the brief of one leg, and start no leg), `release` (free the in-flight entry of one branch, and start no leg). |
+| `dispatcher.py` | The entry dispatch of the five entry points: `serve` (the receiver), `run` (one spool pass), `poll` (the tea fallback), `prompt` (print the brief of one leg, and start no leg), `release` (free the in-flight entry of one branch, and start no leg). |
+| `common.py` | The shared layer: the state directory and its JSON helpers, the state lock of the process, and the knobs that name the forge, the project, and the tools. |
+| `events.py` | The event rules: the delivery handlers and their dispatch table, the status labels and their diff, the readiness gate, the queue rules of a start, and the breed bound. |
+| `gates.py` | The red gate: the gate mapping from a delivery to its pull request, and the bound counter of `redgate.json`. |
+| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the stop of the background session, and the link map. |
+| `wake.py` | The wake: the wake command and its bound, the wake hold, the stop-failure records, and the reset that a human act carries. |
+| `spawning.py` | The spawn machinery: the spawn plans, the trunk selection, the entity payload, the prompt builders, the plain and the sandboxed spawn, and the failure reports. |
+| `spool.py` | The spool: the sweep lock, the pace floor, and the event processing that turns one queued event into at most one spawn. |
+| `receiver.py` | The webhook receiver: the HTTP server, the signature check, and the request deadline. |
+| `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
+| `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
+| `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, and the teardown. |
+| `records.py` | The record types of the state directory: one TypedDict per JSON record, beside the spawn envelope and the two dicts of the leg runtime. The modules import the names and write them into the annotations of each load and store site. |
 | `dispatcher-test.py` | The stub harness of the program: stub `project`, `tea`, `git`, `systemd-run`, `systemctl`, and `claude` binaries in a temporary state directory. The CI of a pull request runs it. |
 | `leg-run.py` | The request executor of the leg template of the sandbox tier: reads the request file of the leg state and execs its argv with its env as the user the template names. |
 | `sandbox-probe.py` | The probe harness of the sandbox tier of issue 555: one probe per control, run live on `services` inside a session. The CI of a pull request runs the static checks of the file and no live probe. |
@@ -20,8 +88,12 @@ directory runs as root. The long reference for the roles that the legs follow is
 
 ## State
 
-All state lives in `~/.local/state/dispatcher` of `dev`. Standing principle 6 of
-issue #74 adds it to the backup set.
+The state of one instance lives in the state directory of that instance:
+`~/.local/state/dispatcher` of `dev` for the entry of this repository, and
+`~/.local/state/dispatcher-<name>` of `dev` for every other entry, where
+`<name>` is the name of the entry in `lib/dispatcher-instances.nix` (machine
+decision 25). Standing principle 6 of issue #74 adds the state directory of
+the first instance to the backup set.
 
 | File | Content |
 | --- | --- |
@@ -571,21 +643,29 @@ a labeled entity as on any other.
    A reviewer event and a windowed event add nothing, and a record whose
    transcript the cleanup removed resumes nothing: that leg starts fresh with
    the full brief. A worker event adds `--verified-trunk <serving trunk>`: the
-   trunk knob (`DISPATCHER_TRUNK`) names it, and an instance with an empty knob
-   names the default branch that `origin/HEAD` holds in the clone, so the branch
-   starts at the tip that rule 4 verified (issues #571 and #637). The tool runs
+   selected trunk of the leg names it (machine decision 30), and a project
+   that names no trunk names the default branch that `origin/HEAD` holds in
+   the clone, so the branch
+   starts at the tip that rule 4 verified (issues #571, #637, and 640). The
+   tool runs
    no fetch of its own for that flag, so the spawn also starts inside the
-   sandbox tier, where no key answers a fetch (issue #607). An instance that
+   sandbox tier, where no key answers a fetch (issue #607). A spawn that
    cannot name a trunk passes no base, and the spawn keeps its own guard. A
    nudge branch exists already, and rule 6 prepares the reviewer branch, so
    neither names a base. Every other part of the command stays the same. The
-   prompts name the `factory` skill. The scope keeps the background-session
+   prompts name the `factory` skill, and the gate commands that the prompts
+   name follow the served repository (issue 773, machine decision 41). The
+   scope keeps the background-session
    machinery of the leg out of the cgroup of the receiver unit (issue #93).
 4. Before every spawn, the sweep fetches `origin` in `main/` of the project clone
    (`refresh_clone`). The fetch follows the retry schedule of the spawn. A fetch that
    fails after every retry fails the event and comments on the entity: no leg starts
-   on a base that the clone cannot verify against the origin of the serving trunk
-   (issue #100). The fetch also gives the reviewer branch its fresh tip. The
+   on a base that the clone cannot verify against the origin of the named trunks
+   (issues #100 and 640). The fetch also gives the reviewer branch its fresh tip.
+   After the fetch, the sweep verifies each named trunk of the project against
+   the remote refs of the clone. A trunk that no remote ref holds fails the
+   event and comments on the entity: the comment names the trunk and the
+   `project.trunks` key, and no spawn happens (issue #640). The
    spawn itself refuses the same case with exit code 12, so the guard has two
    layers. A spawn that names a verified trunk runs no fetch of its own
    (issue #637), so this rule is the only layer that verifies its base.
@@ -662,7 +742,7 @@ the only place that can give the leg the machine gate (issue #96):
    because only it enforces the IP firewall (the user manager skips
    IPAddressDeny and IPAddressAllow for non-root, the manager warning of
    the first tier spawn), and the spawn and stop calls of the receiver
-   ride the polkit delegation that the tier module scopes to the two
+   ride the polkit delegation that the tier module scopes to the leg
    template names and the start and stop verbs (machine decision 33). The
    spawn call carries no unit properties — a transient-unit spawn passes
    its properties beside the name in one authorized call, so a name-scoped
@@ -691,6 +771,21 @@ the only place that can give the leg the machine gate (issue #96):
    machine-local configuration (docs/containers.md holds the record). A leg
    gates itself with the local run of that check before the push. The CI gate
    of the pull request stays the authoritative run of the merge.
+3. The onboarding step of a served repository: main/.claude/settings.local.json
+   of its main checkout must hold no env GIT_SSH_COMMAND. The env block of
+   that file overrides the environment of the unit in every shell of a
+   session, because the harness applies the settings layers over the
+   environment of the spawned process (docs/project.md, Worktrees and
+   Sessions item 6). A repository from before the tier whose file still holds
+   the legacy agent env key replaces the tier transport with a command that
+   no leg unit can run: the ssh of the legacy key reads no identity file
+   inside the tier and writes no known_hosts, the first leg fails every
+   fetch at the host key check, and no layer names the cause (issue #766).
+   The identity resolution of the spawn refuses that conflict before the
+   session starts, with exit code 7 and a message that names the file
+   (identity.Resolve of the project tool), so the dispatcher pings the owner
+   and retries nothing: only the owner can remove the legacy block of the
+   served repository.
 
 ## The sandbox probe harness
 
@@ -971,8 +1066,10 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
 3. Start a worker leg: `project spawn genixis ai/issue-N --plan zai --headless
    --permission-mode acceptEdits "<printed prompt>"`. A windowed leg takes
    `--permission-mode default` and the printed windowed brief. A project whose
-   serving trunk differs from its default branch takes `--from <trunk>` in the
-   same command, the value of the `DISPATCHER_TRUNK` knob of its instance: a
+   selected trunk is not empty takes `--from <trunk>` in the
+   same command: read the set with `git config --get-all project.trunks` in
+   `main/` of the project clone, and read the selection rules in machine
+   decision 30. A
    hand spawn runs where the fetch of the tool answers, and the projectBase it
    records is the count of close and clean. The looped route alone takes
    `--verified-trunk` (rule 3), because the sandbox tier denies the fetch of
@@ -1036,9 +1133,10 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
 The phase text leaves these open. The brief of the pull request repeats them.
 
 1. The worker branch of every instance names its serving trunk through
-   `--verified-trunk` (issue #637): the trunk knob names the trunk, and an
-   instance with an empty knob names the default branch that `origin/HEAD`
-   holds in the clone. The sweep verified that tip with its own fetch (rule 4),
+   `--verified-trunk` (issue #637): the selected trunk of the leg names the
+   trunk, and a project that names no trunk names the default branch that
+   `origin/HEAD` holds in the clone (machine decision 30). The sweep verified
+   that tip with its own fetch (rule 4),
    and the flag asserts the verification, so the tool runs no fetch of its own.
    Inside the sandbox tier no key answers that fetch (issue #607), and the
    spawn of the code before the flag exited 12 on every new branch, because the
@@ -1049,7 +1147,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
    record was correct, because the pull request of the leg opens against the
    same trunk. The flag records no `projectBase`, so close and clean of a
    second-trunk instance lose the merge counting through the trunk; issue #643
-   tracks that gap. Preparing the worker branch with plain git, the pattern of
+   tracks that gap. The `projectBase` record of a branch still names the
+   selection of every later leg of the branch, and a person sets it for a fresh
+   branch with one `git config` command (machine decision 30). Preparing the
+   worker branch with plain git, the pattern of
    rule 6, lost: it copies a base path that the tool already owns, and a trunk
    name that no ref holds would need its own failure handling, while the flag
    answers through the exit-code table of the tool.
@@ -1268,7 +1369,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
       dispatcher instance serves, `jracon/genixis` by default, and the
       receiver ignores every delivery of another repository. A produced
       project gets its own dispatcher instance: its own units, its own state
-      directory, and its own webhook. One queue holds one repository,
+      directory, and its own webhook. The instances are generated from the
+      one list `lib/dispatcher-instances.nix`: the dispatcher module
+      generates one unit set per entry, the sandbox tier generates one leg
+      template pair per entry, and the leg-units check of `lib/checks.nix`
+      gates every pair. The entry of this repository keeps the unsuffixed
+      unit names and the state directory of the first deployment, so the
+      live loop migrates with no state loss and its journal keeps its name.
+      One queue holds one repository,
       because the in-flight map, the pace, and the sweep timer of one
       instance would otherwise let a burst of one project stall the legs of
       every other.
@@ -1376,24 +1484,44 @@ The phase text leaves these open. The brief of the pull request repeats them.
     before it relied on the flag. The `prompt` entry point prints the fresh
     brief of a hand spawn: a hand spawner that wants a resumed leg passes
     `--resume` by hand.
-30. The serving trunk of an instance (issue #571) is one knob,
-    `DISPATCHER_TRUNK`, empty by default: the default branch of the repository
-    serves, and the units of this repository set nothing, because their default
-    branch is their trunk. A produced project can hold a second live trunk
-    beside its default branch: Minecraft_Recomposed holds `1.0.0/jarmod/trunk`
-    as the default branch and `1.0.0/native/trunk` beside it (read with
-    `git ls-remote` on 2026-11-20). One instance serves one repository and one
-    trunk, because the branch names of the loop are one per repository: a
-    second instance of the same repository would collide with the first on
-    every branch name, and machine decision 25 bars a second instance of one
-    repository. The trunk rules three points of the legs: the worker spawn
-    starts at the trunk (`--verified-trunk`, rule 3 and machine decision 1, an
-    instance with an empty knob naming the default branch, issue #637), the
-    worker prompt names the trunk as the base of the pull request (`tea pulls
-    create --base <trunk>`), and the worker and nudge prompts name
-    `origin/<trunk>` as the branch that the catch-up merge pulls. The readiness
-    gate, the red gate, and the wake rule read no trunk, and an instance with
-    an empty knob keeps the single-trunk shape of every prompt.
+30. The trunk set of a project (issue 640) is the multi-valued key
+    `project.trunks` in the git config of `main/` of the project clone. The
+    owner ruled this surface on the issue (comment of 2026-12-04). The key sits
+    beside the `project.defaultBranch` override and the projectBase record of
+    a branch, and its values are machine-local: each host configures its own
+    clone. The first value is the primary trunk. A project that names no trunk
+    keeps the default branch as its only trunk, and this repository names
+    none. A produced project can name several trunks: Minecraft_Recomposed
+    holds `1.0.0/jarmod/trunk` as the default branch and `1.0.0/native/trunk`
+    beside it (read with `git ls-remote` on 2026-11-20). The selection of one
+    leg is the projectBase of its branch, when that record names a member of
+    the set. The `--verified-trunk` spawn records no `projectBase` (issue
+    #637), so a person names the selection for a fresh branch with one
+    `git config` command in
+    `main/` of the clone. A record outside the set is a base of another kind,
+    a composition branch, so it selects nothing. A leg with no record inside
+    the set takes the primary trunk. The owner ruled the leg path of the
+    native trunk on issue 788 (comment of 2026-12-04): the trunk set of pull
+    request #791 is the route. The demonstration leg of genixis issue 777
+    starts at that trunk, through the projectBase record of its branch or
+    through the first value. The first value that names the native trunk moves
+    the whole loop of the produced project onto the native platform. The
+    owner alone rules that platform move. The selection feeds the three points
+    of a leg: the worker spawn starts at the trunk (`--verified-trunk`, rule 3
+    and machine decision 1, a project that names no trunk naming the default
+    branch, issue #637), the worker prompt names the trunk as the base of the
+    pull request (`tea pulls create --base <trunk>`), and the worker and
+    nudge prompts name `origin/<trunk>` as the branch that the catch-up merge
+    pulls. A selection that equals the default branch of the clone keeps the
+    single-trunk shape of the prompts, whatever the set names. The sweep
+    fetches the clone and verifies each named trunk before a
+    spawn (rule 4). A trunk that no remote ref holds fails the event loudly.
+    The retired shape was one knob, `DISPATCHER_TRUNK`, one trunk per
+    instance. An instance that served a non-default trunk migrates by naming
+    the trunk in `project.trunks` of its clone. An issue-level override of
+    the selection can ride later, where a need appears (issue 640,
+    alternative 3). The readiness gate, the red gate, and the wake rule read
+    no trunk.
 31. The gate mapping of issue #583 trusts the name of the delivery over its
     commit. The workflow run delivery names its pull request or its branch in
     `run.prettyref`, and the mapping resolves through the listing of the open
@@ -1500,10 +1628,11 @@ The phase text leaves these open. The brief of the pull request repeats them.
     state; the after run on the switched host is the oracle of the tier
     (Readiness B of issue 607).
 33. The leg units of the sandbox tier move from the transient user services
-    of machine decision 32 to instances of the two root-authored templates
-    `leg-unit@.service` and `leg-agent@.service` on the system manager
-    (modules/services/sandbox-tier.nix), and the spawn and stop calls of
-    the receiver ride a polkit delegation scoped to those two template
+    of machine decision 32 to instances of the root-authored template pairs
+    `leg-unit-<project>@.service` and `leg-agent-<project>@.service`, one
+    pair per dispatcher instance (machine decision 25), on the system
+    manager (modules/services/sandbox-tier.nix), and the spawn and stop
+    calls of the receiver ride a polkit delegation scoped to those template
     names and to the start and stop verbs (the ruling of the owner on
     issue 607, 2026-11-24: the system manager with delegation). The move
     answers the platform fact that the user manager skips the IP firewall
@@ -1528,7 +1657,7 @@ The phase text leaves these open. The brief of the pull request repeats them.
     DISPATCHER_TIER environment of the dispatcher units (dispatcher.nix),
     the spec file `/etc/genixis/sandbox-tier.json` and its loader leave the
     tree, and the leg-units check of lib/checks.nix guards the evaluated
-    text of the two templates and of the polkit rules in their place
+    text of every template pair and of the polkit rules in their place
     (docs/ci.md, item 30). SetUnitProperties rides the same polkit action
     with the verb set-property, so the delegation denies it: the verb gate
     is load-bearing, and the check holds a fixture for it.
@@ -1729,3 +1858,30 @@ The phase text leaves these open. The brief of the pull request repeats them.
     issue inside the prune window of the processed records still queues its
     leg: the stable name of the first stage let the second re-set of an
     open issue inside fourteen days land on a spent record.
+41. The gate sentences of the leg prompts follow the served repository
+    (issue 773). The factory skill scopes its named machine gates to this
+    repository: the worker role rules that `nix fmt` runs before each commit
+    only when the project is a Nix flake (step 2), the gate step of the worker
+    names the commands of the project (step 3), and the reviewer role opens
+    its gate step with the words "In genixis" (step 5). The prompt template
+    contradicted the skill for every produced project: it named `nix fmt`,
+    `nix flake check`, and the forge hook test of this repository to legs
+    whose session could not run them, because a produced project holds no
+    flake and no trunk of it carries the file of the forge hook test. The
+    prompts of the instance that serves this repository keep the named
+    commands, keyed on `REPO` (`FACTORY_REPO` of dispatcher.py): one instance
+    serves one repository (machine decision 25), and this repository is the
+    repository of the factory itself. The prompts of every other instance
+    name no gate command of genixis: the worker and nudge sentence carries
+    the Nix flake condition of the skill, and the reviewer sentence points
+    at the rule of the skill, which gates the leg with the commands of the
+    project. The template reads no gate command from the project: a produced
+    project names its own gates in its AGENTS.md, the surface that the skill
+    routes each leg to (worker role, step 1), so no read route sits between
+    the template and the project. The lost alternative: a read route that
+    renders the gate commands of each project into its prompts, for example
+    a git config key of the clone beside `project.trunks` (machine decision
+    30) or a field of the instance entry. It lost because no produced
+    project asked for a gate in its prompt: the commands of the project
+    already live in its AGENTS.md, and a second surface would drift from it.
+    The read route can ride later, where a need appears.

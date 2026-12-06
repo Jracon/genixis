@@ -165,7 +165,7 @@ func TestIdeRefusesWhenMemoryIsShort(t *testing.T) {
 	}
 }
 
-// fakeTmuxOpenWindow puts a tmux script on the scratch PATH that answers the
+// fakeTmuxOpenWindow puts a tmux script on the scratch PATH that takes the
 // probes of one open ide window: the session exists, and the window @1 holds
 // the directory. The -N probe of the Darwin server check also passes. Every
 // call lands in a log file, so a test can prove which calls ran. Any call
@@ -200,8 +200,8 @@ func readTmuxLog(t *testing.T, path string) string {
 // Below the floor, the selection of a window that is already open never
 // passes the gate (issue 273): that window is where a person stops a
 // session, also on a host without a GUI, where project open reaches it
-// through the builder over ssh. The fake tmux answers the probes of one
-// open window; the run selects it and opens no pane, outside tmux and
+// through the builder over ssh. The fake tmux takes the probes of one
+// open window. The run selects it and opens no pane, outside tmux and
 // inside it.
 func TestIdeSelectsAnOpenWindowBelowTheMemoryFloor(t *testing.T) {
 	s := newScratch(t)

@@ -24,7 +24,7 @@ import (
 // of the rewrite: the exit codes, the JSON envelopes of the machine-facing
 // subcommands, the cd protocol of the fish stub, and the completion
 // protocol. The ide window paths (tmux, WezTerm, nvim panes) stay outside
-// these tests; the scratch acceptance of issue #74 covers them.
+// these tests. The scratch acceptance of issue #74 covers them.
 
 type scratch struct {
 	t    *testing.T
@@ -56,6 +56,10 @@ func newScratch(t *testing.T) *scratch {
 	} {
 		t.Setenv(pair[0], pair[1])
 	}
+	// a leg unit holds the tier transport as GIT_SSH_COMMAND, and a scratch
+	// that writes a settings ssh command would read it as a conflict, so
+	// every scratch test starts from an environment that holds no transport
+	t.Setenv("GIT_SSH_COMMAND", "")
 	// no inherited plan and no tmux in these tests
 	t.Setenv("PROJECT_PLAN", "")
 	t.Setenv("TMUX", "")
@@ -114,7 +118,7 @@ func (s *scratch) run(argv ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-// invoke runs the binary through go it would not do; in process is enough.
+// invoke runs the binary through go it would not do. In process is enough.
 func (s *scratch) envelope(argv ...string) (int, map[string]any, string) {
 	s.t.Helper()
 	code, stdout, stderr := s.run(argv...)
@@ -138,7 +142,7 @@ func TestUsageIsArgumentError(t *testing.T) {
 // ---------------------------------------------------------------------- help
 
 // The help screens are the user documentation of the tool: the overview
-// lists every command, and one screen answers for each command, whatever
+// lists every command, and one screen comes out for each command, whatever
 // way it is asked for. The paths stay side-effect free, so a --help never
 // builds a window or starts a session.
 func TestHelpScreens(t *testing.T) {
@@ -163,8 +167,8 @@ func TestHelpScreens(t *testing.T) {
 		overviews[i] = out
 		for _, want := range []string{
 			"open", "add", "spawn", "list", "review", "board", "close", "discard", "clean",
-			"convert", "lmk", "ask", "btw", "ide", "ide-layout", "ide-open", "ide-edit",
-			"ide-tab", "ide-view", "wezterm-attach", "Exit codes",
+			"convert", "lmk", "ask", "btw", "threads", "ide", "ide-layout", "ide-open",
+			"ide-edit", "ide-tab", "ide-view", "wezterm-attach", "Exit codes",
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%v output misses %q", argv, want)
@@ -196,7 +200,7 @@ func TestHelpScreens(t *testing.T) {
 		}
 	}
 
-	// every documented command answers, at its own name, with exit 0; the
+	// every documented command exits 0 at its own name. The
 	// ide verbs answer at their two-word name too
 	for i := range commandDocs {
 		name := commandDocs[i].name
@@ -254,7 +258,7 @@ func TestDiscardRefusesOutsideTerminal(t *testing.T) {
 
 // ------------------------------------------------------------------ envelopes
 
-// failWriter answers an error on every write, so the emitter meets a stdout
+// failWriter fails every write, so the emitter meets a stdout
 // that cannot take the envelope.
 type failWriter struct{}
 
@@ -263,7 +267,7 @@ func (failWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
 // The one emitter behind the machine-facing commands: a failure reaches the
 // envelope as code and detail and stderr as its diagnostic, the meta names
 // the command, the tool, and the schema, and a stdout that cannot take the
-// envelope answers the general error.
+// envelope gives the general error.
 func TestEmitEnvelope(t *testing.T) {
 	newScratch(t)
 	started := time.Now().Add(-time.Second)
@@ -294,7 +298,7 @@ func TestEmitEnvelope(t *testing.T) {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 
-	// a success carries its data, and a failed write answers the general error
+	// a success carries its data, and a failed write gives the general error
 	stdout.Reset()
 	if code := emitEnvelope("list", &stdout, io.Discard, time.Now(), map[string]any{"dir": "/demo"}, nil, nil); spec.ExitCode(code) != spec.Success {
 		t.Errorf("exit = %d, want %d", code, spec.Success)
@@ -413,6 +417,57 @@ func TestSpawnRefusesStaleBaseWhenFetchFails(t *testing.T) {
 	}
 }
 
+// ------------------------------------------------- the transport conflict guard
+
+// A leg unit holds its tier transport as GIT_SSH_COMMAND of the environment.
+// A served repository whose main/.claude/settings.local.json still holds the
+// legacy agent env block overrides that transport in every shell of the
+// session, and the leg fails every fetch with no error that names the cause
+// (issue #766). The spawn refuses with exit code 7 before the session
+// starts, the envelope names the file, and the refusal leaves no worktree
+// behind.
+func TestSpawnRefusesTwoSshTransports(t *testing.T) {
+	s := newScratch(t)
+	settingsDir := filepath.Join(s.main, ".claude")
+	must(t, os.MkdirAll(settingsDir, 0o755))
+	must(t, os.WriteFile(filepath.Join(settingsDir, "settings.local.json"),
+		[]byte(`{"env": {"GIT_SSH_COMMAND": "ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes"}}`), 0o644))
+	t.Setenv("GIT_SSH_COMMAND", "ssh -p 222 -o User=git forge@services")
+
+	code, env, stderr := s.envelope("spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk", "work")
+	if spec.ExitCode(code) != spec.PermissionDenied {
+		t.Fatalf("spawn exit = %d, want %d: %s", code, spec.PermissionDenied, stderr)
+	}
+	errObj := env["error"].(map[string]any)
+	if errObj["code"] != "PERMISSION_DENIED" {
+		t.Errorf("error = %v", errObj)
+	}
+	message := errObj["message"].(string)
+	for _, want := range []string{"settings.local.json", "GIT_SSH_COMMAND"} {
+		if !strings.Contains(message, want) {
+			t.Errorf("the refusal must name %q: %s", want, message)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, "feat-x")); !os.IsNotExist(err) {
+		t.Error("a refused spawn left a worktree behind")
+	}
+
+	// no transport in the environment: no conflict exists, and the spawn
+	// starts through the settings identity as before (--print-settings
+	// returns before any session starts)
+	t.Setenv("GIT_SSH_COMMAND", "")
+	code, stdout, stderr := s.run("spawn", s.dir, "feat/x", "--headless", "--print-settings", "x")
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("spawn without an env transport exit = %d: %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "permissions") {
+		t.Errorf("stdout = %q", stdout)
+	}
+	if got := strings.TrimSpace(git(t, filepath.Join(s.dir, "feat-x"), "config", "--get", "core.sshCommand")); got != "ssh -i ~/.ssh/claude-bot -o IdentitiesOnly=yes" {
+		t.Errorf("worktree core.sshCommand = %q", got)
+	}
+}
+
 // -------------------------------------------------------- the verified trunk
 
 // --verified-trunk (issue #637) names a base the caller verified against
@@ -491,7 +546,7 @@ func TestSpawnVerifiedTrunkStartsAtTheOriginTip(t *testing.T) {
 // -------------------------------------------------- the headless session id
 
 // The stub claude of the headless tests: a `claude --bg` run prints the
-// documented backgrounded block, and an `agents --json` run answers the
+// documented backgrounded block, and an `agents --json` run prints the
 // session listing that the environment names, with the full session UUID in
 // sessionId (issue #524).
 func fakeClaudeScript(bg string, listing string) string {
@@ -552,7 +607,7 @@ func TestHeadlessSpawnCarriesTheSessionID(t *testing.T) {
 }
 
 // A claude that prints no id leaves the name as the only attach handle, and
-// a listing that answers no json leaves the id as the only resume handle:
+// a listing that holds no json leaves the id as the only resume handle:
 // the envelope holds neither extra field, one warning names each gap, and
 // the attach hint falls back to the name (issues #208 and #524).
 func TestHeadlessSpawnWithoutAnIDWarnsAndFallsBack(t *testing.T) {
@@ -752,7 +807,7 @@ func TestHeadlessSpawnCarriesTheProjectRules(t *testing.T) {
 }
 
 // A project settings file that exists but reads as no rule set warns, and the
-// spawn still serves: the session then holds the spawn rules alone.
+// spawn still runs: the session then holds the spawn rules alone.
 func TestSpawnWarnsOnUnreadableProjectRules(t *testing.T) {
 	s := newScratch(t)
 	s.fakeBin(t, "claude", "#!/bin/sh\nprintf 'backgrounded · 7c5dcf5d · demo: feat/x\\n'\n")
@@ -946,7 +1001,7 @@ func TestCleanClosesMergedAndDeletesLoose(t *testing.T) {
 // -------------------------------------------------- the finished review leg
 
 // reviewScratch builds the review-leg shape of the dispatcher: an origin
-// that answers, a worker branch pushed as a pull request head, and reviewer
+// that is up, a worker branch pushed as a pull request head, and reviewer
 // branches pointed at the worker tip with plain git, with the worker branch
 // as upstream (issue #130). The reviewer commits nothing, so each reviewer
 // branch holds only its creation in the reflog.
@@ -1049,7 +1104,7 @@ func TestCleanKeepsReviewLegThatDidNotFinish(t *testing.T) {
 
 // --------------------------------------------------- the closed forge work
 
-// fakeTea puts a tea script on PATH that answers the three list calls of
+// fakeTea puts a tea script on PATH that takes the three list calls of
 // clean with one fixed forge state.
 func fakeTea(t *testing.T, home string) {
 	t.Helper()
@@ -1081,7 +1136,7 @@ func failingTea(t *testing.T, home string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// closedScratch builds the shape of issue #210: an origin that answers, one
+// closedScratch builds the shape of issue #210: an origin that is up, one
 // worker branch per decision case, each with one commit, its push, its
 // upstream, and its worktree, and the reviewer branch ai/review-207 of pull
 // request #207 the way the dispatcher makes it. The fake tea of the fixture
@@ -1484,7 +1539,7 @@ func TestSpawnPrintSettingsMatchesFrozenShape(t *testing.T) {
 	}
 }
 
-// --print-settings answers the open paths too and stops before any window
+// --print-settings prints the open paths too and stops before any window
 // opens: the main path carries no permission block, the branch path carries
 // the per-worktree reads. The spawn tests above pin the third path.
 func TestOpenPrintSettings(t *testing.T) {
@@ -1631,20 +1686,20 @@ func TestCompletionProtocol(t *testing.T) {
 // window keeps its client where it is. The wezterm calls of the forward
 // paths fail at the exec in these tests (see fakeTmux), so the tab
 // mechanics of the machinery stay with their own finders (wezterm_test.go)
-// and with the manual test steps of issue 520; here the tests pin which
+// and with the manual test steps of issue 520. Here the tests pin which
 // branch of the window paths each shell class takes.
 
 // fakeTmux gives the scratch a private PATH whose tmux is a fake: it logs
-// every call, answers the display formats and the window options from the
+// every call, reads the display formats and the window options from the
 // answer files that the tests plant, counts the panes of its -P calls, and
 // adds each new-session to the window table that list-windows reads. A
 // command that carries the
-// darwin -N prefix answers as one without it, so one run of the tests covers
-// darwin, where no client may start the launchd-owned server, and Linux
-// alike. git and cat stay real. env
+// darwin -N prefix runs exactly as one without it, so one run of the tests
+// covers darwin, where no client may start the launchd-owned server, and
+// Linux alike. git and cat stay real. env
 // stays out on purpose: every wezterm call of the window layer goes through
 // `env`, so it fails at the exec and no test run can reach the wezterm of a
-// GUI host, which would answer with a window of its own (a fake wezterm on
+// GUI host, which would open a window of its own (a fake wezterm on
 // PATH cannot win: the sanitized environment of a forward names the system
 // directories first, issue 160).
 func (s *scratch) fakeTmux(t *testing.T) string {
@@ -1756,7 +1811,7 @@ func (s *scratch) tmuxAnswer(t *testing.T, target, format, answer string) {
 // machine that owns the window, in a home form so the sanitized environment
 // of a forward derives HOME and USER from it (issue #160). The socket
 // refuses connections, so a wezterm call that does escape the tests fails
-// fast instead of waiting on a socket that no test answers. Its path stays
+// fast instead of waiting on a socket that no test listens on. Its path stays
 // short: darwin caps a socket path at 104 bytes, the directory of t.TempDir
 // names the test, and both temp roots the suite runs under — the plain
 // TMPDIR of darwin and the sandbox of the nix build — are deep enough to
@@ -1781,7 +1836,7 @@ func forwardShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the closed listener leaves the socket file behind: isSocket still
-	// answers true, and a connect answers ECONNREFUSED
+	// gives true, and a connect ends in ECONNREFUSED
 	t.Setenv("SSH_CONNECTION", "10.0.0.4 4242 10.0.0.9 22")
 	t.Setenv("WEZTERM_UNIX_SOCKET", path)
 	home := t.TempDir()
@@ -1800,10 +1855,10 @@ func (s *scratch) fakeWezterm(t *testing.T) {
 
 // fakeEnv puts a fake env beside the fake tmux and returns the path of its
 // log. The window layer runs every wezterm call through env, so the fake
-// records each full call and answers the two calls whose output the layer
+// records each full call and takes the two calls whose output the layer
 // reads: one desktop pane for list, a pane id for spawn. The wezterm of the
 // machine never runs — exec resolves env against the PATH of the test, and
-// the fake answers every call itself (the env note of fakeTmux) — so a test
+// the fake takes every call itself (the env note of fakeTmux) — so a test
 // reads the tab commands that the layer built, ssh line included, from the
 // log alone.
 func (s *scratch) fakeEnv(t *testing.T) string {
@@ -1840,7 +1895,7 @@ func readLog(t *testing.T, path string) string {
 // A local shell and a plain ssh login bring an ide window of another
 // session in front of their client: select-window and switch-client, and no
 // WezTerm tab, because the local half of the window layer is gone (issue
-// #520). A plain ssh login took this path before the change; the local one
+// #520). A plain ssh login took this path before the change. The local one
 // traded its tab for it.
 func TestSwitchToWindowSwitchesTheClient(t *testing.T) {
 	s := newScratch(t)
@@ -1966,7 +2021,7 @@ func TestIdeOpenDetachedBuildSwitchesTheClient(t *testing.T) {
 // the line names the command and claims nothing about WezTerm — the local
 // tab path is gone by decision (issue #520), so the shell says nothing
 // about the binary (issue 532). WezTerm sits on PATH, as on a machine with
-// it installed; without a socket forward no GUI answers, so the hint fires
+// it installed. Without a socket forward no GUI responds, so the hint fires
 // the same way for a plain ssh login and a local shell.
 func TestIdeDetachHintNamesTheAttachCommand(t *testing.T) {
 	s := newScratch(t)
@@ -1997,9 +2052,9 @@ func TestIdeDetachHintNamesTheAttachCommand(t *testing.T) {
 
 // A shell behind the socket forward of a remote host window reaches the
 // GUI, not its own terminal: with the open window of the checkout in a
-// session that already has a client, the GUI layer alone answers for it,
+// session that already has a client, the GUI layer alone takes it,
 // this terminal runs no attach and no switch, and the diagnostic names the
-// session (issue #141 kept; issue #520 reverted the local half alone).
+// session (issue #141 kept, issue #520 reverted the local half alone).
 func TestIdeOpenBehindForwardReachesTheGui(t *testing.T) {
 	s := newScratch(t)
 	tmuxLog := s.fakeTmux(t)
@@ -2053,7 +2108,7 @@ func TestAttachPathNamesPassTheDenylistBehindAForward(t *testing.T) {
 			// one case reads only its own calls
 			must(t, os.WriteFile(envLog, nil, 0o644))
 			// the checkout holds its ide window, in a session whose live
-			// name holds bytes of the class; no client shows the session
+			// name holds bytes of the class. No client shows the session
 			must(t, os.WriteFile(os.Getenv("FAKE_TMUX_WINDOWS"), []byte("@1 "+s.main+"\n"), 0o644))
 			s.tmuxAnswer(t, "@1", "#{session_attached}", "0")
 			s.tmuxAnswer(t, "@1", "#{session_id}", "$0")
@@ -2092,10 +2147,10 @@ func TestAttachPathNamesPassTheDenylistBehindAForward(t *testing.T) {
 }
 
 // The focus read of the follow names the session of the pane (issue 564): the
-// @ide_editor option of the window names the pane, one display answers the
+// @ide_editor option of the window names the pane, one display gives the
 // window, the two flags of the focus, and the attached count of the session,
-// and the guard binds only when all four answer for the pane. A display that
-// answers both flags still answers no focus while no client sits in the
+// and the guard binds only when all four line up for the pane. A display
+// that gives both flags still gives no focus while no client sits in the
 // session — the client switched to another session, or the session runs
 // detached — because the flags are state of the session and stay set.
 func TestEditorFocusReadsTheClientOfTheSession(t *testing.T) {
@@ -2144,8 +2199,8 @@ func TestErrWithCode(t *testing.T) {
 	}
 }
 
-// The one direnv guard: no direnv on PATH and no .envrc answer absent, and
-// an .envrc answers allowed or blocked as the direnv status of its
+// The one direnv guard: no direnv on PATH and no .envrc read as absent, and
+// an .envrc reads allowed or blocked as the direnv status of its
 // directory says. The fake direnv decides through the marker file of the
 // directory it runs in, which is what direnvStatusAllowed reads.
 func TestEnvrcStateOf(t *testing.T) {
@@ -2176,8 +2231,8 @@ func TestEnvrcStateOf(t *testing.T) {
 }
 
 // The one worktree-of-branch finder: the first worktree that holds the
-// branch answers, the skipped path never answers, an empty skip lets every
-// worktree answer, and no match is empty.
+// branch wins, the skipped path never matches, an empty skip lets every
+// worktree match, and no match is empty.
 func TestWorktreeOfBranch(t *testing.T) {
 	worktrees := []backend.Worktree{
 		{Path: "/demo/main", Branch: "main"},

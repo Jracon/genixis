@@ -10,9 +10,9 @@ import (
 
 // includeLists holds the untracked files of main/ that a new worktree needs.
 //
-// Two files list them, in gitignore syntax; both are optional:
+// Two files list them, in gitignore syntax. Both are optional:
 //
-//	main/.worktreeinclude  committed, shared by every clone; always read
+//	main/.worktreeinclude  committed, shared by every clone. Always read
 //	                      from main/, never from the branch of a worktree
 //	<dir>/.projectinclude  outside every repo, the entries of one machine
 //
@@ -32,7 +32,7 @@ type includeLists struct {
 // files of each class. The listing runs through git's exclude machinery
 // (`git ls-files --others --ignored --directory --exclude-from=<class
 // lines>`), once per class with the prefix stripped, so the patterns keep
-// the exact gitignore meaning they had in the fish implementation; the tool
+// the exact gitignore meaning they had in the fish implementation. The tool
 // never reimplements gitignore.
 func readIncludeLists(mainDir, projectDir string) includeLists {
 	var lists includeLists
@@ -67,7 +67,7 @@ func readIncludeLists(mainDir, projectDir string) includeLists {
 }
 
 // lsIncluded lists the untracked files of main/ that the patterns match.
-// --directory lists a matched directory and its contents once; the trailing
+// --directory lists a matched directory and its contents once. The trailing
 // slash of such an entry is dropped.
 func lsIncluded(mainDir string, patterns []string) []string {
 	if len(patterns) == 0 {
@@ -129,7 +129,7 @@ func copyIncluded(mainDir, tree, file string) {
 	source := filepath.Join(mainDir, file)
 	target := filepath.Join(tree, file)
 	if runtime.GOOS == "darwin" {
-		// -c asks APFS for a clone; the fallback is a plain copy
+		// -c asks APFS for a clone. The fallback is a plain copy
 		if err := exec.Command("cp", "-Rc", source, target).Run(); err != nil {
 			_ = exec.Command("cp", "-R", source, target).Run()
 		}

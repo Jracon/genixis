@@ -6,11 +6,11 @@
 // (PROJECT_SPAWN_SESSION, PROJECT_HEADLESS_SESSION, PROJECT_PLAN), so the
 // output must stay byte-for-byte what the former fish implementation
 // produced with jq. The hooks key (issue #190) is the one part that the fish
-// implementation never wrote; testdata/GENERATE.md gives its jq form. The
+// implementation never wrote. testdata/GENERATE.md gives its jq form. The
 // tests pin the bytes against golden fixtures that jq itself generated (see
 // testdata/GENERATE.md). Never switch to a struct marshaller here: Go sorts
-// map keys, and the key order is part of the contract only by accident of
-// jq, but the bytes are what the tests froze, and a byte change is a
+// map keys. The key order is part of the contract only by accident of
+// jq. The bytes are what the tests froze, and a byte change is a
 // contract change that the tests must record.
 package settings
 
@@ -115,7 +115,7 @@ type Settings struct {
 	// spawn passes PROJECT_SPAWN_SESSION only, headless spawn passes
 	// PROJECT_HEADLESS_SESSION then PROJECT_SPAWN_SESSION.
 	Markers []EnvPair
-	// PlanName names the plan in PROJECT_PLAN; the empty string means none.
+	// PlanName names the plan in PROJECT_PLAN. The empty string means none.
 	PlanName string
 }
 
@@ -124,10 +124,10 @@ type Permissions struct {
 	// Allow and Deny are the permission rule strings of the tracked project
 	// layer of the worktree, the .claude/settings.json beside its root. The
 	// session settings carry a copy, so the gate rules of the repository
-	// reach the session in the settings file itself and no longer depend on
-	// the working-directory layer alone: the resumed and restarted background
-	// sessions of a leg on record kept the settings file and lost exactly the
-	// working-directory layer (issue 627).
+	// reach the session in the settings file itself. They no longer depend
+	// on the working-directory layer alone: the resumed and restarted
+	// background sessions of a leg on record kept the settings file and
+	// lost exactly the working-directory layer (issue 627).
 	Allow []string
 	Deny  []string
 	// Reads are the paths the session may read: the git metadata of its own
@@ -139,11 +139,11 @@ type Permissions struct {
 }
 
 // LoadProjectRules reads the tracked project layer of one worktree, the
-// .claude/settings.json beside its root, and answers its allow and deny rule
-// strings. A missing file answers empty with no error: a repository carries
+// .claude/settings.json beside its root, and returns its allow and deny rule
+// strings. A missing file gives empty with no error: a repository carries
 // no duty to hold one, and the session then holds the spawn rules alone. A
 // file that exists but holds no readable rule set is an error, so the caller
-// can warn: the session then holds the spawn rules alone, and the rules of
+// can warn. The session then holds the spawn rules alone, and the rules of
 // the project layer ride the working-directory layer only.
 func LoadProjectRules(tree string) (allow, deny []string, err error) {
 	raw, err := os.ReadFile(filepath.Join(tree, ".claude", "settings.json"))
@@ -185,9 +185,10 @@ func Build(s Settings) []byte {
 		b.WriteString(`,"permissions":{"allow":[`)
 		// the rules of the project layer ride first, in file order: the
 		// copy puts the gate rules of the repository into the settings
-		// file, the one layer that every session kind on record loaded,
-		// also the resumed and restarted background sessions that lost
-		// the working-directory layer (issue 627)
+		// file. That file is the one layer that every session kind on
+		// record loaded. It also covers the resumed and restarted
+		// background sessions that lost the working-directory layer
+		// (issue 627)
 		first := true
 		for _, rule := range s.Permissions.Allow {
 			if !first {
@@ -242,7 +243,7 @@ func Build(s Settings) []byte {
 		b.WriteString(`/**)"]}`)
 	}
 	// env: the plan's keys first (file order), then the markers, then
-	// PROJECT_PLAN last; a repeated key keeps its first position and takes
+	// PROJECT_PLAN last. A repeated key keeps its first position and takes
 	// the later value, which is jq's deep-merge order
 	env := orderedMerge(s.Plan, s.Markers, s.PlanName)
 	b.WriteString(`,"env":{`)
@@ -259,9 +260,9 @@ func Build(s Settings) []byte {
 	b.WriteString(`}`)
 	if s.Plan != nil {
 		// apiKeyHelper cats the token file, so the token is in no settings
-		// value and on no command line; Claude Code caches the helper result
-		// (five minutes by default, re-run on expiry or auth failure), so a
-		// rotated token reaches a running session only then; @sh
+		// value and on no command line. Claude Code caches the helper result
+		// (five minutes by default, re-run on expiry or auth failure). A
+		// rotated token reaches a running session only then. @sh
 		// single-quotes the path
 		b.WriteString(`,"apiKeyHelper":"cat `)
 		b.WriteString(shell.Quote(s.Plan.TokenFile))

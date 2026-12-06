@@ -6,6 +6,10 @@
 
 <!-- Write one paragraph in plain words. Give one topic for each commit. -->
 
+## What the change removes
+
+<!-- Name what the change removes. When the change removes nothing, state the reason. -->
+
 ## Why
 
 <!-- State the reason for the change. Name the issue that this pull request solves, with its number. -->

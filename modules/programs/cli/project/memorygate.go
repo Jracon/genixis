@@ -9,8 +9,8 @@ import (
 // This file is the memory gate (issue 267): the fourth layer of the fix for
 // the spawn storm that froze `services` on 2026-11-09. A session window
 // fills host memory with anonymous pages (node, nvim, LSP servers,
-// devshells), and a host whose free memory is gone cannot evict those pages,
-// so it thrashes its page cache instead: allocation still succeeds, the OOM
+// devshells). A host whose free memory is gone cannot evict those pages,
+// so it thrashes its page cache instead. Allocation still succeeds, the OOM
 // killer never runs, and the host crawls for hours. Before spawn and ide
 // open anything, they read the headroom of the host and refuse when too
 // little of it is left.
@@ -23,7 +23,7 @@ import (
 // headroomFloorKB is the least free memory that a spawn or an ide window
 // leaves on the host: 2 GiB, room for one more session window plus the
 // reclaim slack of the page cache. The storm of issue 267 opened 13 windows
-// in 95 s before the host thrashed; below the floor the kernel reclaims
+// in 95 s before the host thrashed. Below the floor the kernel reclaims
 // page cache faster than the sessions allocate, and the host slides into
 // the livelock.
 const headroomFloorKB int64 = 2 << 20

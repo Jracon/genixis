@@ -13,10 +13,10 @@ import (
 // session of the leg. The owner reaches it through the session of the
 // project and watches the leg work.
 //
-// The pane attaches by the session id, not the name (issue #208): a stopped
-// session stays listed under its name for about an hour, so the name of a
-// re-looped leg — a nudge leg after its worker, a reviewer after a push —
-// can name a stopped session beside the running one, and an attach that
+// The pane attaches by the session id, not the name (issue #208). A stopped
+// session stays listed under its name for about an hour. The name of a
+// re-looped leg (a nudge leg after its worker, a reviewer after a push)
+// can name a stopped session beside the running one. An attach that
 // picks the stopped one ends its pane at once, which closes the window.
 // The id names one session alone, so the window stays open for the whole
 // leg. Without an id the pane falls back to the name, the one window a
@@ -24,13 +24,13 @@ import (
 //
 // The window ends with the leg: the attach client exits when the session
 // stops, and tmux closes the pane and the window with it. `claude attach`
-// opens a stopped session by name only while its process runs, so a pane
+// opens a stopped session by name only while its process runs. A pane
 // that outlived its session reports the cause and exits instead of waking
 // the session again. The window also carries the worktree in @leg_dir, and
 // `project close` removes the windows that hold it.
 //
-// The window is a view, not a need of the leg: every failure here warns on
-// stderr and leaves the leg running, and the machine contract of the spawn
+// The window is a view, not a need of the leg. Every failure here warns on
+// stderr and leaves the leg running. The machine contract of the spawn
 // holds its envelope, its exit codes, and its --settings bytes.
 
 // legDirOption marks a view window with the worktree of its leg, the way
@@ -53,8 +53,8 @@ func legViewWindow(stderr io.Writer, project, tree, branch, session, sessionID s
 	}
 	// the pane must find claude without the PATH of the tmux server: the
 	// server of a dispatcher host carries the environment of whatever
-	// started it, so the window names the absolute path that this spawn
-	// itself ran claude from
+	// started it. The window therefore names the absolute path that this
+	// spawn itself ran claude from
 	claude, err := exec.LookPath("claude")
 	if err != nil {
 		printfDiag(stderr, "claude is not on PATH, so %s runs with no view window", session)
@@ -71,9 +71,10 @@ func legViewWindow(stderr io.Writer, project, tree, branch, session, sessionID s
 		window, err = tmux(legViewNewWindowArgs(tmuxSession, branch, tree, command)...)
 	} else {
 		// the session of the project does not exist: make it with this
-		// window as its only one, sized like this terminal (the 80x24
-		// default when none answers, as in a dispatcher unit), so a later
-		// attach does not scale the panes up from a too-small session
+		// window as its only one, sized like this terminal. The size falls
+		// back to the 80x24 default when the read fails, as in a dispatcher
+		// unit. A later attach then does not scale the panes up from a
+		// too-small session
 		args := legViewNewSessionArgs(tmuxSession, branch, tree, terminalSize("cols"), terminalSize("lines"), command)
 		window, err = idePane(args...)
 	}
@@ -87,7 +88,7 @@ func legViewWindow(stderr io.Writer, project, tree, branch, session, sessionID s
 
 // legViewTarget picks what the pane of the view window attaches by: the
 // session id when the spawn captured one, else the session name (issue
-// #208; see the file comment).
+// #208, see the file comment).
 func legViewTarget(session, sessionID string) string {
 	if sessionID != "" {
 		return sessionID
@@ -100,11 +101,11 @@ func legViewTarget(session, sessionID string) string {
 // as one argument. tmux runs a window command through the default shell, so
 // the target is single-quoted, which fish, sh, and bash all read as one
 // literal word. A target or a path with a single quote or a backslash has
-// no form that every shell reads the same way, so the caller warns and
+// no form that every shell reads the same way. The caller then warns and
 // opens no window.
 //
 // A spawn of the sandbox tier (issue 607) sets CLAUDE_CONFIG_DIR, because
-// the harness of the leg runs one instance per config directory and the
+// the harness of the leg runs one instance per config directory. The
 // session lands in that instance. The pane runs under the tmux server,
 // outside the unit of the leg, so the server environment names no config
 // directory: the command wraps the attach with env, and the same quoting

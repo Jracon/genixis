@@ -9,7 +9,7 @@ import (
 )
 
 // Git is the Backend implementation over the git command line. Every call
-// runs one git invocation; none of them is interactive.
+// runs one git invocation. None of them is interactive.
 type Git struct{}
 
 // NewGit returns the git backend.
@@ -180,7 +180,7 @@ func (g *Git) StatusLines(dir string) ([]string, error) {
 
 func (g *Git) ReflogSubjects(mainDir, branch string) []string {
 	// lines drops empty lines, which the reflog never writes: git gives
-	// every reflog entry an action name, so %gs always answers a word
+	// every reflog entry an action name, so %gs always returns a word
 	subjects, err := g.lines(mainDir, "reflog", "show", "--format=%gs", branch)
 	if err != nil {
 		return nil
@@ -245,10 +245,10 @@ func (g *Git) fetch(mainDir string, args []string, limit time.Duration) FetchRes
 }
 
 // MoveBranch points branch at commit. The worktree of the branch resets
-// hard, so its files follow; the caller guards it against uncommitted work
+// hard, so its files follow. The caller guards it against uncommitted work
 // first. The branch of main itself never resets here: a branch that only
-// main holds moves with branch -f, and git refuses that, which is the
-// right answer for a branch this method must never move.
+// main holds moves with branch -f, and git refuses that. That refusal is
+// the right answer for a branch this method must never move.
 func (g *Git) MoveBranch(mainDir, branch, commit string) error {
 	worktrees, err := g.Worktrees(mainDir)
 	if err != nil {
@@ -337,8 +337,8 @@ func (g *Git) WorktreeConfigEnabled(dir string) bool {
 // __project_identity: per-worktree config needs extensions.worktreeConfig,
 // and git reads an extensions.* key only when core.repositoryformatversion
 // is 1. Turning the extension on ends the exception that confines core.bare
-// and core.worktree of the common config to main, so both keys move into
-// main's own per-worktree config and main works as before. A clone that an
+// and core.worktree of the common config to main. Both keys then move into
+// main's own per-worktree config, and main works as before. A clone that an
 // older revision left with the extension key at version 0 repairs itself
 // here too. This method is part of the spine the owner reviews line by
 // line: it rewrites repository config.

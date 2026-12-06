@@ -71,6 +71,11 @@ of `project spawn`, and each deny costs one round trip.
 A probe prompt names an output path under `.scratch/`, so no probe output lands in the
 tracked tree.
 
+A skill can hold a file beside its `SKILL.md`, for example a reference file. A spawned leg loads each skill from
+the config directory of the leg. That path sits outside the working directories of the session of the leg. The
+session denies a read of a file beside the loaded copy of a skill. Read the file at its skills home path:
+`~/.claude/skills/<skill>/<file>`. That path serves the read in every session that the skills serve (issue #635).
+
 ## The readiness protocol
 
 A leg runs unattended, so the brief of its issue resolves each ambiguity before the leg
@@ -165,7 +170,10 @@ A leg takes these classes alone, inside a brief that covers the work:
 1. The mechanical shape of the named work: the placement of the files, the names, the
    order of the commits, and the formatting.
 2. The choice between equivalent implementations, when each closes the same gap and
-   passes the same gate.
+   passes the same gate. Of equivalent implementations, the smaller shape wins. The
+   smaller shape is the one with fewer concepts, fewer states, and the smaller diff.
+   A leg that picks the larger shape names its reason under Machine decisions of the
+   pull request.
 3. The verification inside the gate of the project: which allowed command runs, and in
    which order.
 4. The wording of comments, commit messages, and the pull request body, inside the
@@ -263,10 +271,14 @@ Forms that run with no prompt:
 1. The read verbs of `tea` in the working repository: `tea issues`, `tea issues <n>`,
    `tea pulls`, `tea pulls <n>`, `tea pulls review-comments <n>`, `tea comments list
    <n>`, `tea labels list`, and `tea whoami`.
-2. The write verbs of `tea` in the working repository: `tea comments add <n> <body>`,
-   `tea comments <n> <body>`, and `tea issues create` and `tea pulls create` with
-   `--description-file` under `.scratch/`. The form `tea issues create --repo
-   jracon/genixis` runs in every project.
+2. The write verbs of `tea` in the working repository: `tea comments add <n> "<body>"`,
+   `tea comments <n> "<body>"`, and `tea issues create` and `tea pulls create` with
+   `--description-file` under `.scratch/`. The double quotes carry an apostrophe, parentheses,
+   and a multi-line span in the body of a comment (issue 636). Two forms run in every project,
+   also when the working repository is another repository: `tea issues create --repo
+   jracon/genixis` and `tea comments add <n> "<body>" --repo jracon/genixis`. The
+   second form is the route of a cross-instance report: a leg of any instance
+   reports headless on an entity of `jracon/genixis` with it (issue 778).
 3. An edit of the title or the body of an entity that the login of the session wrote.
    The `forgejo` skill states the exact options.
 4. The read verbs of `gh`: `gh issue list`, `gh issue status`, `gh issue view`,
@@ -280,7 +292,8 @@ Forms that stop a headless leg. Never run them:
    `tea comments edit`, `tea labels update`, `tea labels delete`, `tea pulls merge`,
    and each edit of an entity outside the third form above.
 2. A `tea` command with `--login`, `--owner`, `--org`, `--remote`, `-R`, or `-l`, or
-   with a repository flag that names another repository.
+   with a repository flag that names a repository other than the working repository.
+   The two cross-instance forms of the no-prompt list above are the only exception.
 3. A command with `$`, a backtick, or a command substitution anywhere in it, also in
    the text of a title or a body.
 4. A `tea`, `gh`, or `git push` command inside another command, for example `bash -c`,
@@ -319,6 +332,17 @@ branch of the project, or the trunk that your brief names when it differs.
    the Go module, also run `go test -C modules/programs/cli/project ./...`. Quote the
    outcome in your closing comment. When `go` is not on `PATH`, or the command is
    denied, write that in your closing comment and leave the run to CI.
+   The gate commands of a produced project run inside the leg session. Each
+   off-tailnet fetch of a gate command rides the proxy of the sandbox tier
+   (modules/services/sandbox-tier.nix). The cargo gates need no route outside
+   the leg. The dstdomain allowlist of the proxy carries the two hosts of the
+   crate registry of the rust toolchain. `index.crates.io` answers the sparse
+   index, and `static.crates.io` answers the crate files. The `CARGO_HOME` of
+   a leg names a directory inside the writable cache tree of the tier. When a
+   gate command connects to a host that the allowlist does not name, the proxy
+   answers 403. Name the gap in your closing comment. The owner takes each
+   entry of the allowlist, because the list is the egress boundary of every
+   leg (docs/adr/spine-work-by-agents.md).
 4. Bring your branch level with the serving trunk before the push. Run
    `git fetch origin`. Run `git merge --no-ff origin/main -m "chore: merge
    origin/main into ai/issue-N"`. Put the name of the serving trunk of your leg
@@ -453,13 +477,19 @@ you do not fix it.
    not `main`, put it in the place of `main` in the form. Do not read the diff
    against the tip of the base branch. When the base branch moved after the
    branch started, a diff against its tip inverts each change that the base
-   branch gained. Read the diff against each claim of the brief. Before a change
-   that the brief does not
+   branch gained. Read the diff against each claim of the brief and against the
+   criteria of the repository. Read each comment sentence that the diff adds
+   against the deciding test of the `technical-english` skill. The test places
+   the sentence in the full rule set or in the sentence-rule core. A finding
+   can cite the Necessity Tests of `docs/design.md`. Before a change that the
+   brief does not
    name becomes a finding, confirm that the merge-base diff shows it. Name every
    claim that the diff does not support, every machine decision that the brief
    omits, and every risk that the brief plays down. When the change replaces one
    tool with another, examine what depends on the old tool. Name everything that
-   the diff ports from it. Mark each item that the new tool makes unnecessary.
+   the diff ports from it. Mark each item that the new tool makes unnecessary. When
+   the standards register of issue #677 has landed, name the adopted standard of
+   each surface that you read. The register is the home of the standards.
 5. Run the machine gate in your worktree. In genixis: `nix fmt -- --ci`, then
    `nix flake check --impure`. When the diff touches the forge hook, also run
    `python3 modules/programs/cli/claude/forge-hook-test.py`. Quote the outcome of
@@ -511,16 +541,18 @@ Every pull request that a worker leg opens carries an owner-oriented brief, writ
 for the owner, not for another agent. It has these parts:
 
 1. **What changed.** One paragraph, in plain words.
-2. **Why.** The reason, and the issue it solves.
-3. **Alternatives rejected.** Each with one line of reason.
-4. **Where the risk sits.** The parts that the owner should read twice.
-5. **Machine decisions.** Every choice that the machine made where a person could
+2. **What the change removes.** Name what the change removes, or why nothing
+   could be removed.
+3. **Why.** The reason, and the issue it solves.
+4. **Alternatives rejected.** Each with one line of reason.
+5. **Where the risk sits.** The parts that the owner should read twice.
+6. **Machine decisions.** Every choice that the machine made where a person could
    have decided otherwise. A pull request where the machine chose the approach states
    that here. One pull request where the owner specified the work and the machine
    executed it needs only the commit trailer.
-6. **Spine files.** Every file of the pull request that is security spine under
+7. **Spine files.** Every file of the pull request that is security spine under
    standing principle 7 of the factory plan, named for line-by-line review.
-7. **Test evidence.** The commands that ran and their outcome, including what was
+8. **Test evidence.** The commands that ran and their outcome, including what was
    not verified.
 
 ## The campaign close record
@@ -540,6 +572,9 @@ decisions D11 and D13).
    ambiguity class or a named infrastructure fault.
 4. The record names no cost telemetry. No leg reads a transcript of the harness, in
    any scope (issue #563), so the loop records no cost of its own.
+5. The record names the net growth of each code surface that the campaign touched.
+   The numbers derive from the forge and the tree, and from no transcript of the
+   harness.
 
 ## The five risk signals
 

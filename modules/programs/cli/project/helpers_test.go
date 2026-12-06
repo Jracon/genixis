@@ -35,7 +35,7 @@ func TestHarnessEnvSetsTheConfigDir(t *testing.T) {
 	}
 }
 
-// A caller that names no instance keeps its whole environment; the empty
+// A caller that names no instance keeps its whole environment. The empty
 // config directory never reaches the variable.
 func TestHarnessEnvKeepsTheCallerShape(t *testing.T) {
 	before := os.Environ()

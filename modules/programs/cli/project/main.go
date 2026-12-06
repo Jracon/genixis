@@ -6,7 +6,7 @@
 // call this binary, and the ide window builder family moved into this binary
 // behind the same command names. The machine-facing subcommands (add, spawn
 // --headless, list) print one JSON envelope on stdout and exit with codes
-// from the vendored exit-code table; the interactive subcommands stay plain
+// from the vendored exit-code table. The interactive subcommands stay plain
 // text.
 package main
 
@@ -54,7 +54,7 @@ func run(argv []string, stdout, stderr io.Writer) int {
 	var code spec.ExitCode
 	switch argv[0] {
 	case "help", "--help", "-h":
-		// `project help <command>` names one screen; the rest print the
+		// `project help <command>` names one screen. The rest print the
 		// overview. The overview goes to stderr only on the error paths.
 		if argv[0] == "help" && len(argv) > 1 {
 			name := strings.Join(argv[1:], " ")
@@ -72,6 +72,8 @@ func run(argv []string, stdout, stderr io.Writer) int {
 		code = cmdSession(argv[0], argv[1:], stdout, stderr)
 	case "list":
 		code = cmdList(argv[1:], stdout, stderr)
+	case "threads":
+		code = cmdThreads(argv[1:], os.Stdin, stdout, stderr)
 	case "review":
 		code = cmdReview(argv[1:], stdout, stderr)
 	case "board":

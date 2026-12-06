@@ -55,7 +55,7 @@ func runClose(action string, argv []string, stdout, stderr io.Writer) (spec.Exit
 	}
 
 	// a bare name is a worktree of the project this runs in, from any of
-	// its checkouts or its directory; ./name is relative to here
+	// its checkouts or its directory. ./name is relative to here
 	target := ""
 	if len(argv) > 0 {
 		target = argv[0]
@@ -78,23 +78,23 @@ func runClose(action string, argv []string, stdout, stderr io.Writer) (spec.Exit
 	// ---- the refusal checks. Nothing below the checks changes anything,
 	// and every check that can refuse runs before the first removal.
 
-	// included files are untracked, so git won't guard them: drop the links,
+	// included files are untracked, so git will not guard them: drop the links,
 	// the discards, and the copies that still match main, and refuse while
 	// any copy differs
 	lists := includeLists{}
 	if hasIncludeFiles(mainDir, dir) {
 		lists = readIncludeLists(mainDir, dir)
 	}
-	// change nothing while there's uncommitted work: git worktree remove
+	// change nothing while there is uncommitted work: git worktree remove
 	// would refuse, but only after the links and copies below were gone.
 	// The links show up as untracked when the ignore pattern only matches
-	// directories, so they don't count.
+	// directories, so they do not count.
 	dirty, statusErr := gitBackend.StatusLines(tree)
 	if statusErr != nil {
 		return spec.GeneralError, wrapGeneral(statusErr)
 	}
 	dirty = dropLinkedFromStatus(dirty, lists.links)
-	// git ignores the discards, so it can't tell they hold work: a project
+	// git ignores the discards, so it cannot tell they hold work: a project
 	// can veto with project.closeCheck, run in the worktree, and non-zero
 	// refuses
 	vetoed := false
@@ -143,7 +143,7 @@ func runClose(action string, argv []string, stdout, stderr io.Writer) (spec.Exit
 
 	// ---- the removals. Each step is one plain action.
 
-	// the copies and the discards go; the links only when they are links
+	// the copies and the discards go. The links go only when they are links
 	for _, file := range append(append([]string{}, lists.copies...), lists.discards...) {
 		_ = os.RemoveAll(filepath.Join(tree, file))
 	}
@@ -153,10 +153,10 @@ func runClose(action string, argv []string, stdout, stderr io.Writer) (spec.Exit
 			_ = os.Remove(path)
 		}
 	}
-	// a build can leave read-only files (ignored ones), which git can't
+	// a build can leave read-only files (ignored ones), which git cannot
 	// delete
 	_ = exec.Command("chmod", "-R", "u+w", tree).Run()
-	// git worktree remove; --force only after discard confirmed above
+	// git worktree remove. --force only after discard confirmed above
 	if err := gitBackend.RemoveWorktree(mainDir, tree, action == "discard"); err != nil {
 		return spec.GeneralError, wrapGeneral(err)
 	}

@@ -76,6 +76,7 @@ A workaround without a record is a defect. A stated design without a reason is a
     c. Why: the record shape of item 10.
     d. Enable: a change can cite the statement.
     e. Use: the owner walks the steps with no code open.
+14. The register of a comment sentence, a sentence of a code comment or a docstring, follows the function of the sentence. A sentence that explains reads as conventional English under the sentence-rule core of the `technical-english` skill. A sentence that instructs, rules, or states a contract follows the full rule set of that skill. The deciding test of that skill places each sentence in one register, and the record of the law sits in docs/adr/comment-register-by-function.md. Standing comments migrate per module, and each new sentence follows this item at once.
 
 ## Criteria Map
 
@@ -88,6 +89,7 @@ Each topic file holds the criteria of its topic:
 - `docs/terminal-aesthetic.md`: ANSI colours, with no literal hex outside the themes flake.
 - `docs/project.md`: the Workflow Law, and the destructive-command threshold of the Security Law.
 - `docs/secrets.md`: the Security Law of key channels, tokens, and secret files.
+- `docs/threads.md`: the Store Law of the thread store, and the content rule of a capture of coordination text.
 - `docs/agent-context.md`: least privilege, no admin role for the agent login, the env-tier denies, headless denial, two enforcement layers, harness-neutral rules.
 - `docs/ci.md`: the gate rules, and the brief law of the loop.
 - `docs/backups.md`: the backup set of the agent state and the forge data, and the check of a restore.

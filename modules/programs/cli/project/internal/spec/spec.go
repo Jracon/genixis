@@ -17,7 +17,9 @@
 //	                      spawn without a prompt, a form this tool refuses
 //	 5 NOT_FOUND          a named project, branch, plan, or worktree is absent
 //	 7 PERMISSION_DENIED  the tool refuses for policy: discard outside a
-//	                      person's terminal, a close the closeCheck vetoes
+//	                      person's terminal, a close the closeCheck vetoes,
+//	                      a session start whose identity resolves an ssh
+//	                      command while the environment holds GIT_SSH_COMMAND
 //	11 RATE_LIMITED       reserved: a called service reports rate limiting.
 //	                      No code path emits it today; the dispatcher (phase 4)
 //	                      parses it, so the code stays in the table
@@ -83,7 +85,7 @@ func (c ExitCode) Retryable() bool {
 }
 
 // Error is a structured failure for an envelope. Code is a stable identifier
-// the caller branches on; the vendored schema pins its shape to
+// the caller branches on. The vendored schema pins its shape to
 // ^[A-Z][A-Z0-9_]+$.
 type Error struct {
 	Code        string `json:"code"`
@@ -103,7 +105,7 @@ type Warning struct {
 }
 
 // Meta carries the self-describing fields of an envelope. The vendored schema
-// requires exit_code and duration_ms; the rest are the optional fields this
+// requires exit_code and duration_ms. The rest are the optional fields this
 // tool fills in.
 type Meta struct {
 	Command       string `json:"command"`
