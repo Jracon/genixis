@@ -40,7 +40,7 @@ then:
 
 With `$reads` the list named above and `$mark` the marker object
 (`{"env":{"PROJECT_SPAWN_SESSION":"1"}}` windowed,
-`{"env":{"PROJECT_HEADLESS_SESSION":"1","PROJECT_SPAWN_SESSION":"1"}}`
+`{"env":{"PROJECT_HEADLESS_SESSION":"1","PROJECT_SPAWN_SESSION":"1","CLAUDE_BG_ISOLATION":"none"}}`
 headless):
 
     jq -cn --arg dir /home/dev/proj/.claude/memory --arg git /home/dev/proj/main/.git \
@@ -59,6 +59,21 @@ session permission rule; jq renders it as `Read(/` + `/abs/path`.
 
 The same command with `--arg planName zai` and `$plan` from the plan object
 above.
+
+## The background isolation switch (issue 814, 2026-12-05)
+
+Every headless shape gained a third env entry after the markers:
+`CLAUDE_BG_ISOLATION=none`. A headless spawn session is a background session
+of the harness that holds the worktree the claim built for its branch alone,
+and the background isolation guard of the harness blocks the file tools of
+such a session in a shared checkout until the session isolates its changes,
+with no allow rule above it. The switch tells the harness that this session
+edits the working copy directly, which is the tree the session owns. The
+windowed shapes and the open shapes carry no switch: a person answers the
+prompts of a windowed session, and an open session runs attended in a
+terminal. The jq form of the addition is the marker object above, which the
+merge order of the spawn command already appends after the markers and before
+`PROJECT_PLAN`.
 
 ## The hooks key (issue #190, 2026-11-09)
 
