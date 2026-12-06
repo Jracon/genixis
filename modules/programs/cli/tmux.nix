@@ -64,7 +64,7 @@ in
     # link step did not write; the redirect and || true keep an error inside the file from
     # failing the switch. A re-source adds and replaces bindings; a binding that the new
     # configuration dropped stays until the next server restart, the only removal, which
-    # ends every pane (cmd_ide.go documents the same limit)
+    # ends every pane (ide_verbs.go documents the same limit)
     home.activation.tmuxSourceConfig = lib.mkIf (config.programs.tmux.package != null) (
       lib.hm.dag.entryAfter [ "linkGeneration" ] ''
         $DRY_RUN_CMD ${config.programs.tmux.package}/bin/tmux -N source-file -q "${config.xdg.configHome}/tmux/tmux.conf" 2>/dev/null || true
