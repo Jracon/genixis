@@ -1,11 +1,12 @@
 // Package backend is the worktree and branch layer of a project directory.
 //
-// Every subcommand of this tool goes through this interface, and the git
-// implementation is the only one today. The interface exists so that a jj
-// backend can sit behind it later (issue #74, phase 3): the subcommands
-// speak in worktrees, branches, merge decisions, and config keys, never in
-// git command lines. A second backend implements this interface and nothing
-// else changes.
+// Every subcommand of this tool goes through the role interfaces of this
+// package, and the git implementation is the only one today. The seam
+// exists so that a jj backend can sit behind it later (issue #74, phase
+// 3): the subcommands speak in worktrees, branches, merge decisions, and
+// config keys, never in git command lines. A second backend satisfies
+// the role interfaces together, through the Backend surface below, and
+// nothing else changes.
 package backend
 
 import "time"
@@ -38,11 +39,10 @@ type FetchResult struct {
 	Err error
 }
 
-// Backend reads and changes the worktree and branch layer of one project.
-// Every method takes the directory it works on, so one Backend serves a
-// whole project directory. Methods that change state return an error when
-// the underlying command fails; the subcommands decide the exit code.
-type Backend interface {
+// BranchReader reads the branch and ref state of a repository: which
+// branches exist, where they point, and which branch is default or
+// checked out.
+type BranchReader interface {
 	// DefaultBranch names the project's default branch: the git config key
 	// project.defaultBranch, else what origin/HEAD names when that branch
 	// exists, else the branch checked out in main. Empty when none applies.
@@ -63,28 +63,57 @@ type Backend interface {
 	// AncestorOf reports whether branch is an ancestor of ref, the merge
 	// decision of the tool.
 	AncestorOf(mainDir, branch, ref string) bool
+}
+
+// WorktreeStore changes the set of linked worktrees of a repository.
+type WorktreeStore interface {
 	// AddWorktree creates a worktree at path for branch. base is the start
-	// point for AddNew and the source for AddTrack; AddExisting ignores it.
+	// point for AddNew and the source for AddTrack. AddExisting ignores it.
 	AddWorktree(mainDir, path, branch string, mode AddMode, base string) error
-	// RemoveWorktree removes the worktree at path; force discards work in
+	// RemoveWorktree removes the worktree at path. force discards work in
 	// it, and the caller must guard force behind its own gates.
 	RemoveWorktree(mainDir, path string, force bool) error
-	// DeleteBranch removes a local branch; force deletes a branch that is
+}
+
+// BranchWriter changes where a branch points: it deletes a branch, moves
+// it to a commit, or fast-forwards it to a ref.
+type BranchWriter interface {
+	// DeleteBranch removes a local branch. force deletes a branch that is
 	// not merged, and the caller must guard force behind its own gates.
 	DeleteBranch(mainDir, branch string, force bool) error
+	// FastForward moves the branch of mainDir forward to ref, only when
+	// that is a fast-forward.
+	FastForward(mainDir, ref string) error
+	// MoveBranch points branch at commit, whatever the history between
+	// them is. A worktree that holds the branch resets hard to commit, so
+	// its files follow. The caller guards that worktree against
+	// uncommitted work first. A branch that no worktree holds moves with
+	// branch -f.
+	MoveBranch(mainDir, branch, commit string) error
+}
+
+// StatusReader reads the work state of one checkout: the uncommitted
+// changes, the reflog of a branch, and the upstream that tracks it.
+type StatusReader interface {
 	// StatusEmpty reports whether the worktree at dir has no uncommitted
 	// and no untracked work that git sees.
 	StatusEmpty(dir string) bool
 	// StatusLines is the porcelain status of dir, one entry per line.
 	StatusLines(dir string) ([]string, error)
 	// ReflogSubjects are the one-line subjects of the reflog of branch,
-	// oldest first; an empty slice when the branch has no reflog.
+	// oldest first. An empty slice when the branch has no reflog.
 	ReflogSubjects(mainDir, branch string) []string
 	// UpstreamOf names the upstream of branch, or empty.
 	UpstreamOf(mainDir, branch string) string
 	// UpstreamGone reports whether the upstream of branch was deleted on
 	// the remote, which is how a squash merge shows.
 	UpstreamGone(mainDir, branch string) bool
+}
+
+// Fetcher brings the remote-tracking state of a repository up to date
+// with origin. A fetch never fails the caller for a network problem: the
+// result says what happened, and the caller decides.
+type Fetcher interface {
 	// Fetch updates the remote-tracking branches of origin, with a limit.
 	// It never fails the caller for a network problem: the result says what
 	// happened and the caller warns.
@@ -93,15 +122,11 @@ type Backend interface {
 	// remote-tracking branch. The result reports a timeout or a failure,
 	// and the caller decides the exit code.
 	FetchRef(mainDir, ref string, limit time.Duration) FetchResult
-	// FastForward moves the branch of mainDir forward to ref, only when
-	// that is a fast-forward.
-	FastForward(mainDir, ref string) error
-	// MoveBranch points branch at commit, whatever the history between
-	// them is. A worktree that holds the branch resets hard to commit, so
-	// its files follow; the caller guards that worktree against
-	// uncommitted work first. A branch that no worktree holds moves with
-	// branch -f.
-	MoveBranch(mainDir, branch, commit string) error
+}
+
+// ConfigStore reads and writes the git config of a repository: the shared
+// config, the per-worktree config, and the global config of the user.
+type ConfigStore interface {
 	// ConfigGet reads a config key of the repository at dir, or empty.
 	ConfigGet(dir, key string) string
 	// ConfigGetAll reads every value of a multi-valued key.
@@ -125,4 +150,19 @@ type Backend interface {
 	EnableWorktreeConfig(mainDir string) error
 	// GlobalConfig reads a key from the global config of the user, or empty.
 	GlobalConfig(key string) string
+}
+
+// Backend is the whole worktree and branch layer in one surface: every
+// role interface above, so one value serves a whole project directory.
+// The git implementation satisfies the roles together, and a jj backend
+// does the same. Every method takes the directory it works on. Methods
+// that change state return an error when the underlying command fails.
+// The subcommands decide the exit code.
+type Backend interface {
+	BranchReader
+	WorktreeStore
+	BranchWriter
+	StatusReader
+	Fetcher
+	ConfigStore
 }

@@ -26,9 +26,9 @@ import (
 // remote branch was deleted, which is how a squash merge shows. A branch
 // with only its creation in the reflog is a finished review leg when it is
 // merged and its upstream is gone: clean removes that too. Work that the
-// forge shows closed goes as well: the head branch and the review branch of
-// a pull request that closed without a merge, and the branch of an issue
-// that closed, each under the unpushed-work guard. --dry-run lists the steps
+// forge shows closed goes as well, each under the unpushed-work guard: the
+// head branch and the review branch of a pull request that closed without
+// a merge, and the branch of an issue that closed. --dry-run lists the steps
 // and changes nothing, except the fetch.
 func cmdClean(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 	if helpFlag(argv) {
@@ -72,8 +72,8 @@ func cmdClean(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 
 	// the upstream tips from before the fetch guard two paths: --gone and
 	// the closed state of the forge. The fetch prunes the branches the
-	// remote deleted, so a branch whose upstream is gone goes only when it
-	// has nothing beyond its old upstream tip
+	// remote deleted, so a gone-upstream branch goes only when it has
+	// nothing beyond its saved upstream tip
 	preTips := map[string]string{}
 	for _, branch := range localBranches(mainDir) {
 		upstream := gitBackend.UpstreamOf(mainDir, branch)
@@ -135,12 +135,12 @@ func cmdClean(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 
 	// the frontier: every branch except the default branch and the one
 	// main/ has checked out. A branch with only its creation in the reflog
-	// has no work yet, it merely looks merged: it stays, unless the gone
+	// has no work yet and merely looks merged. It stays, unless the gone
 	// upstream names a finished review leg (issue #130). A reviewer makes
 	// no commits, and the forge deletes the remote branch of the pull
-	// request it merged, so creation + merged + upstream gone can hold no
-	// work to lose. The closed state of the forge names finished work the
-	// same way (issue #210), under the unpushed-work guard.
+	// request it merged. Creation + merged + upstream gone can therefore
+	// hold no work to lose. The closed state of the forge names finished
+	// work the same way (issue #210), under the unpushed-work guard.
 	var loose, trees, finishedBranches []string
 	for _, branch := range localBranches(mainDir) {
 		if branch == base || branch == gitBackend.CurrentBranch(mainDir) {
@@ -254,7 +254,8 @@ type forgeClosed struct {
 // and the closed issues through tea, the same lists that project board
 // reads. Each list holds the 50 most recent entries of its kind. Every
 // failure becomes a warning and leaves the read not ready, so clean goes on
-// with what git alone proves, the way it already does when the fetch fails.
+// with what git alone proves. That is the way it already runs when the
+// fetch fails.
 func readForgeClosed(mainDir string, stderr io.Writer) forgeClosed {
 	var open, closed []boardPull
 	var issues []boardIssue
@@ -284,7 +285,7 @@ func readForgeClosed(mainDir string, stderr io.Writer) forgeClosed {
 
 // joinForgeLists folds the three tea lists into the claim tables of the
 // forge state. tea prints the state merged for a pull request that merged
-// and closed for one that closed without a merge: only the second claims a
+// and closed for one that closed without a merge. Only the second claims a
 // branch, because the branch of a merged pull request stays with the merge
 // rules and --gone.
 func joinForgeLists(open, closed []boardPull, issues []boardIssue) forgeClosed {

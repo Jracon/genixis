@@ -26,7 +26,7 @@ type boardIssue struct {
 
 // boardPull is one pull request of the tea list. Head is the branch the
 // pull request carries, and Body holds the closing keywords that link it to
-// its issues. State is open, closed, or merged; the board lists open pull
+// its issues. State is open, closed, or merged. The board lists open pull
 // requests only, so it leaves State empty, while clean reads it to tell a
 // close from a merge.
 type boardPull struct {
@@ -60,7 +60,7 @@ type boardStats struct {
 }
 
 // cmdBoard is `project board [<dir>]`: print the board. Inside tmux the
-// board opens in a popup that pages the text; outside tmux it prints to
+// board opens in a popup that pages the text. Outside tmux it prints to
 // stdout.
 func cmdBoard(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 	if helpFlag(argv) {
@@ -97,7 +97,7 @@ func cmdBoard(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 }
 
 // teaList reads one tea list call into out with JSON output. name words the
-// list in the diagnostics, in the singular; the error says whether the list
+// list in the diagnostics, in the singular. The error says whether the list
 // call failed or its output did not parse, so each caller words its own
 // context around it.
 func teaList(dir string, out any, name string, args ...string) error {

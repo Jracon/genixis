@@ -11,7 +11,7 @@ import (
 )
 
 // The pane paths of lmk and btw (tmux, claude panes) stay outside these
-// tests; this file pins the pure parts they rest on — the prompt line, the
+// tests. This file pins the pure parts they rest on — the prompt line, the
 // memory note, the stdin context — and the paths that need no pane.
 
 func TestAskPrompt(t *testing.T) {

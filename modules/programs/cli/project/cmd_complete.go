@@ -17,7 +17,7 @@ import (
 //	command project __complete (commandline -cop) -- (commandline -ct)
 //
 // for positional arguments: the completed tokens of the command line, then
-// --, then the token under the cursor (empty when a new word starts; a
+// --, then the token under the cursor (empty when a new word starts. A
 // subprocess cannot read the command line itself, so the file passes it).
 // The values of --from and --plan come from the context-free forms
 // `command project __complete from` and `... plan`. The output is one fish
@@ -65,7 +65,7 @@ func cmdComplete(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 	}
 	action := tokens[0]
 	// the positional arguments before the cursor: options, and the values
-	// of those that take one, don't count
+	// of those that take one, do not count
 	var args []string
 	value := false
 	for _, token := range tokens[1:] {

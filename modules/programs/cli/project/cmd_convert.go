@@ -75,13 +75,13 @@ func cmdConvert(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 		rel, _ := filepath.Rel(repo, before)
 		writeCDFile(filepath.Join(mainDir, rel))
 	}
-	// ide windows record their directory in @ide_dir; they follow the repo
+	// ide windows record their directory in @ide_dir. They follow the repo
 	for _, entry := range tmuxWindowsWithOption("@ide_dir", repo) {
 		_, _ = tmux("set-option", "-w", "-t", entry, "@ide_dir", mainDir)
 	}
 
 	// Claude Code keeps transcripts per path, every non-alphanumeric
-	// character as -; memory moves into the project, where `project open`
+	// character as -. Memory moves into the project, where `project open`
 	// points Claude at it
 	claudeConfig := os.Getenv("CLAUDE_CONFIG_DIR")
 	if claudeConfig == "" {

@@ -26,7 +26,7 @@ import (
 var threadSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // threadLogin matches the author field of a file of the store: the login of
-// the writer. The same shape serves the event file names, so a name never
+// the writer. The event file names use the same shape, so a name never
 // breaks the file name grammar.
 var threadLogin = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
@@ -61,7 +61,7 @@ func cmdThreads(argv []string, stdin io.Reader, stdout, stderr io.Writer) spec.E
 	}
 }
 
-// threadStore answers the store directory of the repository that the current
+// threadStore returns the store directory of the repository that the current
 // directory is in, and the repository root for messages. The store may not
 // exist yet: `new` makes it.
 func threadStore() (root, store string, err error) {
@@ -92,7 +92,7 @@ type threadFile struct {
 
 // parseThreadFile reads one markdown file of the store: the keys between the
 // two --- lines, then the body after them. A file without a frontmatter
-// block answers its whole text as the body, so a hand-made file stays
+// block gives its whole text as the body, so a hand-made file stays
 // readable and the show verb degrades to plain printing.
 func parseThreadFile(path string) (threadFile, error) {
 	raw, err := os.ReadFile(path)
@@ -220,7 +220,7 @@ func threadsList(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 	return spec.Success
 }
 
-// statusOf answers the status of a thread for the list line, with a dash for
+// statusOf returns the status of a thread for the list line, with a dash for
 // a body that states none.
 func statusOf(meta threadMeta) string {
 	if meta.status == "" {
@@ -273,7 +273,7 @@ func printThreadHead(w io.Writer, slug string, file threadFile) {
 	fmt.Fprintln(w, line)
 }
 
-// seqOf answers the sequence part of an event file name.
+// seqOf returns the sequence part of an event file name.
 func seqOf(name string) string {
 	match := threadEventName.FindStringSubmatch(name)
 	if match == nil {
@@ -293,9 +293,9 @@ type threadsFlags struct {
 	bodyFile string
 }
 
-// threadFlagVerb answers the verb that owns a cross-verb flag: --title,
+// threadFlagVerb returns the verb that owns a cross-verb flag: --title,
 // --origin, and --status belong to new alone, and --type belongs to add
-// alone (project help threads). A flag of both verbs answers "".
+// alone (project help threads). A flag of both verbs gives "".
 func threadFlagVerb(flag string) string {
 	switch flag {
 	case "--title", "--origin", "--status":
@@ -367,7 +367,7 @@ func parseThreadsFlags(kind string, argv []string, stderr io.Writer) (threadsFla
 }
 
 // threadsBody reads the text of a write: the file that --body-file names, or
-// piped stdin. A terminal answers no text, so a call at a terminal names the
+// piped stdin. A terminal gives no text, so a call at a terminal names the
 // flag. Empty text is an argument error on both paths, because a body is the
 // point of a write.
 func threadsBody(kind string, flags threadsFlags, stdin io.Reader, stderr io.Writer) (string, bool) {
@@ -398,7 +398,7 @@ func threadsBody(kind string, flags threadsFlags, stdin io.Reader, stderr io.Wri
 	return string(raw), true
 }
 
-// threadsAuthor answers the author of a write: the flag, or the git identity
+// threadsAuthor returns the author of a write: the flag, or the git identity
 // of the repository sanitized into the login shape.
 func threadsAuthor(flag string, stderr io.Writer) (string, bool) {
 	if flag != "" {
@@ -519,7 +519,7 @@ func threadsAdd(argv []string, stdin io.Reader, stderr io.Writer) spec.ExitCode 
 	return spec.Success
 }
 
-// nextEventSeq answers the sequence that the next event of a thread takes:
+// nextEventSeq returns the sequence that the next event of a thread takes:
 // one above the highest sequence that the directory holds, and 1 for an
 // empty one.
 func nextEventSeq(dir string) (int, error) {
@@ -544,7 +544,7 @@ func nextEventSeq(dir string) (int, error) {
 	return next, nil
 }
 
-// relTo answers the path of a store file as the messages name it, relative
+// relTo returns the path of a store file as the messages name it, relative
 // to the repository root.
 func relTo(root, path string) string {
 	rel, err := filepath.Rel(root, path)

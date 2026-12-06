@@ -12,7 +12,7 @@ import (
 // plansDir is where claude.nix writes one <name>.json per plan:
 // <xdg config home>/project/plans. The xdg config home is ~/.config also on
 // Darwin, which is the Home Manager convention, so os.UserConfigDir (which
-// answers ~/Library/Application Support on Darwin) cannot serve here.
+// returns ~/Library/Application Support on Darwin) cannot serve here.
 func plansDir() string {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
 		return filepath.Join(dir, "project", "plans")

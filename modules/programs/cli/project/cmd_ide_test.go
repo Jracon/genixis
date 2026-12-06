@@ -10,14 +10,14 @@ import (
 	"genixis/project/internal/spec"
 )
 
-// The tmux, WezTerm, and nvim panes of the builder stay outside these tests;
-// the scratch acceptance of issue #74 covers them. This file pins the pure
+// The tmux, WezTerm, and nvim panes of the builder stay outside these tests.
+// The scratch acceptance of issue #74 covers them. This file pins the pure
 // decisions of the builder that survive without them, and the swap-back of
 // the viewer pane against a fake tmux.
 
 // fakeTmux puts a tmux on PATH that records every call and plays one viewer
-// pane: show-option answers the viewer the environment names, and
-// display-message answers for it as TMUX_VIEWER_ALIVE says.
+// pane: show-option prints the viewer that the environment names, and
+// display-message stands in for it as TMUX_VIEWER_ALIVE says.
 func fakeTmux(t *testing.T) string {
 	t.Helper()
 	s := &scratch{t: t}
@@ -225,8 +225,8 @@ func TestIdeFollowIsSilentWithoutTarget(t *testing.T) {
 
 // The ending of the detach path: how a finished session reaches its person.
 // The GUI behind the socket forward of a remote host window (issue #141)
-// opens the tab; a local shell and a plain ssh login have no GUI that
-// answers, and the hint names the command (issue #520). The remote half of
+// opens the tab. A local shell and a plain ssh login reach no GUI,
+// and the hint names the command (issue #520). The remote half of
 // a delegated open or spawn prints no attach hint, and a direct run on the
 // remote host keeps it (issue #136).
 func TestDetachReaching(t *testing.T) {
@@ -278,7 +278,7 @@ func TestPopSessionNameDeniesTheRulingClass(t *testing.T) {
 	if got := popSessionName("a;", "@3"); got != "pop-a_-3" {
 		t.Errorf("popSessionName of a trailing denied byte = %q, want %q", got, "pop-a_-3")
 	}
-	// the dot and the colon of a window name once mapped to a hyphen; the
+	// the dot and the colon of a window name once mapped to a hyphen. The
 	// ruling takes them into the class, so they collapse with the rest, the
 	// way sessionName treats every other session name of this tool
 	if got := popSessionName("a.b:c", "@3"); got != "pop-a_b_c-3" {

@@ -174,8 +174,8 @@ func TestFetchWithoutRemoteIsNoop(t *testing.T) {
 	}
 }
 
-// The two fetch methods part ways on a missing origin: Fetch answers the
-// zero result, and FetchRef answers a failure, because a review needs the
+// The two fetch methods part ways on a missing origin: Fetch gives the
+// zero result, and FetchRef gives a failure, because a review needs the
 // current head and cannot continue with what is local.
 func TestFetchRefWithoutRemoteIsAnError(t *testing.T) {
 	main := newRepo(t)

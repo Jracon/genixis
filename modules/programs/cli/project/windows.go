@@ -10,7 +10,7 @@ import (
 )
 
 // ideOpen puts the ide window of one checkout on screen. It is the port of
-// the ideIn block of the former fish function; the layout builder itself is
+// the ideIn block of the former fish function. The layout builder itself is
 // the ide subcommand of this binary.
 //
 // A project of its own gets its own tmux session: from a tmux session of
@@ -23,9 +23,9 @@ import (
 // shows the session as a tab of the host window instead, and the client of
 // the caller stays where it is. Outside tmux, the session attaches in this
 // terminal, the way a hand-run `ide --session` does and the way a plain ssh
-// login goes (issue #520); behind a forward it opens as a tab of the host
+// login goes (issue #520). Behind a forward it opens as a tab of the host
 // window. A call that came over ssh from `project` on another machine
-// instead makes or finds the window without attaching, and prints the
+// instead makes or finds the window without attaching. It prints the
 // session name for the caller.
 func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideArgs []string) error {
 	window := ideWindow(path)
@@ -50,7 +50,7 @@ func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideAr
 	}
 	if os.Getenv("TMUX") == "" {
 		// outside tmux the session attaches in this terminal, the way a
-		// hand-run `ide --session` does (issue #520); only a shell behind
+		// hand-run `ide --session` does (issue #520). Only a shell behind
 		// the socket forward of a remote host window gets a tab of the host
 		// window, because its GUI can show one
 		if guiTabReachable() {
@@ -83,14 +83,14 @@ func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideAr
 		return switchToWindow(stderr, window)
 	}
 	// no window here, and this session is not the project's: give the
-	// project its own detached session and window; a shell that does not
+	// project its own detached session and window. A shell that does not
 	// sit behind a forward switches this client below, so the build prints
 	// no attach hint (issue 532)
 	if err := ideBuild(prepend("--detach", project, path, ideArgs), stderr, !guiForwarded()); err != nil {
 		return err
 	}
 	// behind a forward the detach path has opened the tab of the session
-	// already (see detachReaching); every other shell — a local one, and a
+	// already (see detachReaching). Every other shell — a local one, and a
 	// plain ssh login — switches this client to the window
 	if guiForwarded() {
 		return nil
@@ -115,8 +115,8 @@ func buildErr(stderr io.Writer, argv []string) error {
 
 // guiTabReachable reports whether the GUI behind the socket forward of the
 // remote host window this shell sits in (issue #141) can show a tab from
-// this shell. A local shell and a plain ssh login have no GUI that answers,
-// and the caller falls back to the terminal itself (issue #520).
+// this shell. A local shell and a plain ssh login reach no GUI, and the
+// caller falls back to the terminal itself (issue #520).
 func guiTabReachable() bool {
 	if !commandExists("wezterm") {
 		return false
@@ -126,8 +126,8 @@ func guiTabReachable() bool {
 
 // switchToWindow brings an ide window that sits in another session in front
 // of this client. Behind the forward of a remote host window (issue #141)
-// the GUI of the login shows the session as a tab of the host window, so
-// the client of the caller stays where it is: a terminal that already shows
+// the GUI of the login shows the session as a tab of the host window. The
+// client of the caller stays where it is: a terminal that already shows
 // that session only needs the window selected, and one that does not gets
 // the tab. Every other shell — a local one, and a plain ssh login —
 // switches this client to the window (issue #520).
@@ -155,7 +155,7 @@ func switchToWindow(stderr io.Writer, window string) error {
 // tmuxWindowsUnder lists the windows of the current session whose @ide_dir
 // is under dir, the check that a tmux session already holds an ide window
 // of this project. The match is the dir plus a slash, so a sibling checkout
-// of the same prefix never answers.
+// of the same prefix never matches.
 func tmuxWindowsUnder(dir string) [][2]string {
 	var found [][2]string
 	for _, line := range tmuxWindowOptionLines("@ide_dir") {
@@ -177,15 +177,16 @@ func tmuxWindowOption(window, option string) string {
 // with the plan that `project open` asked for: a plan applies only where
 // claude starts, so the pane gets a fresh claude, and the settings name the
 // endpoint that serves the conversation. The restart resumes the
-// conversation of the pane by its recorded session id: --continue would pick
-// the most recent conversation of the directory, and another claude started
-// there after the pane would have been resumed instead (the defect of entry
-// 14 of the audit of issue 218, fixed as L9 of issue 356). A window of an
+// conversation of the pane by its recorded session id. The --continue flag
+// would pick the most recent conversation of the directory. Another claude
+// started there after the pane would have been resumed instead. This was
+// the defect of entry 14 of the audit of issue 218, fixed as L9 of issue
+// 356. A window of an
 // older build pinned no id, so no transcript carries it and the restart
 // falls back to --continue. A window of a spawn keeps its session kind: the
 // builder recorded @ide_spawn, and the respawn sets the spawn marker in the
-// pane environment, because the settings of `project open` that the restart
-// passes carry no marker and the forge hook reads it (entry 15 of the same
+// pane environment. The settings of `project open` that the restart
+// passes carry no marker, and the forge hook reads it (entry 15 of the same
 // audit). What waited at a prompt in the old process is lost.
 func replan(stderr io.Writer, window, planName string, claudeArgs []string) error {
 	agent := tmuxWindowOption(window, "@ide_agent")

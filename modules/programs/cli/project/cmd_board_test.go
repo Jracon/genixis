@@ -79,7 +79,7 @@ func TestBoardJoin(t *testing.T) {
 // The one tea list read: the JSON output lands in the target, a failed list
 // call and a list that does not parse answer distinct errors, and the name
 // of the caller words both. The scratch fake tea stands in for the real
-// one; TestCleanWarnsWhenTeaFails pins the wording inside a whole clean.
+// one. TestCleanWarnsWhenTeaFails pins the wording inside a whole clean.
 func TestTeaList(t *testing.T) {
 	s := newScratch(t)
 	s.fakeBin(t, "tea", "#!/bin/sh\necho '[{\"index\":\"7\",\"head\":\"ai/issue-7\"}]'\n")
