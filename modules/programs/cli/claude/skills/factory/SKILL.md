@@ -259,6 +259,15 @@ A hand-spawned leg receives the same payload. The spawner prints the prompt with
 command renders the entity payload, names the time of the read, and starts no leg.
 The spawner passes the printed text to `project spawn`.
 
+A brief that holds a backtick cannot ride the command line of the spawning shell
+(issue #764). Such a brief rides a file. The spawner adds `--file .scratch/<name>.md`
+to the prompt command. The command writes the brief to that file, under the
+`.scratch/` of the checkout that runs the spawn, and prints the written path and the
+`--prompt-file` flag, with no brief text. The spawn takes
+`--prompt-file .scratch/<name>.md` in the place of the printed prompt. The content of
+the file reaches the session as one prompt argument. This is the same shape that the
+printed words take.
+
 ## The forge commands of a leg
 
 The forge hook answers for each `tea`, `gh`, and `git push` command. In a headless

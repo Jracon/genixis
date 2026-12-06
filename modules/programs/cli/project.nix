@@ -34,6 +34,7 @@
     complete -c project -n "__fish_seen_subcommand_from clean" -l gone -d "also clean branches whose remote branch is deleted (squash merges)"
     complete -c project -n "__fish_seen_subcommand_from spawn" -l headless -d "start the session in the background, with a view window in the project's tmux session"
     complete -c project -n "__fish_seen_subcommand_from spawn" -l permission-mode -x -a "acceptEdits auto bypassPermissions dontAsk manual plan" -d "permission mode of the session"
+    complete -c project -n "__fish_seen_subcommand_from spawn" -l prompt-file -r -d "take the whole prompt from this file instead of the trailing words, for a brief a command line cannot carry"
     complete -c project -n "__fish_seen_subcommand_from open add spawn" -l as -x -d "directory name of the worktree, instead of the branch name"
     complete -c project -n "__fish_seen_subcommand_from open add spawn" -l from -x -k -a "(command project __complete from)"
     complete -c project -n "__fish_seen_subcommand_from open add spawn" -l identity -x -d "git identity of the leg: agent (default), owner, or a profile of main/.claude/settings.local.json"

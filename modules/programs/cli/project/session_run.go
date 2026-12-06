@@ -85,7 +85,22 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		branch = positionals[1]
 	}
 	prompt := ""
-	if len(positionals) > 2 {
+	if args.promptFile != "" {
+		// the file is read before any worktree work, so a missing file
+		// leaves no claim behind, and a trailing newline of the file is
+		// no part of the brief (issue #764)
+		raw, readErr := os.ReadFile(args.promptFile)
+		if readErr != nil {
+			if os.IsNotExist(readErr) {
+				return nil, errNotFound("--prompt-file %s doesn't exist", args.promptFile)
+			}
+			return nil, wrapGeneral(readErr)
+		}
+		prompt = strings.TrimRight(string(raw), "\r\n")
+		if strings.TrimSpace(prompt) == "" {
+			return nil, errArg("--prompt-file %s holds no prompt", args.promptFile)
+		}
+	} else if len(positionals) > 2 {
 		prompt = strings.Join(positionals[2:], " ")
 	}
 

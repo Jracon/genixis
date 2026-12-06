@@ -2132,6 +2132,58 @@ check(
     and no_stamp(spawns()[-1]["argv"][-1]) == no_stamp(printed),
 )
 
+# issue #764: a brief that holds a backtick cannot ride the command line of
+# the spawning shell, so the prompt command writes the same brief to a file
+# and names the spawn flag that takes the file
+
+
+def prompt_file_rows() -> None:
+    """The rows of the file delivery of the hand brief, one subroutine of the
+    flat harness: these rows pushed the module-level codeflow graph of this
+    file past the complexity budget of basedpyright, and a function holds its
+    own budget, the shape of chained_starts_rows.
+    """
+    code, plain, _ = run_prompt("worker", "86")
+    brief_file = str(root / "hand" / ".scratch" / "brief-86.md")
+    code, printed, err = run_prompt("worker", "86", "--file", brief_file)
+    written = Path(brief_file).read_text(encoding="utf-8") if code == 0 else ""
+    check(
+        "the prompt command writes the brief to the named file and names the spawn flag",
+        code == 0
+        and err == ""
+        and printed
+        == f"wrote the brief to {brief_file}\npass --prompt-file {brief_file} to project spawn\n"
+        and no_stamp(written) == no_stamp(plain)
+        and written.endswith("End of the entity payload.\n"),
+    )
+    code, windowed_text, _ = run_prompt("worker", "86", "watch")
+    code, printed, err = run_prompt("worker", "86", "watch", "--file", brief_file)
+    check(
+        "the watch word and a file write the windowed brief into the file",
+        code == 0
+        and err == ""
+        and no_stamp(Path(brief_file).read_text(encoding="utf-8"))
+        == no_stamp(windowed_text),
+    )
+    code, prompt, err = run_prompt("worker", "86", "--file")
+    check(
+        "a --file without a value prints the usage and exits 2",
+        code == 2 and prompt == "" and "[--file <path>]" in err,
+    )
+    code, prompt, err = run_prompt("worker", "86", "--file", brief_file, "watch")
+    check(
+        "the file pair before the watch word prints the usage and exits 2",
+        code == 2 and prompt == "" and "[--file <path>]" in err,
+    )
+    code, prompt, err = run_prompt("reviewer", "410", "watch", "--file", brief_file)
+    check(
+        "the watch word of a non-worker role prints the usage and exits 2",
+        code == 2 and prompt == "" and "prompt worker <issue>" in err,
+    )
+
+
+prompt_file_rows()
+
 
 # ------------------------------------------------- the gates of the prompt
 
