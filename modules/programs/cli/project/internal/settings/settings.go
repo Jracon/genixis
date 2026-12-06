@@ -372,7 +372,11 @@ func SpawnMarkers(headless bool) []EnvPair {
 			// claim built for its branch alone, so the switch lifts the guard
 			// for this session only: the harness reads CLAUDE_BG_ISOLATION
 			// before every settings layer, and none sets the value worktree
-			// back (the bundle of the harness names both facts)
+			// back (the bundle of the harness names both facts). The pair
+			// also rides the process environment of the headless claude
+			// call, because a resumed session keeps its launch settings
+			// (issue 524), so this pair alone reaches no session whose
+			// recording predates it (issue 817)
 			{Key: "CLAUDE_BG_ISOLATION", Value: "none"},
 		}
 	}
