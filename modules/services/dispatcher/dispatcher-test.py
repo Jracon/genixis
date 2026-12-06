@@ -2170,6 +2170,11 @@ def prompt_file_rows() -> None:
         "a --file without a value prints the usage and exits 2",
         code == 2 and prompt == "" and "[--file <path>]" in err,
     )
+    code, prompt, err = run_prompt("worker", "86", "--file", brief_file, "watch")
+    check(
+        "the file pair before the watch word prints the usage and exits 2",
+        code == 2 and prompt == "" and "[--file <path>]" in err,
+    )
     code, prompt, err = run_prompt("reviewer", "410", "watch", "--file", brief_file)
     check(
         "the watch word of a non-worker role prints the usage and exits 2",

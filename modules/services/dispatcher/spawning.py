@@ -984,10 +984,10 @@ def print_prompt(
     if not out_file:
         sys.stdout.write(text)
         return 0
-    parent = os.path.dirname(out_file)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
     try:
+        parent = os.path.dirname(out_file)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         with open(out_file, "w", encoding="utf-8") as handle:
             handle.write(text)
     except OSError as err:
