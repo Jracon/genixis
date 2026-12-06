@@ -92,11 +92,16 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) == 3 and argv[1] == "release" and argv[2]:
         return release_branch(argv[2])
-    if len(argv) >= 4 and argv[1] == "prompt" and argv[2] in (
-        "worker",
-        "nudge",
-        "reviewer",
-        "refinement",
+    if (
+        len(argv) >= 4
+        and argv[1] == "prompt"
+        and argv[2]
+        in (
+            "worker",
+            "nudge",
+            "reviewer",
+            "refinement",
+        )
     ):
         entity = as_int(argv[3])
         # the optional words after the entity: the watch word of the windowed
