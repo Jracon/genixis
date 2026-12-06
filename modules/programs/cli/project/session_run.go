@@ -285,7 +285,10 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 			// id. It can also start a copy under a new id with one note line
 			// (harness build 2.1.257 or newer). The session keeps its launch
 			// flags, so the settings and the mode ride along as they were
-			// (issue #524)
+			// (issue #524). The isolation switch therefore rides the process
+			// environment of the headless claude call, which each spawn sets
+			// anew, also for a session whose recording predates the switch
+			// (issue 817)
 			claudeArgs = append(claudeArgs, "--resume", args.resume)
 		}
 		if !args.headless {

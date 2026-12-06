@@ -725,6 +725,54 @@ func TestHeadlessSpawnPassesTheResumeFlag(t *testing.T) {
 	}
 }
 
+// The background isolation switch rides the process environment of every
+// headless claude call, also a resumed one: a resumed session keeps its
+// launch settings (issue 524), so the settings pair reaches no session whose
+// recording predates it, and the guard blocked every resumed leg of such a
+// branch (issue 817). The stub claude logs its environment under each
+// argument line, and the line under each spawn call names the switch.
+func TestHeadlessSpawnCarriesTheIsolationSwitchInTheEnvironment(t *testing.T) {
+	s := newScratch(t)
+	log := filepath.Join(s.t.TempDir(), "claude.log")
+	s.t.Setenv("FAKE_CLAUDE_LOG", log)
+	s.fakeBin(t, "claude", "#!/bin/sh\n"+
+		"printf '%s\\n' \"$*\" >>\"$FAKE_CLAUDE_LOG\"\n"+
+		"printf 'CLAUDE_BG_ISOLATION=%s\\n' \"${CLAUDE_BG_ISOLATION-unset}\" >>\"$FAKE_CLAUDE_LOG\"\n"+
+		"if [ \"$1\" = agents ]; then exit 0; fi\n"+
+		"printf 'backgrounded · 7c5dcf5d · demo: feat/x\\n'\n")
+	s.run("add", s.dir, "feat/x")
+	uuid := "7c5dcf5d-3a5e-4f6a-9b2c-1d4e5f6a7b8c"
+	for _, argv := range [][]string{
+		{"spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk", "work"},
+		{"spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk",
+			"--resume", uuid, "work"},
+	} {
+		code, _, stderr := s.run(argv...)
+		if spec.ExitCode(code) != spec.Success {
+			t.Fatalf("%v exit = %d: %s", argv, code, stderr)
+		}
+	}
+	lines := strings.Split(string(mustRead(t, log)), "\n")
+	spawnCalls, resumed := 0, false
+	for i, line := range lines {
+		if !strings.HasPrefix(line, "--bg ") || i+1 >= len(lines) {
+			continue
+		}
+		spawnCalls++
+		if strings.Contains(line, "--resume "+uuid+" -- work") {
+			resumed = true
+		}
+		if lines[i+1] != "CLAUDE_BG_ISOLATION=none" {
+			t.Errorf("the claude call %d holds no switch in its environment: %q",
+				spawnCalls, lines[i+1])
+		}
+	}
+	if spawnCalls != 2 || !resumed {
+		t.Errorf("claude calls = %d, resumed = %v, want two calls, one resumed",
+			spawnCalls, resumed)
+	}
+}
+
 // The resume flag belongs to the headless route alone: add and open start
 // no headless session, and a windowed spawn must not resume, because a
 // resumed session keeps its launch flags, so the watched mode of a windowed
@@ -2314,6 +2362,28 @@ func TestEnvrcStateOf(t *testing.T) {
 	s.fakeBin(t, "unused", "#!/bin/sh\n")
 	if got := envrcStateOf(allowed); got != envrcAbsent {
 		t.Errorf("no direnv on PATH = %v, want absent", got)
+	}
+}
+
+// The environment of the claude call holds the named pair once, an inherited
+// entry of the same key loses, and every other entry stays.
+func TestEnvWith(t *testing.T) {
+	t.Setenv("CLAUDE_BG_ISOLATION", "worktree")
+	t.Setenv("ENVWITH_PROBE", "kept")
+	switchEntries, kept := 0, false
+	for _, entry := range envWith("CLAUDE_BG_ISOLATION", "none") {
+		switch entry {
+		case "CLAUDE_BG_ISOLATION=none":
+			switchEntries++
+		case "CLAUDE_BG_ISOLATION=worktree":
+			t.Errorf("an inherited entry of the key survived: %s", entry)
+		case "ENVWITH_PROBE=kept":
+			kept = true
+		}
+	}
+	if switchEntries != 1 || !kept {
+		t.Errorf("envWith answered %d switch entries, kept = %v, want one and true",
+			switchEntries, kept)
 	}
 }
 
