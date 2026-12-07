@@ -1224,34 +1224,51 @@ clear_spool()
 # user unit implies PrivateUsers, the namespace makes root-owned files read
 # as nobody, and ssh then refuses the store symlink ~/.ssh/config, so every
 # fetch and push of a leg fails (the run of issue 93 proved it)
-unit_source = (Path(__file__).with_name("dispatcher.nix")).read_text(encoding="utf-8")
-check(
-    "the unit PATH carries python3 for the harness commands",
-    "PATH=${unitPath}" in unit_source and "${pkgs.python3}/bin" in unit_source,
-)
-check(
-    "the unit PATH carries go for the Go gate of a leg",
-    "${pkgs.go}/bin" in unit_source,
-)
-check(
-    "no dispatcher unit sets a sandbox option",
-    "TemporaryFileSystem" not in unit_source and "PrivateUsers" not in unit_source,
-)
-check(
-    "the units set TMUX_TMPDIR to the runtime directory of the user",
+
+
+def unit_environment_rows() -> None:
+    """The rows of the unit environment, one subroutine of the flat harness
+    (issue 706). The input bump of 2026-12-06 raised basedpyright past a
+    behaviour change: its complexity budget now refuses the module-level
+    codeflow graph of this file on the tree of main itself, and neither
+    this subroutine nor its table loop clears the refusal (issue 829). The
+    rows ride the ruled shape, and the table loop keeps the boolean rows
+    out of the flat flow.
+    """
+    unit_source = (Path(__file__).with_name("dispatcher.nix")).read_text(
+        encoding="utf-8"
+    )
     # a login shell of dev exports TMUX_TMPDIR, but a user unit sources no
     # profile: without this setting every leg opens its view window on the
     # /tmp tmux server, in a second session that no attach of the owner
     # shows (issue #143)
-    "TMUX_TMPDIR=%t" in unit_source,
-)
-check(
-    "the units set the plain-leg mode to the auto interim of issue 826",
-    # the code default of spawning.py stays dontAsk, so the spawn checks of
-    # this harness keep their dontAsk answers, and only the units deploy the
-    # interim through the env override (issue 826)
-    "DISPATCHER_PERMISSION_MODE=auto" in unit_source,
-)
+    wanted = [
+        (
+            "the unit PATH carries python3 for the harness commands",
+            ("PATH=${unitPath}", "${pkgs.python3}/bin"),
+        ),
+        ("the unit PATH carries go for the Go gate of a leg", ("${pkgs.go}/bin",)),
+        (
+            "the units set TMUX_TMPDIR to the runtime directory of the user",
+            ("TMUX_TMPDIR=%t",),
+        ),
+        # the code default of spawning.py stays dontAsk, so the spawn checks
+        # of this harness keep their dontAsk answers, and only the units
+        # deploy the interim through the env override (issue 826)
+        (
+            "the units set the plain-leg mode to the auto interim of issue 826",
+            ("DISPATCHER_PERMISSION_MODE=auto",),
+        ),
+    ]
+    for name, needles in wanted:
+        check(name, all(needle in unit_source for needle in needles))
+    check(
+        "no dispatcher unit sets a sandbox option",
+        "TemporaryFileSystem" not in unit_source and "PrivateUsers" not in unit_source,
+    )
+
+
+unit_environment_rows()
 
 
 # ------------------------------------------------------------- receiver
