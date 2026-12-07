@@ -47,6 +47,13 @@ REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
 # it comments that it is blocked and stops. acceptEdits would hang the leg at
 # a prompt no person answers. bypassPermissions follows only when the sandbox
 # probes of phase 5 of issue 74 pass (see the machine decisions of the README).
+# The deployment value of this knob sits in the units, not here: the units run
+# the plain legs under auto, the interim of issue 826, because the tracked-file
+# edit of a plain leg denies under dontAsk at the deployed harness builds and
+# the probes of that issue proved each repository-side suppression dead. The
+# code default stays dontAsk, so the stub harness keeps the denying mode. The
+# interim reopens when a harness build passes the plain-leg tracked-file edit
+# under dontAsk again (security note 6 of the README names the full record).
 PERMISSION_MODE = os.environ.get("DISPATCHER_PERMISSION_MODE", "dontAsk")
 # the mode of a windowed leg (issue #470, option C): the owner watches the
 # view window of the session and answers its prompts, so the mode must wait

@@ -92,6 +92,16 @@ let
     # webhook secret condition that gates this module, so the knob and the
     # templates land together
     "DISPATCHER_TIER=1"
+    # the permission mode of the plain legs: the units run them under auto,
+    # the deployment interim of issue 826. The tracked-file edit of a plain
+    # leg denies under dontAsk at the deployed harness builds, and the probes
+    # of issue 826 proved each repository-side suppression dead: the allow
+    # rules, the switch carriers, and the hook allows. The canary of auto
+    # passed the identical edit in the same background shape. The code
+    # default of spawning.py stays dontAsk, so the stub harness keeps the
+    # denying mode. Remove this entry when a harness build passes the
+    # plain-leg tracked-file edit under dontAsk again
+    "DISPATCHER_PERMISSION_MODE=auto"
     # the git transport of a leg inside the tier: ssh to the forge through
     # the tailnet name of this host (the forge ssh port of the container
     # mapping, ssh.nix and forgejo.nix hold the other halves), the key from
