@@ -647,8 +647,8 @@ a labeled entity as on any other.
    of a plain leg denies under dontAsk at the deployed harness builds, and the
    allow rules, the switch carriers, and the hook allows lift no ask. A windowed
    event swaps the mode for `DISPATCHER_WINDOWED_PERMISSION_MODE` (issue #470,
-   see The windowed route of allowlist work). A worker or nudge event on a
-   branch whose session record
+   see The windowed route of allowlist work). A worker, nudge, or
+   refinement event on a branch whose session record
    names a live transcript adds `--resume <uuid>`: the session of the leg
    continues the recorded conversation under its own id, or the harness starts
    a copy under a new id with one note line (issue #524, machine decision 29).
@@ -1521,7 +1521,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     in the family of `inflight.json` and `redgate.json`, not a second
     record of work, so the D13 ruling of issue #350 keeps its meaning; the
     register record of the stance is the owner's to take. Four guards rule
-    the resume. A worker or nudge spawn alone takes the flag, because a
+    the resume. A worker, nudge, or refinement spawn alone takes the flag,
+    because a
     reviewer's value is the independent read. A windowed spawn takes it
     never, because a resumed session keeps its launch flags, so the waiting
     mode of a windowed launch may never reach a session that a plain leg
