@@ -377,12 +377,13 @@ in
         # the citation sweep of one root: the record files of docs/adr
         # are exempt as citation sources, because each record is
         # append-only and names historical paths. The include list names
-        # the surfaces that cite docs paths: the yaml surfaces join,
+        # the surfaces that cite docs paths. The yaml surfaces join,
         # because the tree cites docs paths from its workflows, its
-        # actionlint config, and its docs index (issue 752), and the
-        # sh, json, and toml surfaces stay out until a citation appears
-        # in one. The sweep sits in one function, so the fixture trees
-        # below run the same code as the tree
+        # actionlint config, and its docs index (issue 752). The sh,
+        # json, and toml surfaces do not join. When a citation appears
+        # in one of them, the surface joins the include list. The sweep
+        # sits in one function, so the fixture trees below run the same
+        # code as the tree
         sweep_citations() {
           strand=0
           for p in $(grep -rhoE 'docs/([a-z0-9-]+/)?[a-z0-9-]+\.md' "$1" \
@@ -394,13 +395,13 @@ in
           return "$strand"
         }
         sweep_citations . || missing=1
-        # the teeth of the two yaml arms: a fixture tree whose yaml
-        # file, and a second whose yml file, cite a docs path that no
-        # file backs, and the sweep must fail on each tree, the
-        # drift-fixture pattern of the format rows, so a lost include
-        # strands no citation silently. The printf splits the citation
-        # at its suffix, so the sweep of the tree reads no strand from
-        # this file
+        # the teeth of the two yaml arms: one fixture tree holds a
+        # yaml file, and a second holds a yml file. Each file cites
+        # a docs path that no file backs. The two trees follow the
+        # drift-fixture pattern of the format rows. The sweep must
+        # fail on each tree. Thus a lost include strands no citation
+        # silently. The printf splits the citation at its suffix, so
+        # the sweep of the tree reads no strand from this file
         mkdir -p "$TMPDIR/stranded-yaml" "$TMPDIR/stranded-yml"
         printf '# the rule of the row (docs/no-such-record.%s)\n' md \
           >"$TMPDIR/stranded-yaml/stranded.yaml"
