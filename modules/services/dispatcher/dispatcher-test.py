@@ -1290,6 +1290,13 @@ def leg_gate_environment_rows() -> None:
         # shows (issue #143)
         "TMUX_TMPDIR=%t" in unit_source,
     )
+    # the code default of spawning.py stays dontAsk, so the spawn checks of
+    # this harness keep their dontAsk answers, and only the units deploy the
+    # interim through the env override (issue 826)
+    check(
+        "the units set the plain-leg mode to the auto interim of issue 826",
+        "DISPATCHER_PERMISSION_MODE=auto" in unit_source,
+    )
 
 
 leg_gate_environment_rows()

@@ -292,7 +292,12 @@ trunk like a worker spawn (machine decision 34).
 
 The harness gates each edit of a settings file above the allow rules. No allow rule
 answers that gate. A leg in dontAsk mode gets a denial for the edit, so an unattended
-leg cannot apply an allowlist entry that an issue rules (issue #470).
+leg cannot apply an allowlist entry that an issue rules (issue #470). The plain legs
+run under auto today, the deployment interim of issue 826: the tracked-file edit of a
+plain leg denies under dontAsk at the deployed harness builds, and the probes of that
+issue proved each repository-side suppression of the ask dead, with the allow rules,
+the switch carriers, and the hook allows all present. The interim reopens when a
+harness build passes the plain-leg tracked-file edit under dontAsk again.
 
 The owner ruled the windowed route (option C of issue #470). The dispatcher starts
 allowlist work as a leg that the owner watches. One person answers the one consent
@@ -634,9 +639,16 @@ a labeled entity as on any other.
    command.
 3. The spawn runs `systemd-run --user --scope --collect --quiet
    --expand-environment=no project spawn <project> <branch> --plan zai --headless
-   --permission-mode dontAsk <prompt>`. A windowed event swaps `dontAsk` for
-   `DISPATCHER_WINDOWED_PERMISSION_MODE` (issue #470, see The windowed route of
-   allowlist work). A worker or nudge event on a branch whose session record
+   --permission-mode auto <prompt>`. The mode value reads
+   `DISPATCHER_PERMISSION_MODE` of the units: auto is the deployment interim of
+   issue 826, dontAsk is the code default of spawning.py, and the interim
+   reopens when a harness build passes the plain-leg tracked-file edit under
+   dontAsk again. The probes of issue 826 hold the reason: the tracked-file edit
+   of a plain leg denies under dontAsk at the deployed harness builds, and the
+   allow rules, the switch carriers, and the hook allows lift no ask. A windowed
+   event swaps the mode for `DISPATCHER_WINDOWED_PERMISSION_MODE` (issue #470,
+   see The windowed route of allowlist work). A worker or nudge event on a
+   branch whose session record
    names a live transcript adds `--resume <uuid>`: the session of the leg
    continues the recorded conversation under its own id, or the harness starts
    a copy under a new id with one note line (issue #524, machine decision 29).
@@ -1133,15 +1145,30 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
    limit, and the second limit still cuts it (issue #91, issue #97). The
    bound ends at the reply. The work after the reply stays inside the spawn
    timeout and its retries.
-6. Legs run under the dontAsk permission mode: a command that no rule allows is
-   denied at once, and the leg comments on its entity that it is blocked, then
-   stops. A windowed leg runs under `DISPATCHER_WINDOWED_PERMISSION_MODE`
-   instead: each ask of the harness waits for the owner (issue #470, see The
-   windowed route of allowlist work). The forge hook denies a forge command that
-   it would ask about. The mode
-   is interim: when the sandbox probes of phase 5 of issue 74 pass, the mode
-   becomes bypassPermissions, and the sandbox, the proxy, and the hook become the
-   boundary.
+6. The plain legs run under the auto permission mode, the deployment interim of
+   issue 826: the units set `DISPATCHER_PERMISSION_MODE` to auto, and the code
+   default of spawning.py stays dontAsk. The probes of that issue hold the
+   reason. dontAsk denied the tracked-file edit of a plain leg at the deployed
+   harness builds, on the first try, in every blocked run of the record, and
+   the input bump of the harness alone cured nothing. Each repository-side
+   suppression of the ask proved dead: the allow rules were present all along,
+   the switch carriers sat in the failing launches, and a PreToolUse hook
+   allow lifted no ask, because the ask of an unattended session sits above
+   them by design. acceptEdits hangs the leg at the prompt no person answers.
+   auto passed the identical tracked-file edit in the same background shape.
+   Its classifier denied both unsafe probe commands with no person involved.
+   The deny rules held under it in the probes of issue 614, and the forge hook
+   keeps its ask-to-deny rule for a headless session. A command that no rule
+   allows goes to the classifier of auto. A denial stays visible, and the leg
+   comments on its entity that it is blocked, then stops. The interim reopens
+   when a harness build passes the plain-leg tracked-file edit under dontAsk
+   again: the units then drop the env entry, and dontAsk returns as the
+   deployment value. The long-term goal stays: when the sandbox probes of
+   phase 5 of issue 74 pass, the mode becomes bypassPermissions, and the
+   sandbox, the proxy, and the hook become the boundary. A windowed leg runs
+   under `DISPATCHER_WINDOWED_PERMISSION_MODE` instead: each ask of the harness
+   waits for the owner (issue #470, see The windowed route of allowlist work).
+   The forge hook denies a forge command that it would ask about.
 
 ## Machine decisions
 
@@ -1207,11 +1234,19 @@ The phase text leaves these open. The brief of the pull request repeats them.
 7. The first poll of the fallback records the baseline and queues nothing. It
    trades a one-time blind spot for the guarantee that the fallback never replays
    the comment history of the repository.
-8. Headless legs run under dontAsk until the sandbox of phase 5 of issue 74
-   passes its probes. dontAsk makes an unallowed command a visible denial
-   instead of a hang, and the owner learns the missing rule from the comment of
-   the blocked leg. bypassPermissions follows only after a probe confirms that
-   the deny rules and the forge hook still hold in that mode.
+8. Headless legs run under auto, the deployment interim of issue 826, until one
+   of two changes lands. A harness build that passes the plain-leg tracked-file
+   edit under dontAsk again reopens the mode: the units drop the
+   `DISPATCHER_PERMISSION_MODE` entry, and dontAsk, the code default of
+   spawning.py, returns as the deployment value. The sandbox probes of phase 5
+   of issue 74 move the mode to bypassPermissions. The probes of issue 826 hold
+   the reason of the interim. The tracked-file edit of a plain leg denies under
+   dontAsk at the deployed harness builds. The allow rules, the switch carriers,
+   and the hook allows lift no ask, and the input bump of the harness alone
+   cured nothing. A command that no rule allows goes to the classifier of auto.
+   A denial stays visible, and the owner learns the missing rule from the
+   comment of the blocked leg. bypassPermissions follows only after a probe
+   confirms that the deny rules and the forge hook still hold in that mode.
 9. The read timeout of the receiver defaults to 10 seconds. A real delivery
    sends its whole body at once and stays far below it, so the timeout costs no
    delivery. `DISPATCHER_READ_TIMEOUT` overrides it, and the unit sets nothing:
@@ -1418,8 +1453,13 @@ The phase text leaves these open. The brief of the pull request repeats them.
     harness, above all the consent prompt of a settings-file edit. The forge
     work of a leg needs no ask. The mode knob is
     `DISPATCHER_WINDOWED_PERMISSION_MODE`. The units set nothing: the code
-    default `default` is the deployment value, the same rule as the dontAsk
-    knob. The park rule of a windowed leg (issue #505) rides the same prompt.
+    default `default` is the deployment value. The plain-leg knob left that
+    rule in issue 826: the units set `DISPATCHER_PERMISSION_MODE` to auto as
+    the deployment interim. The probes of that issue proved the allow rules,
+    the switch carriers, and the hook allows dead as suppressions of the ask.
+    A harness build that passes the plain-leg tracked-file edit under dontAsk
+    again reopens the mode. The park rule of a windowed leg (issue #505) rides
+    the same prompt.
     The leg asks its park question in the session and posts no park comment
     while it waits. A session that ends with no answer falls back to the park
     comment. The plain prompts, the park discipline of a plain leg, and the
@@ -1485,10 +1525,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
     reviewer's value is the independent read. A windowed spawn takes it
     never, because a resumed session keeps its launch flags, so the waiting
     mode of a windowed launch may never reach a session that a plain leg
-    started under dontAsk — the same fact binds the other way, because a
+    started under the plain mode — the same fact binds the other way, because a
     plain leg must not resume a session that a windowed leg started under a
     waiting mode, so the record marks a windowed leg and the next plain leg
-    starts fresh. A record whose transcript is gone resumes nothing, so the
+    starts fresh. The plain mode is auto today, the deployment interim of
+    issue 826: the probes of that issue proved each repository-side
+    suppression of the tracked-file ask dead, and the mode reopens when a
+    harness build passes the plain-leg tracked-file edit under dontAsk again.
+    A record whose transcript is gone resumes nothing, so the
     leg starts fresh with the full brief. A record whose session started
     without the background isolation switch resumes nothing (issue 823): the
     switch rides the launch state that a resume keeps, and the live runs of
