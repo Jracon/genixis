@@ -374,13 +374,46 @@ in
         set -eu
         cd "${self}"
         missing=0
-        # the record files of docs/adr are exempt as citation sources,
-        # because each record is append-only and names historical paths
-        for p in $(grep -rhoE 'docs/([a-z0-9-]+/)?[a-z0-9-]+\.md' . \
-            --include='*.nix' --include='*.go' --include='*.py' --include='*.md' \
-            --exclude-dir=adr | sort -u); do
-          test -f "$p" || { echo "missing: $p"; missing=1; }
-        done
+        # the citation sweep of one root: the record files of docs/adr
+        # are exempt as citation sources, because each record is
+        # append-only and names historical paths. The include list names
+        # the surfaces that cite docs paths: the yaml surfaces join,
+        # because the tree cites docs paths from its workflows, its
+        # actionlint config, and its docs index (issue 752), and the
+        # sh, json, and toml surfaces stay out until a citation appears
+        # in one. The sweep sits in one function, so the fixture trees
+        # below run the same code as the tree
+        sweep_citations() {
+          strand=0
+          for p in $(grep -rhoE 'docs/([a-z0-9-]+/)?[a-z0-9-]+\.md' "$1" \
+              --include='*.nix' --include='*.go' --include='*.py' --include='*.md' \
+              --include='*.yaml' --include='*.yml' \
+              --exclude-dir=adr | sort -u); do
+            test -f "$1/$p" || { echo "missing: $p"; strand=1; }
+          done
+          return "$strand"
+        }
+        sweep_citations . || missing=1
+        # the teeth of the two yaml arms: a fixture tree whose yaml
+        # file, and a second whose yml file, cite a docs path that no
+        # file backs, and the sweep must fail on each tree, the
+        # drift-fixture pattern of the format rows, so a lost include
+        # strands no citation silently. The printf splits the citation
+        # at its suffix, so the sweep of the tree reads no strand from
+        # this file
+        mkdir -p "$TMPDIR/stranded-yaml" "$TMPDIR/stranded-yml"
+        printf '# the rule of the row (docs/no-such-record.%s)\n' md \
+          >"$TMPDIR/stranded-yaml/stranded.yaml"
+        printf '# the rule of the row (docs/no-such-record.%s)\n' md \
+          >"$TMPDIR/stranded-yml/stranded.yml"
+        if sweep_citations "$TMPDIR/stranded-yaml" >/dev/null; then
+          echo "FAIL self-test: the citation sweep passed a stranded yaml citation" >&2
+          exit 1
+        fi
+        if sweep_citations "$TMPDIR/stranded-yml" >/dev/null; then
+          echo "FAIL self-test: the citation sweep passed a stranded yml citation" >&2
+          exit 1
+        fi
         for f in docs/*.md; do
           grep -q "$f" AGENTS.md || { echo "unlisted: $f"; missing=1; }
         done
