@@ -122,8 +122,9 @@ def session_progress(branch: str) -> float:
 
 
 def resume_uuid(branch: str) -> str:
-    """The UUID that a worker or nudge leg of this branch resumes, or "". A
-    record exists only after a spawn of the branch returned its envelope
+    """The UUID that a worker, nudge, or refinement leg of this branch
+    resumes, or "". A record exists only after a spawn of the branch
+    returned its envelope
     (issue #524). A record of a windowed leg resumes nothing: a resumed
     session keeps its launch flags. The waiting mode of a windowed launch
     would hang an unattended leg that the owner does not watch. A record

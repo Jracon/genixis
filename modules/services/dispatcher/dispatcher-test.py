@@ -3644,10 +3644,10 @@ windowed_route_rows()
 # the continuation legs of a branch resume the recorded session of the
 # branch (issue #524): the envelope of every spawn records the transcript
 # uuid of its session in sessions.json, the record survives the release of
-# the in-flight entry, and the next worker or nudge spawn on the branch
-# passes --resume with that uuid beside the resumed brief. A reviewer
-# spawn, a windowed spawn, and a record without a live transcript resume
-# nothing: that leg starts fresh with the full brief
+# the in-flight entry, and the next worker, nudge, or refinement spawn
+# on the branch passes --resume with that uuid beside the resumed brief.
+# A reviewer spawn, a windowed spawn, and a record without a live
+# transcript resume nothing: that leg starts fresh with the full brief
 def session_resume_rows() -> None:
     """The rows of the session resume of a branch."""
     global scenario
