@@ -3652,13 +3652,6 @@ def session_resume_rows() -> None:
     """The rows of the session resume of a branch."""
     global scenario
 
-    # the continuation legs of a branch resume the recorded session of the
-    # branch (issue #524): the envelope of every spawn records the transcript
-    # uuid of its session in sessions.json, the record survives the release of
-    # the in-flight entry, and the next worker or nudge spawn on the branch
-    # passes --resume with that uuid beside the resumed brief. A reviewer
-    # spawn, a windowed spawn, and a record without a live transcript resume
-    # nothing: that leg starts fresh with the full brief
     clear_spool()
     scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
     scenario["issues"]["150"] = {"index": 150, "body": ready_body(), "comments": []}
