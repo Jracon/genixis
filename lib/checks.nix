@@ -689,6 +689,133 @@ in
       resolve "$ref" ${toString surfaces}
     '';
 
+  # the store-path gate of the dispatcher package (issue 811, the reviewer
+  # finding of pull request 810): the package ships through one runCommand
+  # that copies each module by name into its store path
+  # (modules/services/dispatcher/dispatcher.nix, the dispatcherSources
+  # block), and the file list of that block is maintained by hand. A module
+  # that lacks its cp line reaches no store path, and the other checks of
+  # this file read the source tree, so the deployed units alone break, at
+  # import time, on the host that rebuilds. The check reads the deployed
+  # command of the dispatcher-poll unit of the evaluated services host, the
+  # evaluated-tree read of leg-units, and the command names dispatcher.py
+  # inside the built dispatcherSources path, so the build of the check
+  # realizes the path that the units run. The expected file set is the
+  # import closure of dispatcher.py over the source directory: dispatcher.py
+  # and each sibling that an import line reaches at any indent, because the
+  # circular-import discipline of the corpus binds several siblings at the
+  # end of a module body. The harness files of the directory stay out by
+  # construction, because no module of the program imports them:
+  # dispatcher-test.py, sandbox-probe.py, and leg-run.py, which ships
+  # through its own store path of the sandbox tier
+  # (modules/services/sandbox-tier.nix). The comparison is set equality in
+  # both directions: a missing cp line reddens the gate as a file that the
+  # store path misses, and a cp line for a module outside the closure
+  # reddens it as a stranger, so the store path of the program holds the
+  # program alone. Three fixtures prove the teeth, the drift fixture
+  # pattern of the format rows: the listing of the built path minus one
+  # file yields the missing finding, the listing plus one stranger yields
+  # the stranger finding, and a fixture tree of three files closes over the
+  # two files that its imports reach, so neither a directory listing nor a
+  # silent walk passes. The walk reads no syntax tree, so an import line
+  # inside a docstring counts as an import, and that over-approximation can
+  # only add a file, which reddens the gate as a missing file
+  dispatcher-sources =
+    let
+      servicesHost = self.nixosConfigurations.services.config;
+      # the deployed command of the dispatcher-poll unit: the option of
+      # the unit holds a list, and the string inside it carries the store
+      # paths of the python3 of the units and of the dispatcher package
+      execStart =
+        builtins.head
+          servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll".Service.ExecStart;
+    in
+    check "dispatcher-sources" [ pkgs.python3 ] ''
+      set -eu
+      python3 - "${self}/modules/services/dispatcher" "${execStart}" <<'PY'
+      import os
+      import re
+      import sys
+      import tempfile
+
+      source_dir, command = sys.argv[1], sys.argv[2]
+
+      # the store path of the dispatcher package: the deployed command
+      # names dispatcher.py inside it
+      sources = None
+      for token in command.split():
+          if token.endswith("/dispatcher.py"):
+              sources = os.path.dirname(token)
+      if sources is None or not sources.startswith("/nix/store/"):
+          sys.exit("the deployed command names no dispatcher.py of a store path: " + command)
+
+      # the program of one directory: dispatcher.py and each sibling that
+      # an import line reaches
+      def closure_of(directory):
+          names = {n for n in os.listdir(directory) if n.endswith(".py")}
+          import_line = re.compile(r"(?m)^[ \t]*(?:from|import)[ \t]+([A-Za-z_][A-Za-z0-9_]*)")
+          closure = set()
+          stack = ["dispatcher.py"]
+          while stack:
+              name = stack.pop()
+              if name in closure:
+                  continue
+              closure.add(name)
+              with open(os.path.join(directory, name), encoding="utf-8") as handle:
+                  body = handle.read()
+              for module in import_line.findall(body):
+                  sibling = module + ".py"
+                  if sibling in names and sibling not in closure:
+                      stack.append(sibling)
+          return closure
+
+      # the findings of one comparison: a file of the program that the
+      # store path misses, and a file of the store path that the program
+      # does not reach
+      def findings(expected, actual):
+          out = []
+          for name in sorted(expected - actual):
+              out.append("missing from the store path: " + name)
+          for name in sorted(actual - expected):
+              out.append("shipped outside the program: " + name)
+          return out
+
+      expected = closure_of(source_dir)
+      actual = set(os.listdir(sources))
+
+      # the teeth of the comparison, the drift fixture pattern of the
+      # format rows: the listing of the built path minus one file yields
+      # the missing finding, and the listing plus one stranger yields the
+      # stranger finding
+      dropped = sorted(actual)[0]
+      if "missing from the store path: " + dropped not in findings(expected, actual - {dropped}):
+          sys.exit("FAIL self-test: the comparison passed a dropped cp line")
+      stranger = "stranger.py"
+      if "shipped outside the program: " + stranger not in findings(expected, actual | {stranger}):
+          sys.exit("FAIL self-test: the comparison passed a stranger file")
+
+      # the teeth of the walk: a fixture tree of three files, where
+      # dispatcher.py imports helper.py and no module imports lone.py,
+      # closes over the two files alone
+      fixture = tempfile.mkdtemp()
+      for name, body in (
+          ("dispatcher.py", "import helper\n"),
+          ("helper.py", "VALUE = 1\n"),
+          ("lone.py", "VALUE = 2\n"),
+      ):
+          with open(os.path.join(fixture, name), "w", encoding="utf-8") as handle:
+              handle.write(body)
+      if closure_of(fixture) != {"dispatcher.py", "helper.py"}:
+          sys.exit("FAIL self-test: the walk closed the fixture tree wrong")
+
+      bad = findings(expected, actual)
+      for line in bad:
+          print("FAIL " + line, file=sys.stderr)
+      if bad:
+          sys.exit(1)
+      PY
+    '';
+
   # the wire-contract gate of the sandbox tier units (issue 607): the tier
   # module authors the leg template pairs and the polkit delegation, one pair
   # per dispatcher instance of lib/dispatcher-instances.nix, the dispatcher
