@@ -8,7 +8,7 @@ also reads the source of dispatcher.nix, to check the gate environment that
 the units give a spawned leg. Every check prints one line. The exit status
 is 0 when every check passes.
 
-The stubs stand in a temporary directory and read their behaviour from
+The stubs stand in a temporary directory and read their behavior from
 environment variables, so this harness writes nothing outside its
 temporary directory and talks to no network address except loopback.
 

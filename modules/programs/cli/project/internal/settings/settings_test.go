@@ -142,7 +142,7 @@ func TestShQuoting(t *testing.T) {
 }
 
 // A plan env key that repeats a marker keeps its first position and takes
-// the marker's value, which is jq's deep-merge behaviour.
+// the marker's value, which is jq's deep-merge behavior.
 func TestRepeatedEnvKeyTakesLaterValueInPlace(t *testing.T) {
 	plan := &Plan{
 		Env: []EnvPair{
