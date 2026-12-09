@@ -1055,9 +1055,9 @@ def queue_refinement_issue(delivery: str, number: int) -> None:
     """Queue the refinement leg for one rough-status edge of a person (issue
     631). The refinement leg works the brief of the issue on any content, so
     the readiness gate does not run for that spawn. The gate keeps its place
-    before every worker start, whatever the label says. The spawn names the
-    verified trunk like a worker spawn, and the tool applies a base to a new
-    branch alone, so the state of the branch needs no read here.
+    before every plain worker start, whatever the label says. The spawn names
+    the verified trunk like a worker spawn, and the tool applies a base to a
+    new branch alone, so the state of the branch needs no read here.
     """
     enqueue(
         delivery,
