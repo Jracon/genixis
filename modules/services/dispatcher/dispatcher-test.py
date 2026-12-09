@@ -3508,7 +3508,8 @@ def windowed_route_rows() -> None:
         and "wait for the answer of the person" not in spawned["argv"][-1]
         and "comment on the issue that you are blocked" in spawned["argv"][-1]
         and "ask your question in this session" not in spawned["argv"][-1]
-        and "Post no park comment" not in spawned["argv"][-1],
+        and "Post no park comment" not in spawned["argv"][-1]
+        and "The readiness gate did not run for this start" not in spawned["argv"][-1],
     )
 
     # the variant follows the issue into the nudge path: the allowlist work can
@@ -3632,6 +3633,58 @@ def windowed_route_rows() -> None:
     check(
         "the reviewer role takes no watched variant",
         code == 2 and prompt == "" and "[watch]" in err,
+    )
+
+    # the watched start runs no readiness gate (issue #851): the gate exists
+    # because a plain leg runs unattended, and a watched leg is not
+    # unattended. A /watch comment on an open issue whose branch holds no
+    # open pull request starts the windowed worker whatever the Readiness
+    # lines hold, and no park comment lands before the session. The prompt of
+    # the leg names the unrun gate and asks each unanswered class in the
+    # session. The plain /loop comment on the same brief keeps the gate and
+    # its park comment
+    clear_spool()
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["132"] = {
+        "index": 132,
+        "body": "## Problem\nThe watcher answers no prompt.\nReadiness A:\n",
+        "comments": [],
+    }
+    write_scenario(scenario)
+    parks = len(park_comments())
+    event_rules.handle_payload(
+        "issue_comment", comment_event(132, "/watch", labels=[]), "win-7"
+    )
+    spool = events()
+    check(
+        "a /watch comment on an unready brief queues the windowed worker event "
+        "and posts no park comment",
+        spool.get("win-7.json", {}).get("kind") == "worker"
+        and spool["win-7.json"]["branch"] == "ai/issue-132"
+        and spool["win-7.json"].get("windowed") is True
+        and len(park_comments()) == parks,
+    )
+    spool_mod.sweep()
+    spawned = spawns()[-1]
+    check(
+        "the windowed worker of an unready brief names the unrun gate and asks "
+        "the classes in the session",
+        spawned["argv"][2] == "ai/issue-132"
+        and spawned["argv"][spawned["argv"].index("--permission-mode") + 1] == "default"
+        and "The readiness gate did not run for this start" in spawned["argv"][-1]
+        and "Ask one question in this session for each class" in spawned["argv"][-1]
+        and "tea issues edit 132 --description-file .scratch/brief.md"
+        in spawned["argv"][-1]
+        and "provenance mark" in spawned["argv"][-1],
+    )
+    inflight_mod.release_entity(132)  # the closing comment of the win-7 windowed worker
+    loop_comment(132, "work it", delivery="win-8")
+    check(
+        "a /loop comment on the same unready brief still parks and queues no leg",
+        len(events()) == 0
+        and len(park_comments()) == parks + 1
+        and "132" in park_comments()[-1]
+        and "A (reference and product)" in park_comments()[-1],
     )
 
 
@@ -4360,6 +4413,26 @@ def held_thread_rows() -> None:
         in tea_calls(),
     )
     clear_spool()
+
+    # the plain continuation of a stopped thread keeps the gate (issue #851):
+    # the needs-owner path is a plain start, so an unready brief parks it and
+    # queues no leg, the same rule as the plain /loop comment
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["98"] = {
+        "index": 98,
+        "body": "## Problem\nNo readiness lines.\n",
+    }
+    write_scenario(scenario)
+    parks = len(park_comments())
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(98, "the cause is resolved, go on", labels=["needs-owner"]),
+        "held-3",
+    )
+    check(
+        "a plain comment on a needs-owner issue with an unready brief parks it",
+        len(events()) == 0 and len(park_comments()) == parks + 1,
+    )
     scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
     scenario["pulls_list"] = [{"index": 215, "head": {"ref": "ai/issue-96"}}]
     scenario["pulls"]["215"] = {"head": {"ref": "ai/issue-96"}, "body": "Closes #96"}

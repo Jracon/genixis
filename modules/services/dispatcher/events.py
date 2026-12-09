@@ -3,7 +3,7 @@ sit before a spawn.
 
 This module turns one verified forge delivery into zero or one queued
 event, routes the status edges and the comment classes, runs the readiness
-gate before a worker start, and holds the breed bound of the ruled
+gate before a plain worker start, and holds the breed bound of the ruled
 agent-chained starts. The routers of the loop call each other in cycles,
 so the names this module borrows from its siblings bind at the end of the
 module body, after every definition, and every call resolves at call time.
@@ -954,7 +954,10 @@ def queue_issue_leg(
     (issue #110). The worker leg serves a branch that holds no open pull
     request: the worker prompt tells the leg to open one, and the readiness
     gate runs first, so an issue whose brief answers no class is parked and
-    queues nothing. The nudge leg continues the open pull request of the
+    queues nothing. A windowed start (issue #851) runs no gate: a person
+    watches the session of the leg, so its prompt asks each unanswered class
+    in the session, and the start queues whatever the Readiness lines hold.
+    The nudge leg continues the open pull request of the
     branch, because the forge refuses a second pull request on one branch.
     nudge_cause builds the opening sentence of the nudge prompt from the
     issue number and the pull request number. Returns True when a leg was
@@ -963,7 +966,7 @@ def queue_issue_leg(
     branch = WORKER_BRANCH.format(n=number)
     linked, head = open_ai_pull_on_branch(branch)
     if linked is None:
-        if not readiness_gate(number):
+        if not windowed and not readiness_gate(number):
             return False
         return enqueue(
             delivery,
