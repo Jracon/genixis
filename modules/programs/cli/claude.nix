@@ -7,9 +7,9 @@
 
 let
   # merged into ~/.claude/settings.json on each switch: routine read-only commands and local git writes
-  # that every project needs, the bare qmd index commands of a fresh checkout, the compile probe and
-  # the soft reset repair of the loop legs, actions that no agent may take, and the forge hook;
-  # projects add their own build, push and forge rules
+  # that every project needs, the bare qmd index commands of a fresh checkout, the compile probe, the
+  # soft reset repair of the loop legs, the tier env probe of the loop legs, actions that no agent may
+  # take, and the forge hook; projects add their own build, push and forge rules
   permissions = pkgs.writeText "claude-permissions.json" (
     builtins.toJSON {
       allow = [
@@ -65,6 +65,11 @@ let
         "Bash(hunk session review*)"
         "Bash(jq *)"
         "Bash(mkdocs serve*)"
+        # the env probe of the tier: the rule names one variable (issue 803).
+        # The tier sets that variable to a cache path, so the rule reads no
+        # token, and the bound of issue 509 holds. A project layer holds the
+        # rule for each other variable.
+        "Bash(printenv CARGO_HOME)"
         "Bash(project add *)"
         "Bash(project clean*)"
         "Bash(project close*)"
