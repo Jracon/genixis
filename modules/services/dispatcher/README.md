@@ -1096,7 +1096,11 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
 
 1. Read the entity: `tea issues N --comments`, `tea pulls N`, `tea comments list N`.
 2. Print the prompt of a leg: `python3 modules/services/dispatcher/dispatcher.py prompt
-   worker N`, run from a checkout of this repository. Use `prompt nudge N` or
+   worker N`, run from a checkout of this repository. For another instance, set
+   `DISPATCHER_REPO` and `DISPATCHER_PROJECT` to the values of its entry in
+   `lib/dispatcher-instances.nix`. The command writes one line to stderr that
+   names the repository and the clone that it read (issue 767). A run of the
+   wrong instance stays visible. Use `prompt nudge N` or
    `prompt reviewer N` with a pull request number instead. Use `prompt worker N
    watch` for the brief of a windowed leg (issues #470 and #525). The command renders the
    entity payload into the prompt, names the time of the read, and starts no leg
@@ -1130,15 +1134,28 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
    a leg). `project open dev@services:genixis` shows that session, and its
    status bar lists the window of each leg.
 6. See the state of the loop: `cat ~/.local/state/dispatcher/inflight.json` and
-   `project list genixis`.
+   `project list genixis`. Another instance holds its file at
+   `~/.local/state/dispatcher-<name>/inflight.json`, as the State section names.
 7. Release a held entry: `python3 modules/services/dispatcher/dispatcher.py release
-   ai/issue-N`, run from a checkout of this repository. The command frees the
+   ai/issue-N`, run from a checkout of this repository. For another instance, set
+   `DISPATCHER_STATE_DIR` to `$HOME/.local/state/dispatcher-<name>`, the state
+   directory that the State section names. Each answer of
+   the command names the state directory that it read (issue 767). A run of the
+   wrong instance stays visible. The command frees the
    in-flight entry of the branch at once and stops the session of its leg,
    whatever the session does. A queued event of the branch runs on the next sweep
    pass. Use it when a leg crashed with no comment, or after a stop of a
    misbehaving leg by hand: `claude stop` alone frees no entry, and before this
    step an owner who stopped a leg locked its entity until the TTL (issue #605).
    The command starts no leg, comments on nothing, and wakes nothing.
+
+Each step above that reads the state of the loop acts on one instance
+(issue 767). A command that names no instance acts on the first one, because the
+code defaults of the program equal the values of the first entry. Name the
+instance of a program step through the env entries of its units. The values come
+from the entry of the instance in `lib/dispatcher-instances.nix`. The answer or
+the stderr line of the command names the state directory or the repository that
+it read. A run of the wrong instance stays visible.
 
 ## Security notes
 

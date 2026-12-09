@@ -1028,8 +1028,17 @@ def print_prompt(
     ride the command line of the spawning shell, so the spawner writes it
     under .scratch/ of the checkout that runs the spawn and passes the file.
     A render or a write that fails answers 1, and the hand spawner sees the
-    failure, not a broken brief.
+    failure, not a broken brief. The command writes one line to stderr that
+    names the repository and the clone that the reads targeted (issue 767).
+    A hand run that names no instance targets the first one, so the name
+    keeps a wrong-instance run visible. The brief alone stays on stdout,
+    so the hand route and the looped route keep the same brief shape.
     """
+    print(
+        f"the reads of this prompt targeted the repository {REPO} and the "
+        f"clone at {main_clone()}",
+        file=sys.stderr,
+    )
     text = render_prompt(kind, entity, windowed)
     if text is None:
         return 1
