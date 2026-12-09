@@ -2089,6 +2089,16 @@ def run_prompt(*args: str):
     return code, out.getvalue(), err.getvalue()
 
 
+def prompt_naming_line() -> str:
+    """The stderr line that names the targets of one prompt command (issue 767):
+    the repository of the entity reads and the clone of the trunk selection.
+    """
+    return (
+        f"the reads of this prompt targeted the repository {common.REPO} "
+        f"and the clone at {spawning.main_clone()}\n"
+    )
+
+
 def no_stamp(text: str) -> str:
     """Replace every time stamp of a text with one placeholder, so a row compares stable output."""
     return re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", "<time>", text)
@@ -2145,7 +2155,6 @@ def prompt_command_rows() -> None:
     check(
         "the prompt command prints the worker prompt with the payload at its end",
         code == 0
-        and err == ""
         and "Work issue 86" in printed
         and "branch ai/issue-86" in printed
         and "Entity payload, read at 2" in printed
@@ -2153,6 +2162,15 @@ def prompt_command_rows() -> None:
         and "hand spawn this" in printed
         and "first entity read of this leg" in printed
         and printed.endswith("End of the entity payload.\n"),
+    )
+
+    # issue 767: the prompt names the repository and the clone that its reads
+    # targeted, so a hand run that names no instance stays visible. The name
+    # goes to stderr alone, so stdout keeps the brief, and the parity of the
+    # hand brief and the looped brief holds
+    check(
+        "the prompt command names the repository and the clone that it read",
+        err == prompt_naming_line(),
     )
 
     code, prompt, _ = run_prompt("nudge", "410")
@@ -2251,7 +2269,7 @@ def prompt_file_rows() -> None:
     check(
         "the prompt command writes the brief to the named file and names the spawn flag",
         code == 0
-        and err == ""
+        and err == prompt_naming_line()
         and printed
         == f"wrote the brief to {brief_file}\npass --prompt-file {brief_file} to project spawn\n"
         and no_stamp(written) == no_stamp(plain)
@@ -2262,7 +2280,7 @@ def prompt_file_rows() -> None:
     check(
         "the watch word and a file write the windowed brief into the file",
         code == 0
-        and err == ""
+        and err == prompt_naming_line()
         and no_stamp(Path(brief_file).read_text(encoding="utf-8"))
         == no_stamp(windowed_text),
     )
@@ -2299,7 +2317,8 @@ def prompt_gate_rows() -> None:
     # rule of the skill. The constants of the module are read at import time,
     # so the harness loads the program a second time under the repository of a
     # produced project, with the same stubs and the same state directory: the
-    # prompt entry point writes to stdout alone
+    # prompt entry point keeps the brief on stdout alone, and its stderr names
+    # the repository and the clone that it read (issue 767)
     saved_repo = os.environ.get("DISPATCHER_REPO")
     saved_project = os.environ["DISPATCHER_PROJECT"]
     os.environ["DISPATCHER_REPO"] = "jracon/Minecraft_Recomposed"
@@ -2340,11 +2359,18 @@ def prompt_gate_rows() -> None:
     # and nudge prompt carries, whatever the served repository is
     flake_sentence = "run nix fmt before each commit when the project is a Nix flake"
 
+    # the naming line of the produced instance names its own repository and
+    # its own clone (issue 767), the values of the env pair above
+    produced_naming = (
+        "the reads of this prompt targeted the repository "
+        "jracon/Minecraft_Recomposed "
+        f"and the clone at {Path.home()}/projects/minecraft_recomposed/main\n"
+    )
     code, produced_worker, err = run_produced_prompt("worker", "86")
     check(
         "the worker prompt of a produced project names no gate command of genixis",
         code == 0
-        and err == ""
+        and err == produced_naming
         and "branch ai/issue-86" in produced_worker
         and "nix fmt -- --ci" not in produced_worker
         and "nix flake check" not in produced_worker
@@ -2849,7 +2875,7 @@ def status_label_rows() -> None:
     check(
         "the prompt command prints the refinement brief with the payload at its end",
         code == 0
-        and err == ""
+        and err == prompt_naming_line()
         and "Work issue 141" in printed
         and "branch ai/issue-141" in printed
         and "refine the brief" in printed
@@ -3614,7 +3640,7 @@ def windowed_route_rows() -> None:
     check(
         "the prompt command prints the windowed worker brief",
         code == 0
-        and err == ""
+        and err == prompt_naming_line()
         and "wait for the answer of the person" in printed
         and "ask your question in this session" in printed
         and "Post no park comment on the issue while you wait" in printed,
@@ -4687,7 +4713,7 @@ def trunk_rows() -> None:
     check(
         "the prompt command prints the trunk sentences of a hand spawn",
         code == 0
-        and err == ""
+        and err == prompt_naming_line()
         and "serving trunk of this leg is 1.0.0/native/trunk" in printed
         and "tea pulls create --base 1.0.0/native/trunk" in printed,
     )
@@ -5104,6 +5130,14 @@ def crash_release_rows() -> None:
         and len([call for call in tea_calls() if call[:2] == ["comments", "add"]])
         == comments_before,
     )
+    # issue 767: both answers of the release command name the state directory
+    # that it read, so a hand run that names no instance stays visible. The
+    # harness state directory stands for the directory of a second instance,
+    # because the command reads it through DISPATCHER_STATE_DIR alone
+    check(
+        "the release answer of a freed entry names the state directory it read",
+        f"in the state directory {state}" in out.getvalue(),
+    )
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = dispatcher.main(["dispatcher.py", "release", "ai/issue-64"])
@@ -5112,6 +5146,10 @@ def crash_release_rows() -> None:
         code == 1
         and "no in-flight entry" in out.getvalue()
         and len(spawns()) == spawns_before,
+    )
+    check(
+        "the release answer of a free branch names the state directory it read",
+        f"in the state directory {state}" in out.getvalue(),
     )
     os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
 

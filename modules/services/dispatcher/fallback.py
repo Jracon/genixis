@@ -17,6 +17,7 @@ import time
 from common import (
     AGENT_LOGIN,
     REPO,
+    STATE_DIR,
     TEA,
     as_int,
     init_state,
@@ -411,16 +412,22 @@ def release_branch(branch: str) -> int:
     reads only the comment of the agent login. A queued event of the branch
     runs on the next sweep pass. The command starts no leg and reads no
     forge entity, so it works whatever the harness and the forge answer.
+    Both answers name the state directory that the command read (issue
+    767). A hand run that names no instance targets the first one, so the
+    name keeps a wrong-instance run visible.
     """
     entry = inflight().get(branch)
     if not isinstance(entry, dict):
-        print(f"no in-flight entry holds the branch {branch}")
+        print(
+            f"no in-flight entry holds the branch {branch} in the state "
+            f"directory {STATE_DIR}"
+        )
         return 1
     release_inflight(branch)
     print(
-        f"released the entry of {branch}: the session "
-        f"{entry.get('session_id') or entry.get('session')} stopped, and a "
-        "queued event of the branch runs on the next sweep pass"
+        f"released the entry of {branch} in the state directory {STATE_DIR}: "
+        f"the session {entry.get('session_id') or entry.get('session')} stopped, "
+        "and a queued event of the branch runs on the next sweep pass"
     )
     return 0
 
