@@ -1585,7 +1585,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
     pull request (`tea pulls create --base <trunk>`), and the worker and
     nudge prompts name `origin/<trunk>` as the branch that the catch-up merge
     pulls. A selection that equals the default branch of the clone keeps the
-    single-trunk shape of the prompts, whatever the set names. The sweep
+    single-trunk shape of the prompts, whatever the set names. The read of
+    the default branch resolves through `origin/HEAD` alone, and it can
+    answer nothing: a failed read, or a clone whose `origin/HEAD` names no
+    branch. The selection can then be the default branch, so the trunk
+    sentences name the failed read instead of claiming a difference that
+    the clone did not prove (issue 792), and every action of the leg keeps
+    naming the selection: the spawn base flag, the pull request base, and
+    the catch-up target. The sweep
     fetches the clone and verifies each named trunk before a
     spawn (rule 4). A trunk that no remote ref holds fails the event loudly.
     The retired shape was one knob, `DISPATCHER_TRUNK`, one trunk per
