@@ -1204,6 +1204,37 @@ def stop_retry_unit(unit: str, branch: str) -> None:
             )
 
 
+def stop_failed_agent(unit: str, branch: str) -> None:
+    """Stop the agent instance of one branch when the agent phase of its
+    spawn fails (issue 684). The failure return sits before the retry
+    loop, so no teardown of the spawn runs on this path. The instance
+    that the phase started stays active, and the leftover agent holds no
+    key, because the phase that loads the key is the phase that failed.
+    The next spawn of the branch clears the instance with the pre-spawn
+    stop. But a branch whose event moved to `failed/` starts no next
+    spawn on its own, so the idle instance can outlive the failure by
+    days. A unit that never started answers the stop with success, so
+    one call covers each cause of the phase.
+    """
+    try:
+        result = subprocess.run(
+            [SYSTEMCTL_BIN, "stop", unit],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("agent stop of %s failed: %s", branch, err)
+    else:
+        if result.returncode != 0:
+            log.warning(
+                "agent stop of %s answered %s, so the instance of the "
+                "failed phase stays active until the next spawn of the branch",
+                branch,
+                result.returncode,
+            )
+
+
 def spawn_tier_leg(
     spawn_args: list[str], runtime: LegRuntime, branch: str
 ) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str]:
@@ -1240,6 +1271,11 @@ def spawn_tier_leg(
     clear_spawn_envelopes(runtime, branch)
     agent_cause = start_leg_agent(agent_unit, runtime)
     if agent_cause:
+        # the failed agent phase leaves the instance that it started
+        # active, because the return sits before every teardown of the
+        # spawn. The stop ends the instance before the failure comment
+        # (issue 684).
+        stop_failed_agent(agent_unit, branch)
         return 1, None, None, agent_cause
     units = [agent_unit]
     # the request file of the spawn: the argv runs as the user the template

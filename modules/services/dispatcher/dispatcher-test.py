@@ -5964,7 +5964,9 @@ def sandbox_tier_rows() -> None:
     write_scenario(scenario)
 
     # the agent unit start: the start of the leg-agent instance answers
-    # failure, so the spawn answers no envelope and no request runs
+    # failure, so the spawn answers no envelope and no request runs. The
+    # stop of the failure return also covers this cause, and it answers a
+    # unit that never started (issue 684)
     (root / "systemctl-start-deny.txt").write_text(
         "leg-agent-genixistest@ai-issue-720\n", encoding="utf-8"
     )
@@ -5981,8 +5983,8 @@ def sandbox_tier_rows() -> None:
     ]
     agent_body = " ".join(agent_comments[0][3:]) if agent_comments else ""
     check(
-        "a tier spawn whose agent unit start fails names the phase and its error line on the entity",
-        len(agent_calls) == 2
+        "a tier spawn whose agent unit start fails names the phase and its error line on the entity and stops the agent instance",
+        len(agent_calls) == 3
         and agent_calls[0][:3]
         == [
             "stop",
@@ -5990,6 +5992,7 @@ def sandbox_tier_rows() -> None:
             "leg-agent-genixistest@ai-issue-720",
         ]
         and agent_calls[1] == ["start", "leg-agent-genixistest@ai-issue-720"]
+        and agent_calls[2] == ["stop", "leg-agent-genixistest@ai-issue-720"]
         and len(spawns()) == agent_spawns_before
         and len(agent_comments) == 1
         and agent_comments[0][2] == "720"
@@ -6002,7 +6005,9 @@ def sandbox_tier_rows() -> None:
     (root / "systemctl-start-deny.txt").write_text("", encoding="utf-8")
 
     # the ssh-add handshake: the ssh-add binary is missing, so the key load
-    # raises before the agent answers, and the start of the leg unit never runs
+    # raises before the agent answers, and the start of the leg unit never
+    # runs. The stop of the failure return ends the agent instance that the
+    # phase started, before the failure comment (issue 684)
     setattr(runtime, "SSH_ADD_BIN", str(stubs / "ssh-add-missing"))
     ssh_calls_before = len(read_log(systemctl_log))
     ssh_comments_before = len(
@@ -6016,9 +6021,10 @@ def sandbox_tier_rows() -> None:
     ]
     ssh_body = " ".join(ssh_comments[0][3:]) if ssh_comments else ""
     check(
-        "a tier spawn whose ssh-add fails names the ssh-add handshake and its error line on the entity",
-        len(ssh_calls) == 2
+        "a tier spawn whose ssh-add fails names the ssh-add handshake and its error line on the entity and stops the agent instance",
+        len(ssh_calls) == 3
         and ssh_calls[1] == ["start", "leg-agent-genixistest@ai-issue-721"]
+        and ssh_calls[2] == ["stop", "leg-agent-genixistest@ai-issue-721"]
         and len(ssh_comments) == 1
         and ssh_comments[0][2] == "721"
         and "The ssh-add handshake failed" in ssh_body
