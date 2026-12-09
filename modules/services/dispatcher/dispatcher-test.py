@@ -4620,6 +4620,7 @@ def trunk_rows() -> None:
                 "174": {"index": 174, "body": ready_body()},
                 "175": {"index": 175, "body": ready_body()},
                 "176": {"index": 176, "body": ready_body()},
+                "177": {"index": 177, "body": ready_body()},
             },
             "pulls_list": [],
             "pulls": {},
@@ -4847,6 +4848,38 @@ def trunk_rows() -> None:
     )
     os.environ.pop("DISPATCHER_TEST_GIT_ORIGIN_HEAD")
     loop_comment(172, "the fallback row ended", sender=AGENT, delivery="trunk-10r")
+
+    # a named trunk set on a clone whose origin/HEAD answers nothing (issue
+    # 792): the selection can be the default branch of the repository, the
+    # Minecraft_Recomposed shape of machine decision 30, so the trunk
+    # sentences name the failed read and claim no difference that the clone
+    # did not prove. Every action of the prompt keeps naming the trunk: the
+    # spawn base, the pull request base, and the catch-up target
+    write_git_config(
+        {
+            "project.trunks": ["1.0.0/native/trunk", "1.0.0/jarmod/trunk"],
+            "branch.ai/issue-177.projectBase": ["1.0.0/jarmod/trunk"],
+        }
+    )
+    os.environ["DISPATCHER_TEST_GIT_ORIGIN_HEAD"] = ""
+    loop_comment(177, "work with no origin head", delivery="trunk-11")
+    spool_mod.sweep()
+    unread = spawns()[-1]
+    unread_text = unread["argv"][-1]
+    check(
+        "a named trunk set on a clone with no origin/HEAD names the failed read, not a false difference",
+        unread["argv"][2] == "ai/issue-177"
+        and "The serving trunk of this leg is 1.0.0/jarmod/trunk" in unread_text
+        and "origin/1.0.0/jarmod/trunk" in unread_text
+        and "tea pulls create --base 1.0.0/jarmod/trunk" in unread_text
+        and "answered nothing" in unread_text
+        and "not the default branch" not in unread_text
+        and unread["argv"][unread["argv"].index("--verified-trunk") + 1]
+        == "1.0.0/jarmod/trunk",
+    )
+    os.environ.pop("DISPATCHER_TEST_GIT_ORIGIN_HEAD")
+    loop_comment(177, "the no-head row ended", sender=AGENT, delivery="trunk-11r")
+    write_git_config({})
 
 
 trunk_rows()

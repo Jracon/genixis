@@ -251,11 +251,12 @@ def verify_trunks(trunks: list[str]) -> str:
     return ""
 
 
-def default_branch() -> str:
-    """The default branch that origin/HEAD names in the clone, or the empty
-    string when the read answers nothing. The sweep fetched the clone
-    before the spawns of its pass (rule 4, refresh_clone), so the ref the
-    read resolves through is current.
+def default_branch() -> str | None:
+    """The default branch that origin/HEAD names in the clone, or None when
+    the read answers nothing: a failed read, or a clone whose origin/HEAD
+    names no branch. The sweep fetched the clone before the spawns of its
+    pass (rule 4, refresh_clone), so the ref the read resolves through is
+    current.
     """
     try:
         result = subprocess.run(
@@ -266,23 +267,31 @@ def default_branch() -> str:
             timeout=FETCH_TIMEOUT,
         )
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return None
     if result.returncode != 0:
-        return ""
-    return result.stdout.strip().removeprefix("origin/")
+        return None
+    return result.stdout.strip().removeprefix("origin/") or None
 
 
-def named_trunk(selection: str) -> str:
-    """The selection of a leg as the prompts name it (issue 640): empty when
-    the selection equals the default branch of the clone. A project can
-    name its default branch beside other trunks, and a leg selected on it
-    opens its pull request against the default branch and catches up
-    against it, so its prompts keep the single-trunk shape, whatever the
-    set names.
+def named_trunk(selection: str) -> tuple[str, bool]:
+    """The selection of a leg as the prompts name it (issues 640 and 792):
+    the trunk of the prompts, and whether the read of the default branch of
+    the clone answered nothing. The trunk is empty when the selection
+    equals the default branch of the clone. A project can name its default
+    branch beside other trunks, and a leg selected on it opens its pull
+    request against the default branch and catches up against it, so its
+    prompts keep the single-trunk shape, whatever the set names. The read
+    of the default branch can answer nothing, and the selection can then
+    be the default branch, so the flag rules the trunk sentences: they name
+    the failed read, and they claim no difference that the clone did not
+    prove.
     """
-    if not selection or selection == default_branch():
-        return ""
-    return selection
+    if not selection:
+        return "", False
+    default = default_branch()
+    if selection == default:
+        return "", False
+    return selection, default is None
 
 
 def report_stale_base(kind: str, entity: int, branch: str, trunks: list[str]) -> None:
@@ -517,20 +526,30 @@ def resume_note(resume: str, changed: str) -> str:
     )
 
 
-def trunk_sentences(trunk: str) -> str:
-    """The sentences that name the trunk of one leg when it differs from the
-    default branch of the repository (issues #571 and 640). The catch-up
-    merge of the worker role pulls the selected trunk, so the leg must know
-    the name. A project that names no trunk, and a selection that equals
-    the default branch of the clone, keep the single-trunk shape of the
-    skill.
+def trunk_sentences(trunk: tuple[str, bool]) -> str:
+    """The sentences that name the trunk of one leg beside the default branch
+    of the repository (issues #571 and 640). The catch-up merge of the
+    worker role pulls the selected trunk, so the leg must know the name. A
+    project that names no trunk, and a selection that equals the default
+    branch of the clone, keep the single-trunk shape of the skill. A clone
+    whose read of the default branch answered nothing cannot prove a
+    difference, so its sentences name the failed read and claim none
+    (issue 792): every action of the leg keeps naming the trunk.
     """
-    if not trunk:
+    name, default_unknown = trunk
+    if not name:
         return ""
+    if default_unknown:
+        return (
+            f"The serving trunk of this leg is {name}. The read of the default "
+            "branch of the clone answered nothing, so this trunk can be the "
+            "default branch of the repository. "
+            f"The catch-up merge of step 4 of the worker role pulls origin/{name}. "
+        )
     return (
-        f"The serving trunk of this leg is {trunk}, not the default branch "
+        f"The serving trunk of this leg is {name}, not the default branch "
         "of the repository. "
-        f"The catch-up merge of step 4 of the worker role pulls origin/{trunk}. "
+        f"The catch-up merge of step 4 of the worker role pulls origin/{name}. "
     )
 
 
@@ -622,14 +641,15 @@ def worker_prompt(
     payload: dict,
     windowed: bool = False,
     resume: str = "",
-    trunk: str = "",
+    trunk: tuple[str, bool] = ("", False),
 ) -> str:
     """The brief of a worker leg: the entity source, the worker role rules, and the payload tail."""
     source = issue_source(entity, payload, resume)
+    name, _ = trunk
     pull_base = (
-        f"Open the pull request against the serving trunk {trunk} with "
-        f"tea pulls create --base {trunk}. "
-        if trunk
+        f"Open the pull request against the serving trunk {name} with "
+        f"tea pulls create --base {name}. "
+        if name
         else "Open the pull request against the default branch with tea pulls create. "
     )
     return (
@@ -816,7 +836,7 @@ def nudge_prompt(
     payload: dict,
     windowed: bool = False,
     resume: str = "",
-    trunk: str = "",
+    trunk: tuple[str, bool] = ("", False),
 ) -> str:
     """The brief of a nudge leg: the cause, the entity source of the pull request, and the nudge rules."""
     cause = cause or f"A person asked for more work on pull request {entity}. "
@@ -1013,7 +1033,7 @@ def build_worker_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The worker row of the prompt table: the worker brief and the worker plan."""
     return (
@@ -1030,7 +1050,7 @@ def build_nudge_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The nudge row of the prompt table: the nudge brief and the worker plan."""
     return (
@@ -1047,7 +1067,7 @@ def build_refinement_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The refinement row of the prompt table: the refinement brief and the
     worker plan.
@@ -1063,7 +1083,7 @@ def build_research_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The research row of the prompt table: the research brief and the worker plan."""
     return research_prompt(entity, branch, payload, cause), WORKER_PLAN
@@ -1077,7 +1097,7 @@ def build_research_review_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The research-review row of the prompt table: the review brief and the
     worker plan.
@@ -1093,7 +1113,7 @@ def build_reviewer_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The reviewer row of the prompt table: the review brief and the
     reviewer plan.
