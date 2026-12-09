@@ -124,7 +124,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
 | `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released, and the sessions of their legs stop. A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
 | `issue_comment` | The issue is closed. | Ignored. |
-| `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes. | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. |
+| `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
 | `issue_comment` | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. |
 | `issue_comment` | An open issue that holds the `needs-owner` label, and a plain comment of a person: the loop stopped the thread, and the prose continues it (issue #525). | Worker leg, or nudge leg by the branch state, through the same branch-state rule as a command comment. The same comment resets the wake bound and removes the label. |
 | `issue_comment` | An open issue that holds the ask status, and a plain comment of a person: the prose is the answer that the ask status names (issue 631, machine decision 36). | Refinement continuation leg on `ai/issue-N`, with a cause that names the answers of the thread. An issue that holds both the `needs-owner` mark and a status routes through the row above. |
@@ -161,7 +161,10 @@ of the protocol (issue #566).
 The gate runs inside `queue_gated_issue`, before the worker event is queued, so the
 webhook path and the poll fallback share it. It reads the body of the issue with one
 `tea` call. A nudge leg, a reviewer leg, and a red-gate nudge run no gate: they continue
-work that a ready brief started.
+work that a ready brief started. A watched start runs no gate either (issue #851): a
+person watches the session of the leg, so the start is not unattended, and the prompt
+of the leg asks each unanswered class in the session (see The windowed route of
+allowlist work).
 
 1. An issue that answers every class queues the worker leg.
 2. An issue with a missing class, or with a not-applicable that names no answerer, is
@@ -211,8 +214,8 @@ on the webhook page; until the ticks exist, the poll fallback carries the edges 
 
 A person sets a status; the change is an edge. The rough status starts the refinement
 leg on any issue content, and no readiness check runs for that spawn; the gate keeps
-its place before every worker start, whatever the label says (issue #356, L2). The
-ready status runs the same path as a `/loop` comment: the branch-state rule picks the
+its place before every plain worker start, whatever the label says (issue #356, L2).
+The ready status runs the same path as a `/loop` comment: the branch-state rule picks the
 worker or the nudge, and the readiness gate runs before the worker event is queued.
 The ask status, the report label, and `status/verified` trigger nothing as a set. The
 write of the report label
@@ -333,7 +336,7 @@ shape has these properties:
    new loop start. When the owner ends the session with no answer, the park comment
    lands. The comment holds the three parts of the park discipline of the factory
    skill. The rule binds the windowed leg alone. A plain leg parks on its entity,
-   and the readiness gate parks before any session exists.
+   and the readiness gate parks a plain start before any session exists.
 6. Each answer of the owner to a question of the leg follows the route of the
    factory skill (issue #563). The answer reaches the forge entity word for word.
    An answer of a permission prompt does not reach the forge entity. The leg
@@ -342,6 +345,21 @@ shape has these properties:
    answer of the owner against that comment. No leg reads a transcript of the
    harness, in any scope. The register record
    `docs/adr/window-session-words-ride-the-forge.md` carries the ruling.
+7. The watched worker start runs no readiness gate (issue #851). The gate exists
+   because a plain leg runs unattended, and a watched leg is not unattended. The
+   start queues the windowed worker whatever the Readiness lines hold, and no
+   park comment lands before the session. The prompt of the leg names the unrun
+   gate: before the leg works the issue, it asks one question in the session for
+   each Readiness class that holds no answer, it waits for the typed answer of
+   the owner, and it folds each answer into its Readiness line in the body of
+   the issue under the ownership rule of the refinement role: `tea issues edit
+   <n> --description-file .scratch/brief.md` when the login of the session wrote
+   the issue, and one comment with the drafted lines otherwise. The typed
+   answers ride the forge under the provenance rule of item 6. When the owner
+   ends the session with no answer, the park comment of item 5 lands. The
+   windowed nudge leg keeps no readiness ask, because it continues work that a
+   ready brief started. The register record
+   `docs/adr/watched-start-runs-no-readiness-gate.md` carries the ruling.
 
 The pane of the view window runs `claude attach` on the session of the leg. The owner
 watches the work there and types the answer of each prompt into the same pane.
@@ -1465,8 +1483,12 @@ The phase text leaves these open. The brief of the pull request repeats them.
     the same prompt.
     The leg asks its park question in the session and posts no park comment
     while it waits. A session that ends with no answer falls back to the park
-    comment. The plain prompts, the park discipline of a plain leg, and the
-    readiness gate change nothing. No status edge carries the windowed
+    comment. The plain prompts and the park discipline of a plain leg change
+    nothing. The watched worker start runs no readiness gate (issue 851): the
+    start is not unattended. The prompt of the leg asks each unanswered class
+    in the session, and the leg folds the typed answers into the body of the
+    issue under the ownership rule of the refinement role. The answers ride
+    the provenance rule of issue 563. No status edge carries the windowed
     variant: a label names no permission mode, so the windowed start stays
     the watch command alone (issue 631).
 27. The wake command of issue #525 rides the final comment of a released leg,

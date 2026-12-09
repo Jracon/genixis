@@ -643,7 +643,16 @@ def worker_prompt(
     resume: str = "",
     trunk: tuple[str, bool] = ("", False),
 ) -> str:
-    """The brief of a worker leg: the entity source, the worker role rules, and the payload tail."""
+    """The brief of a worker leg: the entity source, the worker role rules, and the payload tail.
+
+    A windowed brief carries the readiness ask (issue #851): the watched
+    start ran no readiness gate, because a person watches the session, so
+    the brief names the unrun gate and rules that the leg asks each
+    unanswered class in the session, waits for the typed answer, and folds
+    the answer into the body of the issue under the ownership rule of the
+    refinement role. The wait and its fallback ride the windowed park rule
+    of prompt_stop: an unanswered class is a class that always parks.
+    """
     source = issue_source(entity, payload, resume)
     name, _ = trunk
     pull_base = (
@@ -652,10 +661,26 @@ def worker_prompt(
         if name
         else "Open the pull request against the default branch with tea pulls create. "
     )
+    windowed_readiness = (
+        "The readiness gate did not run for this start, because a person watches this "
+        "session. An unanswered Readiness class is a class that always parks. "
+        "Ask one question in this session for each class A to F of the body of the "
+        "issue that holds no answer, and for each not-applicable that names no "
+        "answerer, before you work the issue. "
+        "Fold each typed answer into its Readiness line in the body of the issue "
+        f"with: tea issues edit {entity} --description-file .scratch/brief.md, when "
+        "the login of this session wrote the issue. "
+        "Post the drafted lines in a comment on the issue otherwise. "
+        "Post the typed answers word for word as a comment on the issue in the same "
+        "run, with the provenance mark as the first line of that comment. "
+        if windowed
+        else ""
+    )
     return (
         f"You are a worker leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
         f"Work issue {entity} of this repository. "
         + source
+        + windowed_readiness
         + "Follow the factory skill, role worker. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "

@@ -32,14 +32,20 @@ windowed leg that meets a decision of a class that always parks asks its questio
 in the session. It waits for the typed answer of the owner and posts no park
 comment while it waits. The answer continues the leg on the same branch, with no
 new loop start. When the owner ends the session with no answer, the park comment
-lands with the three parts of the park discipline. Each answer of the owner to a
+lands with the three parts of the park discipline. The exception also rules the
+watched start of the worker role (issue #851): the watched start runs no readiness
+gate. Before the leg works the issue, it asks one question in the session for each
+Readiness class that holds no answer. It folds each typed answer into its Readiness
+line in the body of the issue, under the ownership rule of the refinement role.
+Each answer of the owner to a
 question of the leg also reaches the forge entity (issue #563). An answer of a
 permission prompt does not reach the forge entity. The leg posts the answers
 word for word as a comment on its entity in the same run. The first line of the
 comment is the provenance mark, in the shape `Owner words of the windowed run of
 <date>.` A review verifies the quoted answer of the owner against that comment.
 No leg reads a transcript of the harness, in any scope. The record of the ruling
-is `docs/adr/window-session-words-ride-the-forge.md`.
+is `docs/adr/window-session-words-ride-the-forge.md`, and the record of the unrun
+gate is `docs/adr/watched-start-runs-no-readiness-gate.md`.
 
 The final comment of a leg can wake one other leg (issue #525). The word `/wake`
 as the first word of the final comment of a leg wakes the continuation that the
@@ -134,7 +140,9 @@ seeded line for class C.
 
 The readiness gate of the dispatcher verifies the answers before a worker leg starts. An
 issue that lacks an answer, or holds a not-applicable without its answerer, is parked:
-the dispatcher posts one comment that names the classes, and no leg starts.
+the dispatcher posts one comment that names the classes, and no leg starts. The watched
+start of the worker role runs no gate (issue #851): the windowed leg asks the unanswered
+classes in the session, and the typed answers fill the Readiness lines.
 
 The charter layer: the product-level answers of a project live frozen in one document of
 the project, its charter. An issue links to the charter for these answers instead of
