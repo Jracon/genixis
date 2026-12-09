@@ -1001,9 +1001,12 @@ in
   # flake source with its bundled dictionary, so a typo in the docs
   # tree or in a comment fails the gate. The ignore list and the skip
   # list live in lib/codespellrc, pinned, the pattern of
-  # lib/yamllint.yaml
+  # lib/yamllint.yaml. The first dictionary flag keeps the builtin
+  # set, and the second adds the British spellings of
+  # lib/codespell-dict.txt, which the gate rejects beside its
+  # builtins
   codespell = check "codespell" [ pkgs.codespell ] ''
-    codespell --config ${./codespellrc} ${self}
+    codespell --config ${./codespellrc} --dictionary - --dictionary ${./codespell-dict.txt} ${self}
   '';
 
   # an input age is a signal, not a failure: the scheduled update renews the

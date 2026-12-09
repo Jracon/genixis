@@ -36,7 +36,7 @@ Origin of this repository is a self-hosted Forgejo server (`git+https://forgejo.
 - `git rm` with one or more paths removes tracked files of the worktree. Its allowlist holds no rule for `rm`.
 - `git config branch.NAME.projectBase` reads the projectBase entry of a branch. Convention 1 of the forgejo skill uses the entry as the base of a pull request.
 - `git config --get-all forge.humanLabels` reads the human-only labels of the repository. The Human-only labels section of the forgejo skill names the form.
-- `claude -p --settings .scratch/*` starts a nested print-mode session, for a probe of the settings behaviour. Write the settings file under `.scratch/` of the worktree, and name the path relative to the worktree root. Put the commands of the probe in a command file under `.scratch/`, and name that file in the prompt. The nested session runs each line of the file as one command. No probe names a command in prompt prose. A background session runs its probe in a worktree: the isolation guard blocks its `.scratch/` writes in the main checkout (docs/agent-context.md).
+- `claude -p --settings .scratch/*` starts a nested print-mode session, for a probe of the settings behavior. Write the settings file under `.scratch/` of the worktree, and name the path relative to the worktree root. Put the commands of the probe in a command file under `.scratch/`, and name that file in the prompt. The nested session runs each line of the file as one command. No probe names a command in prompt prose. A background session runs its probe in a worktree: the isolation guard blocks its `.scratch/` writes in the main checkout (docs/agent-context.md).
 - `mkdocs serve` at the root of a checkout serves the docs tree on localhost, with Mermaid diagrams rendered. The default bind answers a browser on the same host only. docs/cli.md holds the viewer rules. The user layer allows `mkdocs serve`.
 - The `hunk session` verbs read and annotate a live diff review session: `list`, `get`, `context`, `review`, `navigate`, `reload`, `comment add`, `comment apply`, `comment list`, `highlight add`, and `highlight clear`. The user layer allows each session verb. The destructive verbs (`comment rm`, `comment clear`, `daemon restart`, `feedback`) and the TUI commands (`diff`, `show`) hold no rule, so each call of them stops at a prompt. The hunk-review skill holds the command forms.
 - The qmd index rules and the zat command form sit in the search skill, beside the search procedure.
@@ -114,8 +114,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope
 - **Summary:** lowercase, imperative, no trailing period. A whole subject line holds at most 72 characters.
 - **Types:**
   a. `feat` — a new capability: a service, program, host, user, or option.
-  b. `fix` — a correction of wrong or unsafe behaviour.
-  c. `refactor` — a restructuring with no behaviour change (ideally identical derivations).
+  b. `fix` — a correction of wrong or unsafe behavior.
+  c. `refactor` — a restructuring with no behavior change (ideally identical derivations).
   d. `style` — `nix fmt` or layout-only changes.
   e. `chore` — dependency and lock bumps, removals, housekeeping.
   f. `ci` — `.forgejo/workflows/`.

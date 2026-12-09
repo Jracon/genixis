@@ -91,7 +91,7 @@ func pullBehind(path string) {
 
 // tmux runs one tmux command and returns trimmed stdout. The tmux binary is
 // called directly, which is what `command tmux` did in the fish function:
-// on Darwin the interactive tmux function would add -N, and that behaviour
+// on Darwin the interactive tmux function would add -N, and that behavior
 // belongs to interactive use only.
 func tmux(args ...string) (string, error) {
 	cmd := exec.Command("tmux", args...)

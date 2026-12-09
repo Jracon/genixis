@@ -10,7 +10,13 @@
 # fixture of a deliberate misspelling: the identity test resolves the
 # profile name "reviwer" to prove that a typo fails the resolve
 # (identity_test.go), and a misspelling outside quotes stays a finding.
+# The dictionary file lib/codespell-dict.txt holds the British
+# spellings that the gate rejects beside the builtin dictionary: the
+# owner ruled the behavior spelling on issue 822, and lib/checks.nix
+# passes the file with a second dictionary flag. The skip list holds
+# the dictionary file beside the lock and the encrypted files, because
+# it carries word data, no prose.
 [codespell]
-skip = flake.lock,*.age
+skip = flake.lock,*.age,codespell-dict.txt
 ignore-words-list = atLeast,enew,ADN
 ignore-regex = "reviwer"
