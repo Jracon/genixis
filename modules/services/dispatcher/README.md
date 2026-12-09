@@ -705,7 +705,10 @@ a labeled entity as on any other.
    a defect in the dispatcher. Every other failure comments on the entity and stops.
    A failure before the envelope names the phase that failed and its error line in
    the comment (issue 621): the agent unit start, the ssh-add handshake, the leg
-   unit start job, and the spawn itself. An event that dies by exception moves to
+   unit start job, and the spawn itself. A failure of the agent phase stops the
+   agent instance before the comment (issue 684). The failed phase loaded no push
+   key, and a branch whose event moved to `failed/` starts no next spawn that
+   would clear the instance. An event that dies by exception moves to
    `failed/` and comments on the entity with the phase that raised and the error
    line.
 6. The reviewer branch is not created with `--from`. A `--from` spawn would record the
