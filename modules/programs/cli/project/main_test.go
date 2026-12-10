@@ -1922,6 +1922,9 @@ exit 0
 	t.Setenv("WEZTERM_UNIX_SOCKET", "")
 	t.Setenv("PROJECT_GUI_SOCKET", "")
 	t.Setenv("PROJECT_REMOTE_ARGV", "")
+	// the socket lookup of the window layer names no GUI of the machine
+	// that runs the tests: the runtime dir holds no wezterm directory here
+	t.Setenv("XDG_RUNTIME_DIR", bin)
 	t.Setenv("FAKE_TMUX_LOG", filepath.Join(bin, "tmux.log"))
 	t.Setenv("FAKE_TMUX_ANSWERS", filepath.Join(bin, "answers"))
 	t.Setenv("FAKE_TMUX_PANES", filepath.Join(bin, "panes"))
@@ -2004,7 +2007,7 @@ func (s *scratch) fakeEnv(t *testing.T) string {
 	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_ENV_LOG"
 case "$*" in
-*" cli list --format json"*)
+*" cli --no-auto-start list --format json"*)
 	printf '[{"pane_id":9,"tab_id":1,"window_id":1,"tab_title":"fresh","window_title":"no window"}]'
 	;;
 *" spawn "*)
