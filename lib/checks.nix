@@ -997,16 +997,34 @@ in
       ${builtins.concatStringsSep "\n" (map pairGate dispatcherInstances)}
     '';
 
-  # the spell gate of the tree: codespell sweeps the files of the
-  # flake source with its bundled dictionary, so a typo in the docs
-  # tree or in a comment fails the gate. The ignore list and the skip
-  # list live in lib/codespellrc, pinned, the pattern of
-  # lib/yamllint.yaml. The first dictionary flag keeps the builtin
-  # set, and the second adds the British spellings of
-  # lib/codespell-dict.txt, which the gate rejects beside its
-  # builtins
-  codespell = check "codespell" [ pkgs.codespell ] ''
-    codespell --config ${./codespellrc} --dictionary - --dictionary ${./codespell-dict.txt} ${self}
+  # the spell gate of the tree: typos sweeps the files of the flake source
+  # with its builtin dictionary and its dialect data, so a typo in the docs
+  # tree or in a comment fails the gate, and the locale en-us rejects the
+  # British spellings of the ruling of issue 822 with no hand-grown
+  # dictionary. The locale, the exclude list, and the exceptions live in
+  # typos.toml at the root, pinned, the pattern of .stylua.toml: the tool
+  # searches the parents of each scanned file for typos.toml, so one config
+  # file serves the gate and a hand run inside a checkout. Two probe
+  # fixtures prove the teeth, the drift fixture pattern of the format rows:
+  # the hidden British row fails through the locale of the config copy and
+  # through the hidden posture that sweeps .forgejo, and the misspelling
+  # fails through the builtin dictionary
+  typos = check "typos" [ pkgs.typos ] ''
+    set -eu
+    probe=$TMPDIR/probe
+    mkdir -p "$probe/.hidden"
+    cp ${self}/typos.toml "$probe/typos.toml"
+    printf 'the colour of the band\n' >"$probe/.hidden/british.md"
+    if typos "$probe" >/dev/null; then
+      echo "FAIL self-test: typos reports no finding on the hidden British probe" >&2
+      exit 1
+    fi
+    printf 'the band recieves the arrow\n' >"$probe/misspelling.md"
+    if typos "$probe/misspelling.md" >/dev/null; then
+      echo "FAIL self-test: typos reports no finding on the misspelling probe" >&2
+      exit 1
+    fi
+    typos ${self}
   '';
 
   # an input age is a signal, not a failure: the scheduled update renews the
