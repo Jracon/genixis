@@ -341,7 +341,7 @@ in
       # the transient prompt of fish 4.1 (docs/terminal-aesthetic.md): before
       # fish runs a command, it re-renders the prompt with a final-rendering
       # argument, and that rendering prints the character alone in its status
-      # colour. Home Manager writes this init before the starship integration,
+      # color. Home Manager writes this init before the starship integration,
       # so the starship init runs here first and the wrapper copies the prompt
       # it defined; the copy keeps its timing handlers for the command
       # duration. __genixis_restore puts the exit status back, because starship

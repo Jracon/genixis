@@ -94,7 +94,7 @@ COMPOSITION_SUFFIX = "/composition"
 
 OWNER_REPO = re.compile(r"^[^/\s:]+/[^/\s:]+$")
 
-# the colour sequences that tea writes into a pipe also, for example in `tea --version`
+# the color sequences that tea writes into a pipe also, for example in `tea --version`
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 # the exit codes of the vendored table that the wrapper emits (modules/programs/cli/project/internal/spec)

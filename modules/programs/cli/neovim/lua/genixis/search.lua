@@ -52,7 +52,7 @@ local function parseRg(lines, entries)
   end
 end
 
--- parseQmd reads the plain result blocks of qmd (a pipe, so no TTY colours):
+-- parseQmd reads the plain result blocks of qmd (a pipe, so no TTY colors):
 -- each block opens with `path:line #docid`, holds a `Title:` line, and ends
 -- before the next block
 local function parseQmd(lines, entries)

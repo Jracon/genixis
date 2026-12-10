@@ -7,7 +7,7 @@ branch `feat/x`, the trunk branch `ui/trunk`, the projectBase branches `area/com
 human-only labels `status/verified`, `needs/human`, and `blocked`. A stub `tea` on PATH shows the pull requests in
 PULLS, the issues in ISSUES, and the login `claude-bot` for `tea whoami`. The stub prints the output that tea 0.16.0
 prints: a blank line, then the login line with padding. The value of STUB_WHOAMI changes the output: `legacy` prints
-the plain login line that older tea prints, `styled` wraps the login line in ANSI colours, `nohash` prints no login
+the plain login line that older tea prints, `styled` wraps the login line in ANSI colors, `nohash` prints no login
 line, and `broken` fails. The script feeds each command to the hook and compares the answer. The hook delegates each
 tea, gh, and git push command to the wrapper, so the same cases prove the identical answers through the wrapper. The
 cases in WRAP_CASES and WRAP_RUN_CASES drive the wrapper command itself: check-permissions over each verb class, the
@@ -571,7 +571,7 @@ CASES_WHOAMI_LEGACY = [
     ("tea pulls edit 45 --description d", "allow"),
 ]
 
-# the login read also removes the ANSI colours of a login line; each case runs with STUB_WHOAMI=styled
+# the login read also removes the ANSI colors of a login line; each case runs with STUB_WHOAMI=styled
 CASES_WHOAMI_STYLED = [
     ("tea issues edit 41 --description d", "allow"),
     ("tea pulls edit 45 --description-file .scratch/body.md", "allow"),

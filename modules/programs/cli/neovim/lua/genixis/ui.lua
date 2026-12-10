@@ -1,4 +1,4 @@
--- 'background' comes from the terminal (WezTerm follows the OS appearance), so the colourscheme
+-- 'background' comes from the terminal (WezTerm follows the OS appearance), so the colorscheme
 -- re-reads it whenever it changes, e.g. `:set background=light`
 vim.api.nvim_create_autocmd("OptionSet", {
   pattern = "background",
@@ -34,7 +34,7 @@ end
 vim.o.tabline = "%!v:lua.genixis_tabline()"
 
 -- the statusline, one line under the tabline's rules: theme groups only, no hex value here.
--- The mode carries the signature colour (through the Title group), the diagnostics count in
+-- The mode carries the signature color (through the Title group), the diagnostics count in
 -- plain words, and the branch and the position sit right-aligned
 vim.api.nvim_set_hl(0, "GenixisMode", { link = "Title" })
 

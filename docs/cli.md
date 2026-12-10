@@ -37,7 +37,7 @@ Fish integration turns on once, for every program, through `home.shell.enableFis
 
 ## Abbreviations and Aliases
 
-Abbreviations of fish expand at an interactive prompt only (fish.nix, shellAbbrs): `b` to yazi, `dl` to delta, `g` to zoxide, `iss` to gh issue list, `json` to jq, `l` to fd, `lg` to lazygit, `monitor` to bottom, `prc` to gh pr checkout, `prs` to gh pr list, `r` to bat. Two carry a gate: `ld` to lazydocker where the tool is installed, and `open` to xdg-open on a graphical desktop. Prefer an abbreviation to an alias, and shadow no command of the system: `history`, `help`, `diff`, `git`, `top`, and the macOS `open` stay untouched. Alias `cat` runs bat, a drop-in that keeps the name, and the directory words `ls`, `ll`, `la`, `lt` come from eza. bat and eza colour by auto only, so piped output stays plain.
+Abbreviations of fish expand at an interactive prompt only (fish.nix, shellAbbrs): `b` to yazi, `dl` to delta, `g` to zoxide, `iss` to gh issue list, `json` to jq, `l` to fd, `lg` to lazygit, `monitor` to bottom, `prc` to gh pr checkout, `prs` to gh pr list, `r` to bat. Two carry a gate: `ld` to lazydocker where the tool is installed, and `open` to xdg-open on a graphical desktop. Prefer an abbreviation to an alias, and shadow no command of the system: `history`, `help`, `diff`, `git`, `top`, and the macOS `open` stay untouched. Alias `cat` runs bat, a drop-in that keeps the name, and the directory words `ls`, `ll`, `la`, `lt` come from eza. bat and eza color by auto only, so piped output stays plain.
 
 ## Packages Without a Command
 
