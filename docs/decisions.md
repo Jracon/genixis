@@ -61,6 +61,7 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-11-29 - fielded-record-layout: A fielded layout for the register records
 - 2026-12-04 - comment-register-by-function: The comment register follows the function of the sentence
 - 2026-12-08 - watched-start-runs-no-readiness-gate: The watched start runs no readiness gate
+- 2026-12-11 - overlay-tier-per-leg: The overlay tier bounds the writes of each leg
 
 ## Rejected
 
