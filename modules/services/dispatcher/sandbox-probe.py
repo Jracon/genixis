@@ -326,9 +326,12 @@ def probe_checkout_overlay():
         if "-" not in fields or fields[4] != root:
             continue
         separator = fields.index("-")
+        # the tokens after the separator, in the order of proc(5): the file
+        # system type, the mount source, then the super options, so the
+        # upperdir option sits two tokens past the type
         if fields[separator + 1] != "overlay":
             continue
-        for option in fields[separator + 2].split(","):
+        for option in fields[separator + 3].split(","):
             if option.startswith("upperdir="):
                 upper = option.partition("=")[2]
     layer_root = os.path.join(HOME, ".cache", "leg-overlay")
