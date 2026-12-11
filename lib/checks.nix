@@ -835,7 +835,13 @@ in
   # read-only agenix token bind under /run/user (ProtectHome=tmpfs hides the
   # target, and the plans check of the first tier run after the rebuild of
   # 2026-11-21 12:47 died on the dangling link), the request executor in
-  # ExecStart, and the append output paths of the spawn streams. Each unit
+  # ExecStart, the append output paths of the spawn streams, and the overlay
+  # mounts of issue 827: the capability bound and the @mount filter entry
+  # that the privileged mount lines need, the ExecStartPre line that mounts
+  # the overlay with an upperdir in the layer tree of the cache carve-out,
+  # and the ExecStartPre bind that rebinds the leg state over the overlay,
+  # because the shared state of the dispatcher and the leg must stay
+  # writable through the copy-on-write view. Each unit
   # must carry one finite MemoryHigh bound and one finite MemoryMax bound,
   # because the units run on the system manager and the user-slice cap of
   # the spawn-storm layers bounds no leg (issue 672). The agent unit must
@@ -846,14 +852,14 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the six fixtures over every
+  # regex. The gate runs the guards and the seven fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Six fixtures prove the teeth: a symbolic
+  # the list is by construction. Seven fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
-  # bound, and a leg unit with MemoryMax at infinity, the live state of the
-  # incident of issue 672
+  # bound, a leg unit with MemoryMax at infinity, the live state of the
+  # incident of issue 672, and a leg unit whose overlay mounts are gone
   leg-units =
     let
       servicesHost = self.nixosConfigurations.services.config;
@@ -917,6 +923,11 @@ in
             echo "FAIL self-test: the probe passed an infinite memory bound (${inst.name})" >&2
             exit 1
           fi
+          sed -e '/mount -t overlay/d' ${units.legUnit} >"$TMPDIR/${inst.name}-unmounted.service"
+          if probe "$TMPDIR/${inst.name}-unmounted.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that mounts no overlay (${inst.name})" >&2
+            exit 1
+          fi
           probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
         '';
     in
@@ -953,9 +964,33 @@ in
               "leg-run.py",
               "spawn.out",
               "spawn.err",
+              "CapabilityBoundingSet=CAP_SYS_ADMIN",
+              "@mount",
           ):
               if name not in unit:
                   sys.exit(f"the leg unit names no {name}")
+          # the overlay tier (issue 827): the leg unit mounts its
+          # copy-on-write layer over the project root through privileged
+          # ExecStartPre lines, and the layer tree sits in the cache
+          # carve-out, so a unit that mounts no overlay, or one whose
+          # upperdir names no layer tree, fails the gate before a rebuild
+          # gives a leg the shared tree to write
+          if not any(
+              line.startswith("ExecStartPre=")
+              and "mount -t overlay" in line
+              and "upperdir=" in line
+              and "/.cache/leg-overlay/" in line
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit mounts no overlay over the project root")
+          if not any(
+              line.startswith("ExecStartPre=")
+              and "mount --bind" in line
+              and "/.claude-legs/" in line
+              and "%i" in line
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit rebinds no leg state over the overlay")
           if not any(
               line.startswith("BindReadOnlyPaths=")
               and "/run/user/" in line
