@@ -14,7 +14,7 @@
   };
 
   nix = {
-    # automatically optimise the Nix store and enable automatic garbage collection
+    # automatically optimize the Nix store and enable automatic garbage collection
     gc.automatic = true;
     optimise.automatic = true;
     # enable the Nix command line tool and flakes

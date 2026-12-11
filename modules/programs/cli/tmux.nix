@@ -6,7 +6,7 @@
 }:
 
 let
-  # ANSI colour names, so the status bar follows the terminal's active scheme (dark or light)
+  # ANSI color names, so the status bar follows the terminal's active scheme (dark or light)
   accent = config.genixis.palette.colors.signatureAnsi;
   # the powerline glyphs of the window cells, from the one list of the
   # shared glyphs (lib/glyphs.nix, docs/terminal-aesthetic.md): the hard
@@ -112,10 +112,11 @@ in
       disableConfirmationPrompt = true;
       escapeTime = 10; # long delays make Esc lag in nvim
       extraConfig = ''
-        # 24-bit colour from the outer terminal, plus the extkeys entry below. A full set
+        # 24-bit color from the outer terminal, plus the extkeys entry below. A full set
         # with the stock defaults of tmux 3.8, not an append: the activation hook above
         # re-sources this file at every switch, and an append would grow the list at each
-        # re-source (issue #191)
+        # re-source (issue #191). ccolour is a feature name of tmux itself, so it keeps
+        # the upstream spelling
         set -g terminal-features "xterm*:clipboard:ccolour:cstyle:focus:title,screen*:title,rxvt*:ignorefkeys,*:RGB,xterm*:extkeys"
         # let nvim and remote shells set the system clipboard (OSC 52)
         set -g set-clipboard on
@@ -156,7 +157,7 @@ in
         set-hook -g client-attached 'run-shell -b "ide-layout #{window_id}"'
         set-hook -g client-resized 'run-shell -b "ide-layout #{window_id}"'
 
-        # colours: the status bar is transparent; `reverse` turns the accent into a block whose text
+        # colors: the status bar is transparent; `reverse` turns the accent into a block whose text
         # is the terminal background, which keeps it legible in dark and light
         set -g message-style "fg=${accent}"
         set -g pane-active-border-style "fg=${accent}"
@@ -170,11 +171,11 @@ in
         # between two cells. The plain cells fill in black with white text: the black
         # slot holds the selection tone of the palette in dark and the near-black
         # foreground in light, and the white slot holds a tone that stays legible on
-        # both fills, where no text colour on the bright black comment tone passed.
+        # both fills, where no text color on the bright black comment tone passed.
         # The current window nests into the band as a segment in the signature
-        # colour, capped with the arrow glyphs of the prompt joins: the opening
-        # cap draws on the fill of the plain neighbour, and the closing cap
-        # draws on the fill of the plain neighbour. The two edges of the band
+        # color, capped with the arrow glyphs of the prompt joins: the opening
+        # cap draws on the fill of the plain neighbor, and the closing cap
+        # draws on the fill of the plain neighbor. The two edges of the band
         # end round instead, as the prompt line does: window 1 opens the band
         # with the round left cap in its own fill, and the last window closes
         # the band with the round right cap in its own fill, both on the
@@ -183,7 +184,7 @@ in
         # finds the first window and against session_windows the last. noreverse on
         # each span cancels the reverse video that window-status-current-style and
         # the activity, bell, and last styles add, so the caps render in the accent
-        # colour and the band stays uniform. Each branch of a conditional holds one
+        # color and the band stays uniform. Each branch of a conditional holds one
         # attribute, because a comma inside a branch would split the branch
         set -g window-status-current-format "#[fg=${accent},noreverse,bg=black]#{?#{==:#{window_index},1},#[bg=default]${capRoundLeft},${capLeft}}#[fg=${accent},bg=default,reverse,bold] #I:#W#{window_flags} #[fg=${accent},noreverse]#{?#{==:#{window_index},#{session_windows}},#[bg=default]${capRoundRight},#[bg=black]${capRight}}"
         set -g window-status-current-style "fg=${accent},reverse,bold"

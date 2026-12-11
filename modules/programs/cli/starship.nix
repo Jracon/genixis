@@ -32,7 +32,7 @@ let
     stashed = "";
     untracked = "";
   };
-  # the os icon marks the machine in the signature colour of the palette
+  # the os icon marks the machine in the signature color of the palette
   # (docs/terminal-aesthetic.md); the ANSI slot holds the palette hue.
   # Starship names the magenta ANSI slot purple and silently drops the name
   # magenta, so the palette value needs the translation
@@ -110,7 +110,7 @@ in
       os = {
         disabled = false;
         # the style key of the os module applies nothing in starship 1.27, so
-        # the signature colour rides inline in the format string
+        # the signature color rides inline in the format string
         format = "[$symbol ](${signature})";
         symbols = {
           Linux = "󰌽";
