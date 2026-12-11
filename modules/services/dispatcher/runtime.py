@@ -4,8 +4,9 @@ Each spawned leg runs inside an instance of the leg-unit template of the
 tier, on the system manager, whose properties the tier module authored
 (modules/services/sandbox-tier.nix). This module builds the per-leg state
 that a sandboxed spawn needs: the harness config directory, the agent
-socket, the ssh transport of the git push, and the teardown that ends the
-sandbox half of a leg after its session stopped.
+socket, the ssh transport of the git push, the overlay layer and the
+shared-tree reconcile of the overlay tier (issue 827), and the teardown
+that ends the sandbox half of a leg after its session stopped.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from common import CLAUDE, PROJECT_DIR, REPO, log
+from common import CLAUDE, GIT, PROJECT_DIR, REPO, log
 from records import InflightEntry, LegRuntime
 
 # the sandbox tier of issue 607 (section S of issue 393): each spawned leg
@@ -56,6 +57,20 @@ LEG_STATE_ROOT = Path(
     os.environ.get(
         "DISPATCHER_LEG_STATE",
         str(Path.home() / "projects" / PROJECT_DIR / ".claude-legs"),
+    )
+)
+# the overlay layer tree of the overlay tier (issue 827): one copy-on-write
+# layer directory per branch, beside the toolchain caches in ~/.cache. The
+# ExecStartPre lines of the leg template mount the upper and work
+# directories of the layer over the project root
+# (modules/services/sandbox-tier.nix, layerTreeOf), so a write of a leg
+# through the view lands in the layer and the host discards the layer when
+# the leg ends. The tree sits in the cache carve-out, so no backup member
+# carries a layer (docs/backups.md) and no new carve-out opens the host
+LAYER_ROOT = Path(
+    os.environ.get(
+        "DISPATCHER_LAYER_ROOT",
+        str(Path.home() / ".cache" / "leg-overlay" / PROJECT_DIR),
     )
 )
 # the hardcoded root of the harness daemon socket dirs (issue 633): the
@@ -192,6 +207,137 @@ def remove_stale_agent_socket(agent_socket: str) -> None:
     it nothing.
     """
     Path(agent_socket).unlink(missing_ok=True)
+
+
+def layer_dir(branch: str) -> Path:
+    """The overlay layer directory of one branch, below the layer root."""
+    return LAYER_ROOT / leg_slug(branch)
+
+
+def leg_unit_active(slug: str) -> bool:
+    """True when the leg unit of one layer directory is active. A read that
+    fails answers active, because the prune that calls it removes the layer
+    of the branch: a wrong inactive would delete the layer of a live leg,
+    and a wrong active keeps a dead layer until the next spawn prunes it.
+    """
+    try:
+        result = subprocess.run(
+            [
+                SYSTEMCTL_BIN,
+                "is-active",
+                "--quiet",
+                f"leg-unit-{PROJECT_UNIT_SEGMENT}@{slug}",
+            ],
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("is-active read of the layer of %s failed: %s", slug, err)
+        return True
+    return result.returncode == 0
+
+
+def prepare_leg_layer(branch: str) -> None:
+    """Rebuild the overlay layer of one branch and reconcile its shared
+    tree, after the pre-spawn stop of the spawn emptied the units of the
+    branch (issue 827). The reconcile first: the overlay of the template
+    covers the project root, so every worktree and every branch ref that a
+    leg writes lives in its layer alone, and the shared tree below the
+    layer stops moving when the tier runs. Two leftovers of the tree then
+    break the next spawn, so the reconcile clears both: a worktree of the
+    branch that the tree still holds makes the worktree claim of the spawn
+    fail on an existing path, and a local branch ref behind the origin ref
+    of the branch makes the push of the leg answer non-fast-forward, so the
+    origin ref wins wherever it holds the newer tip. The layer rebuild
+    second: the fresh upper and work directories start empty, and a layer
+    of a crashed leg that a teardown never removed goes before them,
+    because a non-empty upper would leak the writes of the dead leg into
+    the view of the new one.
+    """
+    reconcile_branch_tree(branch)
+    layer = layer_dir(branch)
+    shutil.rmtree(layer, ignore_errors=True)
+    try:
+        (layer / "upper").mkdir(parents=True, mode=0o700)
+        (layer / "work").mkdir(mode=0o700)
+    except OSError as err:
+        log.warning("layer of %s did not prepare: %s", branch, err)
+    layers = sorted(LAYER_ROOT.glob("*")) if LAYER_ROOT.is_dir() else []
+    for stale in layers:
+        if stale.name != layer.name and not leg_unit_active(stale.name):
+            log.info("prune the layer of the inactive leg %s", stale.name)
+            shutil.rmtree(stale, ignore_errors=True)
+
+
+def reconcile_branch_tree(branch: str) -> None:
+    """Align the shared tree of one branch with the forge, before the spawn
+    of the branch mounts its overlay (issue 827). The tree walks first: a
+    worktree of the branch in the shared tree holds a claim that the
+    in-unit spawn of the overlay tier cannot take, because the worktree
+    claim runs `git worktree add` on a path that exists, so the remove runs
+    whenever the path holds a worktree of the tree. The refs walk second:
+    the origin ref of the branch is the tip that the reviewed pulls moved,
+    and the local ref behind it must follow, or the worktree claim of the
+    spawn checks out the stale tip and the push of the leg answers
+    non-fast-forward. The local ref ahead of the origin ref stays: it holds
+    commits that no push carried, and the spawn continues them, the
+    behavior of the tree before the tier. Every step logs a warning instead
+    of raising, because the unit of the tier fails closed on a tree that
+    the reconcile left broken: the claim of the spawn names the existing
+    path, and the layer mounts over a project root that still answers.
+    """
+    tree = Path(leg_worktree(branch))
+    main = tree.parent / "main"
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [GIT, *args], cwd=main, capture_output=True, text=True, timeout=120
+        )
+
+    if tree.is_dir():
+        removed = git("worktree", "remove", "--force", str(tree))
+        if removed.returncode != 0:
+            log.warning(
+                "worktree remove of %s failed (%s), so the tree path goes directly",
+                tree,
+                (removed.stderr or "").strip()[:200],
+            )
+            shutil.rmtree(tree, ignore_errors=True)
+            pruned = git("worktree", "prune")
+            if pruned.returncode != 0:
+                log.warning(
+                    "worktree prune of %s failed: %s",
+                    main,
+                    (pruned.stderr or "").strip()[:200],
+                )
+    origin_ref = f"refs/remotes/origin/{branch}"
+    local_ref = f"refs/heads/{branch}"
+    if git("rev-parse", "--verify", "--quiet", origin_ref).returncode != 0:
+        return
+    if git("rev-parse", "--verify", "--quiet", local_ref).returncode == 0:
+        ahead = git("merge-base", "--is-ancestor", origin_ref, local_ref)
+        if ahead.returncode == 0:
+            # the local ref holds the origin tip or more: a push carries
+            # the difference, so the spawn continues the local ref
+            return
+    aligned = git("branch", "-f", branch, f"origin/{branch}")
+    if aligned.returncode != 0:
+        log.warning(
+            "branch %s did not align with its origin ref: %s",
+            branch,
+            (aligned.stderr or "").strip()[:200],
+        )
+
+
+def remove_leg_layer(branch: str) -> None:
+    """Remove the overlay layer of one branch, after its leg unit stopped
+    (issue 827). The mount of the layer ends with the mount namespace of
+    the unit, and the files of the layer stay behind in the cache tree, so
+    the removal keeps the disk use of the layer tree bounded: the teardown
+    of every ended leg drops its layer, and the next spawn prunes the
+    layers of crashed legs.
+    """
+    shutil.rmtree(layer_dir(branch), ignore_errors=True)
 
 
 def prepare_leg_runtime(branch: str) -> LegRuntime | None:
@@ -429,10 +575,13 @@ def teardown_leg_runtime(entry: InflightEntry | LegRuntime | None, branch: str) 
     unit, and the agent unit stops with one systemctl call. The daemon stop
     speaks to the supervisor through the host-side link of the socket
     placement (issue 633), so the link goes after the stop, and the stop of
-    the units follows the removal. The entry is the in-flight record of the
-    leg or the runtime of a spawn that never answered, and both carry the
-    config directory and the units. An entry of the code before the tier
-    holds none of the keys, so each step is optional.
+    the units follows the removal. The overlay layer of the branch goes
+    last, after the units: the mount ends with the namespace of the unit,
+    and the removal of the files keeps the disk use of the layer tree
+    bounded (issue 827, see remove_leg_layer). The entry is the in-flight
+    record of the leg or the runtime of a spawn that never answered, and
+    both carry the config directory and the units. An entry of the code
+    before the tier holds none of the keys, so each step is optional.
     """
     config_dir = str((entry or {}).get("config_dir") or "")
     if config_dir:
@@ -459,6 +608,7 @@ def teardown_leg_runtime(entry: InflightEntry | LegRuntime | None, branch: str) 
             )
         except (OSError, subprocess.SubprocessError) as err:
             log.warning("unit stop of %s failed: %s", unit, err)
+    remove_leg_layer(branch)
 
 
 def claude_env(entry: InflightEntry | None) -> dict:

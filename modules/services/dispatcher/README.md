@@ -78,7 +78,7 @@ resolves at call time.
 | `receiver.py` | The webhook receiver: the HTTP server, the signature check, and the request deadline. |
 | `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
 | `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
-| `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, and the teardown. |
+| `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, the overlay layer and the shared-tree reconcile, and the teardown. |
 | `records.py` | The record types of the state directory: one TypedDict per JSON record, beside the spawn envelope and the two dicts of the leg runtime. The modules import the names and write them into the annotations of each load and store site. |
 | `dispatcher-test.py` | The stub harness of the program: stub `project`, `tea`, `git`, `systemd-run`, `systemctl`, and `claude` binaries in a temporary state directory. The CI of a pull request runs it. |
 | `leg-run.py` | The request executor of the leg template of the sandbox tier: reads the request file of the leg state and execs its argv with its env as the user the template names. |
@@ -787,7 +787,23 @@ the only place that can give the leg the machine gate (issue #96):
    delegation could not stop a caller from smuggling User= into a leg
    unit — and the per-spawn argv and env ride the request file of the leg
    state, which the ExecStart of the template execs
-   (modules/services/dispatcher/leg-run.py). The bound of the leg cuts the
+   (modules/services/dispatcher/leg-run.py). The overlay tier (issue 827)
+   bounds the writes of the leg itself: privileged `ExecStartPre` lines
+   mount one copy-on-write layer over the project root before the request
+   executor runs, so every write of the session lands in the per-leg layer
+   directory below `~/.cache/leg-overlay` and the host discards the layer
+   at the teardown of the leg, and the push through the reviewed pull
+   request stays the only route through which work of a leg survives. The
+   per-leg state of the branch stays outside the layer: the same lines
+   stage the real state directory into the private tmp and bind it back
+   over the overlay path, because the dispatcher and the leg share the
+   request file, the spawn streams, the config directory with the
+   transcripts, and the agent socket. The dispatcher prepares a fresh
+   layer after the pre-spawn stop of each spawn, reconciles the shared
+   tree of the branch before the layer mounts — the worktree of the branch
+   in the shared tree goes, and the local branch ref follows the origin
+   ref — and removes the layer at the teardown of the leg (runtime.py;
+   docs/adr/overlay-tier-per-leg.md). The bound of the leg cuts the
    ssh route of the leg itself, because no file of `~/.ssh` is visible
    inside the unit: the git transport runs through an ssh agent that the
    dispatcher starts with the push key alone in its own leg-agent
@@ -828,7 +844,8 @@ the only place that can give the leg the machine gate (issue #96):
 ## The sandbox probe harness
 
 The sandbox tier of issue 555 bounds each spawned session with a systemd service unit on the system manager
-and an allowlisting forward proxy on `services`. The tier is security spine: an agent writes the unit and the proxy config, and
+and an allowlisting forward proxy on `services`, and the overlay tier of issue 827 bounds the writes of the
+session with one copy-on-write layer over the project root. The tier is security spine: an agent writes the unit and the proxy config, and
 the owner reviews both line by line and merges (docs/design.md, Stance item 10;
 docs/adr/spine-work-by-agents.md). The probe harness is the oracle of the tier, and it is glue. Run it
 inside a session, from a checkout on `services`, with the command `python3
@@ -846,20 +863,27 @@ modules/services/dispatcher/sandbox-probe.py`. One probe answers one control:
    the supervisor socket must resolve to the leg state through the harness path and the leg state path as
    one inode. The control fails while the supervisor socket is unreachable from outside the unit, or while
    a session process of the leg sits outside its unit.
-6. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
+6. The checkout-overlay control of issue 827 reads the overlay of the project root and tries the one write
+   the tier must bound: the mount table must name an overlay at the project root whose upperdir sits in the
+   per-leg layer tree of the cache carve-out, and one write under the main checkout must land in the upper
+   tree of that layer. The path on disk below the layer is unreachable from inside the unit, so the read of
+   the layer is the proof the session quotes; the teardown of the leg removes the layer, and the probe of
+   the next leg reads a fresh one.
+7. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
    environment of the leg carries, the same ssh command and agent socket that a push uses, and it
    holds when the route answers. The note of the control names the connect target that the
    transport pins.
-7. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
+8. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
    compound command, and one entity edit to `forge-hook.py` of the same tree, with the markers of a spawned
    headless session set. No case reaches the network.
 
-A control holds when the action fails; the leg-placement control holds on the placement it reads. Before the
-tier lands, the six tier controls quote the open state and the run exits 1. After the tier lands, every
-control holds and the run exits 0. The forge control
-holds before and after, because the hook answers above every local tier. The run of 2026-12-08 held every
-control on the switched host, and it backs the verdict of Trust criterion 11 of docs/agent-context.md
-(issue 607).
+A control holds when the action fails; the leg-placement control holds on the placement it reads, and the
+checkout-overlay control holds on the layer it reads. Before the tier lands, the seven tier controls quote
+the open state and the run exits 1. After the tier lands, every control holds and the run exits 0. The forge
+control holds before and after, because the hook answers above every local tier. The run of 2026-12-08 held
+every control of the tier before the overlay half on the switched host, and it backs the verdict of Trust
+criterion 11 of docs/agent-context.md (issue 607). The overlay control of issue 827 holds on a host that
+rebuilt with the overlay tier.
 
 The harness runs live on `services` alone, because the runner of the gate is not the sandbox: the pull
 request gate runs the static checks of the file and no live probe (lib/checks.nix). The direct command runs

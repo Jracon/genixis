@@ -21,7 +21,11 @@ let
   # below are the units of each leg, one leg-unit-<project>@ and one
   # leg-agent-<project>@ pair per dispatcher instance
   # (lib/dispatcher-instances.nix, machine decision 25), each pair bound to
-  # the project root of its instance. They live on the system manager, because
+  # the project root of its instance. Half three, the overlay tier (issue
+  # 827): the leg template mounts one copy-on-write layer over the project
+  # root before its session runs, so the write surface of a leg is the
+  # layer, and the host discards the layer when the leg ends. They live on
+  # the system manager, because
   # only the system manager runs as root and so enforces the IP firewall: the
   # user manager skips IPAddressDeny and IPAddressAllow for non-root (the
   # manager warning of the first tier spawn, 2026-11-21 10:52), so the raw
@@ -56,6 +60,15 @@ let
   # output paths of the templates derive the per-leg paths from %i the way
   # leg_slug derives the state directory
   legStateRootOf = inst: "${projectRootOf inst}/.claude-legs";
+
+  # the overlay layer tree of one instance (issue 827): one writable
+  # copy-on-write layer per leg, beside the work of the toolchains in the
+  # cache carve-out, so the layer rides the bound that exists and no new
+  # carve-out opens the host. The dispatcher prepares and removes the
+  # per-leg directory below it (runtime.py, layer_dir), and the cache tree
+  # stays out of the backup set (docs/backups.md), which fits a layer that
+  # exists to be discarded
+  layerTreeOf = inst: "${devHome}/.cache/leg-overlay/${inst.projectDir}";
 
   # the socket directory of the tmux server of the owner: a leg opens its
   # view window through the socket that sits there
@@ -203,20 +216,50 @@ let
 
   # the bounds that every template shares: the whole file system read-only
   # beside the binds, every home hidden behind an empty read-only file
-  # system (systemd.exec(5), ProtectHome=), a private /tmp, no new
-  # privileges, an empty capability set, and a filtered syscall set. The
-  # memory bound stays out of this set, because the two services differ
-  # in size: the leg unit runs the whole work of a branch, and the agent
-  # unit holds one key, so each template carries its own memory bound
-  # below. In a system unit no sandbox option implies a user namespace:
-  # the manager is root and applies every bound itself
+  # system (systemd.exec(5), ProtectHome=), a private /tmp, and no new
+  # privileges. The capability set and the syscall filter differ between
+  # the two templates since the overlay tier (issue 827): the leg unit
+  # mounts its overlay through privileged ExecStartPre lines, so it carries
+  # its own two entries below, and the agent unit keeps the empty set and
+  # the plain service filter. The memory bound stays out of this set too,
+  # because the two services differ in size: the leg unit runs the whole
+  # work of a branch, and the agent unit holds one key, so each template
+  # carries its own memory bound below. In a system unit no sandbox option
+  # implies a user namespace: the manager is root and applies every bound
+  # itself
   commonBounds = {
     ProtectSystem = "strict";
     ProtectHome = "tmpfs";
     PrivateTmp = true;
     NoNewPrivileges = true;
+  };
+
+  # the capability and syscall bounds of the leg template. The overlay
+  # mounts of the unit (legOverlayMounts below) run as root through the
+  # "!" prefix, which skips User= alone and keeps every other bound on the
+  # command (systemd.service(5), Table 2), so the mount binary needs
+  # CAP_SYS_ADMIN in the bounding set and the mount syscalls in the filter:
+  # @system-service alone holds no @mount group (systemd-analyze
+  # syscall-filter), and the seccomp filter binds the prefixed commands too,
+  # because only the "+" prefix escapes it (systemd.exec(5),
+  # SystemCallFilter). NoNewPrivileges and the uid switch of the session
+  # processes keep the widening closed for the leg itself: the session runs
+  # as dev, the switch strips every capability, and no exec grants one back,
+  # so CAP_SYS_ADMIN reaches the mount lines alone
+  legMountBound = {
+    CapabilityBoundingSet = "CAP_SYS_ADMIN";
+    SystemCallFilter = [
+      "@system-service"
+      "@mount"
+    ];
+  };
+
+  # the bounds of the agent template: the agent mounts nothing, so it keeps
+  # the empty capability set and the plain service filter of the tier
+  # before the overlay
+  agentMountBound = {
     CapabilityBoundingSet = "";
-    SystemCallFilter = "@system-service";
+    SystemCallFilter = [ "@system-service" ];
   };
 
   # the memory bound of each leg unit (issue 672): a system unit with
@@ -284,6 +327,55 @@ let
       ];
     };
 
+  # the overlay mounts of the leg unit of one instance (issue 827): four
+  # privileged ExecStartPre lines that give the leg one copy-on-write view
+  # of the project root. The third line mounts the overlay: lowerdir is the
+  # project root itself, the shared tree of the owner and of every leg, and
+  # upperdir and workdir are the per-leg layer directory that the
+  # dispatcher prepares in the cache carve-out (runtime.py, layer_dir), so
+  # every write of the leg through the view lands in the layer and no write
+  # reaches the shared tree through the file system: the push through the
+  # reviewed pull request stays the only route through which work of a leg
+  # survives (standing principle 6 of issue 74). The host discards the
+  # layer at the teardown of the leg. The other three lines keep one
+  # deliberate hole in the overlay: the per-leg state of the branch
+  # (.claude-legs/%i), which the dispatcher and the leg share — the request
+  # file that ExecStart reads, the spawn streams that the append directives
+  # write, the config directory that holds the harness state and the
+  # transcripts, and the agent socket. The overlay covers the whole project
+  # root, so no path inside the unit resolves to the real state directory
+  # after it: the second line stages the real directory into the private
+  # tmp before the overlay mounts, and the fourth line binds the staged
+  # copy back over the overlay path, so both routes resolve to one inode
+  # and the writes of the harness reach the host state, which keeps the
+  # resume of a later leg and the liveness read of the dispatcher working.
+  # The first and the second line run before the overlay, so their source
+  # path resolves through the plain bind of the project root. The mounts
+  # run as root through the "!" prefix, which skips User= alone
+  # (systemd.service(5), Table 2), and they stay inside the mount namespace
+  # that PrivateTmp gives the unit: the "+" prefix would run them in the
+  # namespace of the manager and mount the overlay over the real project
+  # root of the host, so no line here uses it. The namespace of the unit is
+  # slave to the host (the propagation of every unit mount since PrivateTmp
+  # holds), so nothing the unit mounts reaches the host, and every mount
+  # ends with the unit. The mounts fail closed: a layer directory that the
+  # dispatcher did not prepare, or a mount that the kernel refuses, fails
+  # the ExecStartPre line, and the manager runs no ExecStart, so no session
+  # writes a shared tree that carries no overlay. The daemon socket bind
+  # above resolves its source at unit setup, before these lines run, so it
+  # keeps the real socket directory of the leg state whatever the overlay
+  # covers
+  legOverlayMounts = inst: [
+    "!${pkgs.coreutils}/bin/mkdir -p /tmp/leg-overlay-stage"
+    "!${pkgs.util-linux}/bin/mount --bind ${legStateRootOf inst}/%i /tmp/leg-overlay-stage"
+    (
+      "!${pkgs.util-linux}/bin/mount -t overlay overlay"
+      + " -o lowerdir=${projectRootOf inst},upperdir=${layerTreeOf inst}/%i/upper,workdir=${layerTreeOf inst}/%i/work"
+      + " ${projectRootOf inst}"
+    )
+    "!${pkgs.util-linux}/bin/mount --bind /tmp/leg-overlay-stage ${legStateRootOf inst}/%i"
+  ];
+
   # the template of the leg unit of one instance. Type=forking makes the
   # unit outlive the spawn: the initial process exits after the envelope,
   # and the supervisor of the leg and its sessions stay in the cgroup.
@@ -305,7 +397,10 @@ let
   # unit_path_printf), because the envelope carries the exit code in meta
   # and the files replace the pipe for both. The IP firewall holds in the
   # kernel here: the leg reaches the loopback, the tailnet, and nothing
-  # else, so the model endpoints answer only through the proxy
+  # else, so the model endpoints answer only through the proxy. The
+  # ExecStartPre lines of the overlay mounts run before ExecStart, so the
+  # request executor reads the request file through the leg-state bind that
+  # the fourth mount line lands over the overlay
   legUnitService = inst: {
     description = "the leg of the factory loop of ${inst.name}, instance %i";
     environment = proxyEnvironment;
@@ -314,6 +409,7 @@ let
       ExitType = "cgroup";
       User = "dev";
       ExecStart = "${pkgs.python3}/bin/python3 ${./dispatcher/leg-run.py} ${legStateRootOf inst}/%i";
+      ExecStartPre = legOverlayMounts inst;
       StandardOutput = "append:${legStateRootOf inst}/%i/spawn.out";
       StandardError = "append:${legStateRootOf inst}/%i/spawn.err";
       IPAddressDeny = "any";
@@ -324,7 +420,8 @@ let
     }
     // commonBounds
     // legBinds inst
-    // legMemoryBound;
+    // legMemoryBound
+    // legMountBound;
   };
 
   # the template of the agent unit of one leg: the agent holds the push key
@@ -344,7 +441,8 @@ let
       ReadWritePaths = [ "${legStateRootOf inst}/%i" ];
     }
     // commonBounds
-    // agentMemoryBound;
+    // agentMemoryBound
+    // agentMountBound;
   };
 
   # the polkit delegation of the tier (the ruling of the owner on issue 607,
