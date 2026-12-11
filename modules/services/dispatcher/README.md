@@ -1460,8 +1460,9 @@ The phase text leaves these open. The brief of the pull request repeats them.
       directory, and its own webhook. The instances are generated from the
       one list `lib/dispatcher-instances.nix`: the dispatcher module
       generates one unit set per entry, the sandbox tier generates one leg
-      template pair per entry, and the leg-units check of `lib/checks.nix`
-      gates every pair. The entry of this repository keeps the unsuffixed
+      template pair per entry, the leg-units check of `lib/checks.nix`
+      gates every pair, and the dispatcher-instances check of the same file
+      gates the fields of each entry (issue 765). The entry of this repository keeps the unsuffixed
       unit names and the state directory of the first deployment, so the
       live loop migrates with no state loss and its journal keeps its name.
       One queue holds one repository,

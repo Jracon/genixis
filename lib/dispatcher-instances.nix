@@ -10,7 +10,9 @@
 # - modules/services/sandbox-tier.nix generates one leg-unit-<project>@ and
 #   one leg-agent-<project>@ template pair per entry, bound to the project
 #   root and the leg state root of the entry.
-# - lib/checks.nix runs the leg-units gate over every generated pair.
+# - lib/checks.nix runs the leg-units gate over every generated pair, and
+#   the dispatcher-instances gate over the fields of each entry (issue 765):
+#   a malformed entry fails the flake check before a rebuild.
 #
 # Fields:
 #
