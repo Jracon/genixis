@@ -36,6 +36,59 @@ Commands sit in four groups (modules/programs/cli/project/help.go):
 3. Threads: `threads` with `list`, `show`, `new`, and `add`.
 4. Ide windows: `ide` with `pop`, `close`, `reload`, and `follow`, `ide-layout`, `ide-open`, `ide-edit`, `ide-tab`, `ide-view`, `wezterm-attach`.
 
+## Structure View of the Tool
+
+This section is the structure view of `modules/programs/cli/project`, under the criterion of docs/design.md (Layering and Trust, item 4). It states what runs when, and what relies on what else. Each claim names the file and the function that back it. A change that adds, removes, or re-routes an event or a dependency updates this view in the same pull request.
+
+### What runs when
+
+The process starts in `main`, which passes the arguments to `run` (main.go, main). `dispatchArgs` routes a call through the name of the binary: the PATH symlinks `ide-edit`, `ide-layout`, `ide-open`, `ide-tab`, `ide-view`, and `wezterm-attach` select their subcommand by that name (main.go, dispatchArgs). lib/project-package.nix makes the symlinks.
+
+One switch of `run` routes every command word and returns one exit code (main.go, run). The help paths print from one table (help.go, commandDocs), and `project help <command>` finds its screen through `findDoc` (help.go).
+
+The commands of the four groups above land in one `cmd` file per command family. The session commands parse, validate, run, and report in that order (cmd_session.go, cmdSession). The machine-facing subcommands `add`, `spawn --headless`, and `list` print one JSON envelope on stdout (helpers.go, emitEnvelope; cmd_list.go, emitList). Every subcommand exits from the one exit-code table (internal/spec/spec.go).
+
+A session start runs one fixed order (session_run.go, runSession):
+
+1. A spawn without `--plan` inherits the plan that `PROJECT_PLAN` names in the environment.
+2. A `user@host:<dir>` argument delegates the run over ssh (remote.go, delegationForm and delegate). `open` and `spawn` alone delegate.
+3. A spawn passes the memory gate before the tool makes a worktree (memorygate.go, memoryGate). The gate refuses under two GiB with exit code 12.
+4. The plan loads (plans.go, loadPlan), and the prompt file reads before any worktree work (session_run.go, runSession).
+5. The directory argument resolves (projectdir.go, dirArg). A missing directory creates the project (project_create.go, createProject). A plain repository offers the conversion (cmd_convert.go, cmdConvert).
+6. With no branch, the run fast-forwards main to its upstream (helpers.go, pullBehind), warms the direnv environment of the checkout (helpers.go, warmDirenv), builds the settings (session_settings.go, sessionSettings), and opens the window (windows.go, ideOpen).
+7. With a branch, an existing worktree of the branch wins the claim, and the path of a new claim is `<dir>/<name>` with `/` as `-` (session_run.go, runSession).
+8. The identity resolves before the claim exists (internal/identity/identity.go, Resolve). A transport conflict refuses with exit code 7 and leaves no worktree (identity.go, TransportConflictError).
+9. `acquireClaim` makes the worktree (session_claim.go, acquireClaim), and `identity.Apply` writes the per-worktree git config (identity.go, Apply). The `add` run ends here.
+10. A spawn builds its settings (internal/settings/settings.go, DiscoverReads; session_settings.go, sessionSettings) and starts the session (session_spawn.go, spawnWindowed and spawnHeadless). The view window opens after the start (legview.go, legViewWindow). An `open` with a branch ends at the window (windows.go, ideOpen).
+
+### What relies on what else
+
+Seven packages under `internal/` hold the seams:
+
+| Package | What it holds | Consumers |
+| --- | --- | --- |
+| `spec` | the exit-code table and the JSON envelope (spec.go, ExitCode, Envelope, Build, Write) | main.go run, every `cmd_*.go`, helpers.go emitEnvelope |
+| `backend` | the worktree and branch layer behind role interfaces (backend.go, Backend), with git as the only implementation (git.go, Git) | every command file, identity.go Resolve and Apply |
+| `coord` | the claim, merge-slot, and frontier vocabulary (coord.go, Claim, MergeSlot, FrontierEntry) | session_run.go runSession, cmd_list.go frontierOf, cmd_close.go mergeSlotOf, cmd_clean.go cmdClean |
+| `settings` | the frozen settings bytes, the plan loader, the read discovery, and the spawn markers (settings.go, Build, LoadPlanFile, DiscoverReads, SpawnMarkers) | session_run.go runSession, session_settings.go sessionSettings, windows.go replan |
+| `ide` | the pure parts of the window builder: the socket path, the layout sizes, the fish escape, the start script, and the option writes (ide.go) | cmd_ide.go ideBuild, cmd_ide_scripts.go viewerCommand, ide_verbs.go, ide_pane.go, windows.go ideOpen |
+| `identity` | the per-worktree git identity and its profiles (identity.go, Resolve, Apply) | session_run.go runSession |
+| `shell` | the POSIX single-quote of a command-line word (shell.go, Quote) | settings.go Build, cmd_ide_scripts.go viewerCommand |
+
+The subcommands speak in worktrees, branches, merge decisions, and config keys, never in git command lines (backend.go, Backend). A jj backend can sit behind the same surface (see Decisions Behind the Tool).
+
+The settings bytes are a frozen consumer contract. `settings.Build` renders them by hand, because the byte shape is part of the contract (settings.go, Build). The tests pin the bytes against golden fixtures that jq produced (internal/settings/testdata/GENERATE.md). The marker `PROJECT_SPAWN_SESSION` also feeds the `@ide_spawn` window option (ide.go, ExtractSpawn), and the switch `CLAUDE_BG_ISOLATION` feeds the background isolation guard of the harness (settings.go, SpawnMarkers).
+
+`ideBuild` builds every ide window (cmd_ide.go, ideBuild). The follow hook of the settings file runs `project ide follow` after each file write, and `ideFollow` reads the tool payload from stdin (ide_follow.go, ideFollow). wezterm.go is the WezTerm window layer, the remote half alone, and every path that puts a session on screen goes through `weztermHostTab` (wezterm.go, weztermHostTab).
+
+### Outside ties
+
+1. The fish stub: `programs.fish.functions.project` wraps `command project` with the cd stub (modules/programs/cli/project.nix). The stub reads the path from `PROJECT_CD_FILE` after the binary ends (lib/project-cd.nix). `writeCDFile` writes that file, and `close` and `convert` reach it (helpers.go, writeCDFile; cmd_close.go, cmdClose; cmd_convert.go, cmdConvert).
+2. The completion file: `fish/completions/project.fish` names the subcommands and forwards the command line to the binary (modules/programs/cli/project.nix). The hidden word `__complete` answers with the completion lines (cmd_complete.go, cmdComplete).
+3. The forge hook reads the session markers that `settings.SpawnMarkers` writes: `PROJECT_SPAWN_SESSION` keeps a spawned session to one plain command per call, and `PROJECT_HEADLESS_SESSION` turns each ask into a deny (modules/programs/cli/claude/forge-hook.py, SPAWN_ENV and HEADLESS_ENV).
+4. The dispatcher reads the envelope of a spawn, its exit code, and the session id (modules/services/dispatcher/README.md). Exit codes 11 and 12 tell the caller to retry (spec.go, Retryable). The end-to-end view of the loop lives in docs/services.md.
+5. The nvim side and the tmux hooks read the window state that the builder writes: the editor pane listens on the socket, and the `@ide_*` options carry the pane ids and paths (ide.go, SocketPath and OptionWrites).
+
 ## Worktrees and Sessions
 
 1. `open` opens main/ or the worktree of a branch in an ide window. It makes the worktree when needed: an existing branch is checked out, a remote-only branch is tracked, and a new branch starts from the default branch.
