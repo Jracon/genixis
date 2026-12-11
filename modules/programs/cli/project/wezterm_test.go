@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -210,7 +211,7 @@ func TestRemoteHomeCommandAgreesWithWeztermConfig(t *testing.T) {
 func TestHomeTabCommand(t *testing.T) {
 	got := weztermHomeTabArgs(localWindowTitle(), "/home/dev", nil)
 	want := []string{
-		"--no-auto-start", "spawn", "--new-window",
+		"spawn", "--new-window",
 		"--cwd", "/home/dev",
 		"--", "sh", "-c", `exec "${SHELL:-fish}"`,
 	}
@@ -226,7 +227,7 @@ func TestHomeTabCommand(t *testing.T) {
 	// title, the remote command, and no local cwd
 	got = weztermHomeTabArgs(delegatedTitle, "/home/dev", nil)
 	want = []string{
-		"--no-auto-start", "spawn", "--new-window",
+		"spawn", "--new-window",
 		"--", "ssh", "-o", "ConnectTimeout=10", "-t", delegatedTitle, "--", remoteHomeCommand(nil),
 	}
 	if !slices.Equal(got, want) {
@@ -241,7 +242,7 @@ func TestHomeTabCommand(t *testing.T) {
 	forward := &guiForward{local: "/tmp/gui-sock-4", remote: "/tmp/wezterm-fwd-7"}
 	got = weztermHomeTabArgs(delegatedTitle, "/home/dev", forward)
 	want = []string{
-		"--no-auto-start", "spawn", "--new-window",
+		"spawn", "--new-window",
 		"--", "ssh", "-o", "ConnectTimeout=10", "-R", "/tmp/wezterm-fwd-7:/tmp/gui-sock-4",
 		"-t", delegatedTitle, "--", remoteHomeCommand(forward),
 	}
@@ -294,57 +295,95 @@ func TestWeztermSocketDir(t *testing.T) {
 	}
 }
 
+// listen opens a live unix socket at the path for one test: a listener
+// answers a dial on it, so the path plays the socket of a GUI that runs.
+func listen(t *testing.T, path string) {
+	t.Helper()
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+}
+
+// deadSocket leaves a socket file at the path with no process that answers
+// on it: the shape that a GUI which died without its cleanup leaves
+// behind. A dial on it fails, and a stat of it still shows a socket.
+func deadSocket(t *testing.T, path string) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The socket of the GUI is found again for every tab, because a restart of
-// the GUI changes the pid in the name: the variable of a pane wins while it
-// names a live socket, and otherwise the newest gui-sock of the socket dir
-// does, because a GUI that died without its cleanup leaves its socket
-// behind.
+// the GUI changes the pid in the name: the variable of a pane wins while a
+// process answers on it, and otherwise the newest gui-sock of the socket
+// dir that a process answers on does. A dial probes the liveness (issue
+// #745): a GUI that died without its cleanup leaves its socket file
+// behind, and the file alone names no process.
 func TestGuiSocketOnThisMachine(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("WEZTERM_UNIX_SOCKET", "")
 	if got := guiSocketOnThisMachine(dir); got != "" {
 		t.Errorf("socket of an empty socket dir = %q, want none", got)
 	}
-	stale, _ := net.Listen("unix", filepath.Join(dir, "gui-sock-10"))
-	defer stale.Close()
-	fresh, _ := net.Listen("unix", filepath.Join(dir, "gui-sock-20"))
-	defer fresh.Close()
-	freshPath := filepath.Join(dir, "gui-sock-20")
+	older := filepath.Join(dir, "gui-sock-10")
+	listen(t, older)
+	fresh := filepath.Join(dir, "gui-sock-20")
+	listen(t, fresh)
 	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(freshPath, time.Now(), time.Now()); err != nil {
+	if err := os.Chtimes(fresh, time.Now(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(filepath.Join(dir, "gui-sock-10"), old, old); err != nil {
+	if err := os.Chtimes(older, old, old); err != nil {
 		t.Fatal(err)
 	}
-	if got := guiSocketOnThisMachine(dir); got != freshPath {
-		t.Errorf("socket of the socket dir = %q, want the newest %q", got, freshPath)
+	if got := guiSocketOnThisMachine(dir); got != fresh {
+		t.Errorf("socket of the socket dir = %q, want the newest %q", got, fresh)
 	}
-	// the variable of a pane wins while it names a live socket
-	t.Setenv("WEZTERM_UNIX_SOCKET", stale.Addr().String())
-	if got := guiSocketOnThisMachine(dir); got != stale.Addr().String() {
-		t.Errorf("socket of the pane variable = %q, want %q", got, stale.Addr().String())
+	// the variable of a pane wins while a process answers on it
+	t.Setenv("WEZTERM_UNIX_SOCKET", older)
+	if got := guiSocketOnThisMachine(dir); got != older {
+		t.Errorf("socket of the pane variable = %q, want %q", got, older)
 	}
-	// a dead path in the variable falls back to the socket dir
+	// a socket file that no process answers on falls back to the socket
+	// dir, also when the pane variable names it: the file alone names no
+	// GUI
+	deadPane := filepath.Join(dir, "gui-sock-30")
+	deadSocket(t, deadPane)
+	t.Setenv("WEZTERM_UNIX_SOCKET", deadPane)
+	if got := guiSocketOnThisMachine(dir); got != fresh {
+		t.Errorf("socket behind a dead pane variable = %q, want %q", got, fresh)
+	}
+	// a missing path in the pane variable falls back to the socket dir
 	t.Setenv("WEZTERM_UNIX_SOCKET", filepath.Join(dir, "gui-sock-gone"))
-	if got := guiSocketOnThisMachine(dir); got != freshPath {
-		t.Errorf("socket behind a dead pane variable = %q, want %q", got, freshPath)
+	if got := guiSocketOnThisMachine(dir); got != fresh {
+		t.Errorf("socket behind a missing pane variable = %q, want %q", got, fresh)
 	}
-}
-
-// newestGuiSocket picks the entry that changed last. Ties keep the first
-// entry, and no entry picks none.
-func TestNewestGuiSocket(t *testing.T) {
-	if got := newestGuiSocket(nil); got != "" {
-		t.Errorf("newest of no entry = %q, want none", got)
+	// the newest entry that no process answers on loses to an older entry
+	// that answers: the dead file of the prior GUI can carry the newer time
+	// beside the fresh socket of the restart
+	t.Setenv("WEZTERM_UNIX_SOCKET", "")
+	deadNewest := filepath.Join(dir, "gui-sock-40")
+	deadSocket(t, deadNewest)
+	newest := time.Now().Add(time.Minute)
+	if err := os.Chtimes(deadNewest, newest, newest); err != nil {
+		t.Fatal(err)
 	}
-	entries := []guiSocketEntry{
-		{name: "old", mod: 2},
-		{name: "first", mod: 5},
-		{name: "second", mod: 5},
+	if got := guiSocketOnThisMachine(dir); got != fresh {
+		t.Errorf("socket beside a dead newest entry = %q, want the live %q", got, fresh)
 	}
-	if got := newestGuiSocket(entries); got != "first" {
-		t.Errorf("newest of a tie = %q, want the first entry", got)
+	// a socket dir of dead files alone names no GUI
+	deadDir := t.TempDir()
+	deadSocket(t, filepath.Join(deadDir, "gui-sock-50"))
+	if got := guiSocketOnThisMachine(deadDir); got != "" {
+		t.Errorf("socket of a dir of dead files = %q, want none", got)
 	}
 }
 
@@ -393,6 +432,20 @@ func TestGuiForwarded(t *testing.T) {
 	}
 }
 
+// localSocketDir points the socket lookup of this machine at an empty
+// directory for one test, and returns the socket dir: no GUI of the machine
+// that runs the tests reaches the resolution of the layer. The runtime dir
+// serves Linux, the home directory serves every other system.
+func localSocketDir(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", root)
+	t.Setenv("HOME", root)
+	dir := weztermSocketDir()
+	must(t, os.MkdirAll(dir, 0o755))
+	return dir
+}
+
 // Every wezterm call of a shell behind a socket forward carries a sanitized
 // environment (issue #160): `wezterm cli spawn` gives the environment of the
 // caller to the new pane, and the GUI at the other end of the forward
@@ -402,12 +455,32 @@ func TestGuiForwarded(t *testing.T) {
 // system directories and the profile entries of that home, TERM is wezterm,
 // and WEZTERM_UNIX_SOCKET stays for the cli itself. A shell without a
 // forward keeps the environment of the caller, with only the tmux client
-// variables stripped.
+// variables stripped. The base of a local shell pins the socket of a GUI
+// that answers on every call (issue #745): a dead value of the pane
+// variable reaches no wezterm call, and the pin of a live value repeats
+// the value, so a pane of the GUI keeps its behavior.
 func TestWeztermBase(t *testing.T) {
 	t.Setenv("SSH_CONNECTION", "")
+	t.Setenv("WEZTERM_UNIX_SOCKET", "")
+	dir := localSocketDir(t)
 	want := []string{"-u", "TMUX", "-u", "TMUX_PANE", "wezterm"}
 	if got := weztermBase(); !slices.Equal(got, want) {
-		t.Errorf("base of a local shell = %q, want %q", got, want)
+		t.Errorf("base of a local shell without a GUI = %q, want %q", got, want)
+	}
+	// a GUI that answers pins its socket on the call: the value of the pane
+	// variable is dead, and the restart of the GUI made the socket of the
+	// dir
+	gui := filepath.Join(dir, "gui-sock-31")
+	listen(t, gui)
+	t.Setenv("WEZTERM_UNIX_SOCKET", filepath.Join(dir, "gui-sock-gone"))
+	want = []string{"-u", "TMUX", "-u", "TMUX_PANE", "WEZTERM_UNIX_SOCKET=" + gui, "wezterm"}
+	if got := weztermBase(); !slices.Equal(got, want) {
+		t.Errorf("base behind a dead pane variable = %q, want %q", got, want)
+	}
+	// the pin of a live value of a pane of the GUI repeats the value
+	t.Setenv("WEZTERM_UNIX_SOCKET", gui)
+	if got := weztermBase(); !slices.Equal(got, want) {
+		t.Errorf("base of a live pane = %q, want %q", got, want)
 	}
 	live, _ := net.Listen("unix", filepath.Join(t.TempDir(), "gui-sock-live"))
 	defer live.Close()
@@ -439,6 +512,30 @@ func TestWeztermBase(t *testing.T) {
 	}
 	if got := weztermBase(); !slices.Equal(got, want) {
 		t.Errorf("base of a runtime-dir socket = %q, want %q", got, want)
+	}
+}
+
+// Every cli call of the window layer carries `--no-auto-start` (issue
+// #745): no call of this layer starts a wezterm-mux-server of its own. A
+// GUI that answers serves the call, and a machine without one fails the
+// call, so the fallback of `wezterm start` covers that machine.
+func TestWeztermCli(t *testing.T) {
+	t.Setenv("SSH_CONNECTION", "")
+	t.Setenv("WEZTERM_UNIX_SOCKET", "")
+	dir := localSocketDir(t)
+	want := []string{"-u", "TMUX", "-u", "TMUX_PANE", "wezterm", "cli", "--no-auto-start"}
+	if got := weztermCli(); !slices.Equal(got, want) {
+		t.Errorf("cli of a local shell without a GUI = %q, want %q", got, want)
+	}
+	gui := filepath.Join(dir, "gui-sock-31")
+	listen(t, gui)
+	t.Setenv("WEZTERM_UNIX_SOCKET", filepath.Join(dir, "gui-sock-gone"))
+	got := weztermCli()
+	if !slices.Contains(got, "WEZTERM_UNIX_SOCKET="+gui) {
+		t.Errorf("cli behind a dead pane variable pins no live socket: %q", got)
+	}
+	if got[len(got)-2] != "cli" || got[len(got)-1] != "--no-auto-start" {
+		t.Errorf("cli prefix does not end with the cli group and `--no-auto-start`: %q", got)
 	}
 }
 

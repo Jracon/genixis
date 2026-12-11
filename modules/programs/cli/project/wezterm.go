@@ -1,14 +1,17 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -25,7 +28,12 @@ var goosLinux = runtime.GOOS == "linux"
 // remote login), the shells behind a forward (ideOpen, the detached build,
 // wezterm-attach), and `ide pop` with the throwaway viewer sessions, which
 // keep a window of their own through weztermOwnWindow. Every path that puts
-// a session on screen goes through weztermHostTab.
+// a session on screen goes through weztermHostTab. Every wezterm call of
+// the layer runs through weztermBase. The base of a local shell resolves
+// the unix socket against a live GUI (issue #745): a restart of the GUI
+// leaves a dead value in the shells that predate it, the update-environment
+// set of a tmux server copies the dead value into every pane it spawns,
+// and a dead value changes no window behavior while a GUI answers.
 //
 // The window carries user@host as its title, and a tab carries its session
 // name the same way. A pane title replaces a title that a command pins, so
@@ -41,19 +49,36 @@ var goosLinux = runtime.GOOS == "linux"
 
 // weztermBase is the env prefix of every wezterm call: `wezterm cli spawn`
 // gives the environment of the caller to the new pane, so the tmux client
-// environment of a pane never reaches a spawned tab. A shell behind the
-// socket forward of a window of a remote login (issue #160) gets a
-// sanitized environment instead: the GUI at the other end of the forward
-// resolves the program of the new pane against that environment, and the
-// environment of the caller belongs to the remote host, whose PATH holds no
-// binary of the machine that runs the GUI. guiForwardEnv builds it.
+// environment of a pane never reaches a spawned tab. The prefix of a local
+// shell also pins WEZTERM_UNIX_SOCKET on the socket of a GUI that answers
+// (issue #745): a dead value in the environment of the caller reaches no
+// wezterm call while a GUI answers, and guiSocketOnThisMachine finds the
+// socket. A shell behind the socket forward of a window of a remote login
+// (issue #160) gets a sanitized environment instead: the GUI at the other
+// end of the forward resolves the program of the new pane against that
+// environment, and the environment of the caller belongs to the remote
+// host, whose PATH holds no binary of the machine that runs the GUI.
+// guiForwardEnv builds it.
 func weztermBase() []string {
 	if guiForwarded() {
 		// -i clears the environment of the remote host: every variable the
 		// cli passes on comes from guiForwardEnv alone
 		return append(append([]string{"-i"}, guiForwardEnv()...), "wezterm")
 	}
-	return []string{"-u", "TMUX", "-u", "TMUX_PANE", "wezterm"}
+	base := []string{"-u", "TMUX", "-u", "TMUX_PANE"}
+	if sock := guiSocketOnThisMachine(weztermSocketDir()); sock != "" {
+		base = append(base, "WEZTERM_UNIX_SOCKET="+sock)
+	}
+	return append(base, "wezterm")
+}
+
+// weztermCli is the cli prefix of every cli call of the window layer: the
+// base of the calls, the cli group, and `--no-auto-start` (issue #745).
+// No call of this layer starts a wezterm-mux-server of its own: a GUI that
+// answers serves the call, and a machine without one fails the call, so
+// weztermStart covers that machine.
+func weztermCli() []string {
+	return append(weztermBase(), "cli", "--no-auto-start")
 }
 
 // weztermHomeTab is the tab title of the home tab of the host window of
@@ -306,26 +331,14 @@ type guiSocketEntry struct {
 	mod  int64
 }
 
-// newestGuiSocket picks the socket of the running GUI from the entries of
-// the socket dir: the newest one, because a GUI that died without its
-// cleanup leaves its socket behind and the restart makes a fresh one.
-// Empty when no entry exists.
-func newestGuiSocket(entries []guiSocketEntry) string {
-	newest := ""
-	var newestMod int64
-	for _, entry := range entries {
-		if newest == "" || entry.mod > newestMod {
-			newest, newestMod = entry.name, entry.mod
-		}
-	}
-	return newest
-}
-
 // guiSocketOnThisMachine names the socket of the running WezTerm GUI: the
-// variable of a pane while it points at a live socket, else the newest
-// gui-sock of the socket dir. Empty when none is found.
+// variable of a pane while a process answers on it, else the newest
+// gui-sock of the socket dir that a process answers on. A dial probes the
+// liveness, because a GUI that died without its cleanup leaves its socket
+// file behind, and the file alone names no process. Empty when none is
+// found.
 func guiSocketOnThisMachine(socketDir string) string {
-	if sock := os.Getenv("WEZTERM_UNIX_SOCKET"); isSocket(sock) {
+	if sock := os.Getenv("WEZTERM_UNIX_SOCKET"); socketAlive(sock) {
 		return sock
 	}
 	paths, err := filepath.Glob(filepath.Join(socketDir, "gui-sock-*"))
@@ -338,7 +351,30 @@ func guiSocketOnThisMachine(socketDir string) string {
 			entries = append(entries, guiSocketEntry{name: path, mod: info.ModTime().UnixNano()})
 		}
 	}
-	return newestGuiSocket(entries)
+	// the newest first: a GUI that died without its cleanup leaves its
+	// socket behind and the restart makes a fresh one, so a newer entry
+	// names the GUI that runs
+	slices.SortStableFunc(entries, func(a, b guiSocketEntry) int {
+		return cmp.Compare(b.mod, a.mod)
+	})
+	for _, entry := range entries {
+		if socketAlive(entry.name) {
+			return entry.name
+		}
+	}
+	return ""
+}
+
+// socketAlive reports whether a process answers a connection on the unix
+// socket at the path: a dial that fails within its timeout says that no
+// process answers, even when a socket file sits at the path.
+func socketAlive(path string) bool {
+	conn, err := net.DialTimeout("unix", path, 250*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
 
 // remoteHomeCommand runs in the home tab of a remote login (issue #117):
@@ -392,7 +428,7 @@ func loginTarget(title string) (string, bool) {
 // ssh of that tab carries the forward of the GUI socket (issue #141), so
 // the shell of the home tab opens tabs in its own window.
 func weztermHomeTabArgs(title, cwd string, forward *guiForward) []string {
-	args := []string{"--no-auto-start", "spawn", "--new-window"}
+	args := []string{"spawn", "--new-window"}
 	if target, ok := loginTarget(title); ok {
 		ssh := append([]string{"--"}, sshTabArgs(target, remoteHomeCommand(forward), forward)...)
 		return append(args, ssh...)
@@ -458,7 +494,7 @@ func weztermAttach(target, name string, attached bool) (bool, error) {
 // whether a tab of the session is on screen. cmd is what the tab runs: a
 // tmux attach, or an ssh to a remote session.
 func weztermHostTab(title, name string, cmd []string, attached bool) (bool, error) {
-	cli := append(weztermBase(), "cli")
+	cli := weztermCli()
 	windowID, ok := weztermWindowWithTitle(weztermList(cli), title)
 	if !ok {
 		if attached {
@@ -501,7 +537,7 @@ func weztermSessionTab(cli []string, windowID int, name string, cmd []string, at
 		return false, nil
 	}
 	pane, err := runEnvOutput(append(append(append([]string{}, cli...),
-		"--no-auto-start", "spawn", "--window-id", fmt.Sprint(windowID), "--"), cmd...)...)
+		"spawn", "--window-id", fmt.Sprint(windowID), "--"), cmd...)...)
 	if err != nil || pane == "" {
 		return false, fmt.Errorf("wezterm: no tab for session %s: %v", name, err)
 	}
@@ -549,7 +585,7 @@ func weztermStart(cmd []string) {
 // runs on the machine at the other end of the forward.
 func weztermOwnWindow(session string) error {
 	cmd := attachCommand(session, session)
-	spawn := append(weztermBase(), "cli", "--no-auto-start", "spawn", "--new-window", "--")
+	spawn := append(weztermCli(), "spawn", "--new-window", "--")
 	spawn = append(spawn, cmd...)
 	run := exec.Command("env", spawn...)
 	run.Stdout = io.Discard
