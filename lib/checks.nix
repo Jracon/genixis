@@ -838,10 +838,16 @@ in
   # ExecStart, the append output paths of the spawn streams, and the overlay
   # mounts of issue 827: the capability bound and the @mount filter entry
   # that the privileged mount lines need, the ExecStartPre line that mounts
-  # the overlay with an upperdir in the layer tree of the cache carve-out,
-  # and the ExecStartPre bind that rebinds the leg state over the overlay,
+  # the overlay with an upperdir in the layer tree of its own root beside
+  # the cache carve-out, and the ExecStartPre bind that rebinds the leg
+  # state over the overlay,
   # because the shared state of the dispatcher and the leg must stay
-  # writable through the copy-on-write view. Each unit
+  # writable through the copy-on-write view. The layer bind of issue 866
+  # guards the same root: every writable path entry of the unit that names
+  # the layer tree must end at the instance specifier of the per-leg
+  # directory, because the whole cache carve-out stays bound into every
+  # leg and a layer tree inside it, or a whole-tree bind, hands every leg
+  # the layer of every other leg. Each unit
   # must carry one finite MemoryHigh bound and one finite MemoryMax bound,
   # because the units run on the system manager and the user-slice cap of
   # the spawn-storm layers bounds no leg (issue 672). The agent unit must
@@ -852,14 +858,16 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the seven fixtures over every
+  # regex. The gate runs the guards and the nine fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Seven fixtures prove the teeth: a symbolic
+  # the list is by construction. Nine fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
   # bound, a leg unit with MemoryMax at infinity, the live state of the
-  # incident of issue 672, and a leg unit whose overlay mounts are gone
+  # incident of issue 672, a leg unit whose overlay mounts are gone, a leg
+  # unit whose layer tree sits back in the cache carve-out, and a leg unit
+  # that binds the whole layer tree instead of the layer of its own leg
   leg-units =
     let
       servicesHost = self.nixosConfigurations.services.config;
@@ -928,6 +936,19 @@ in
             echo "FAIL self-test: the probe passed a leg unit that mounts no overlay (${inst.name})" >&2
             exit 1
           fi
+          # the two fixtures of the layer bound of issue 866: the layer tree
+          # back inside the cache carve-out, and the whole layer tree bound
+          # where the per-leg layer directory belongs
+          sed -e 's|/.leg-overlay/|/.cache/leg-overlay/|g' ${units.legUnit} >"$TMPDIR/${inst.name}-carveout.service"
+          if probe "$TMPDIR/${inst.name}-carveout.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit whose layer tree sits in the cache carve-out (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e "s|/.leg-overlay/${inst.projectDir}/%i|/.leg-overlay/${inst.projectDir}|" ${units.legUnit} >"$TMPDIR/${inst.name}-wholetree.service"
+          if probe "$TMPDIR/${inst.name}-wholetree.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds the whole layer tree (${inst.name})" >&2
+            exit 1
+          fi
           probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
         '';
     in
@@ -971,18 +992,41 @@ in
                   sys.exit(f"the leg unit names no {name}")
           # the overlay tier (issue 827): the leg unit mounts its
           # copy-on-write layer over the project root through privileged
-          # ExecStartPre lines, and the layer tree sits in the cache
-          # carve-out, so a unit that mounts no overlay, or one whose
-          # upperdir names no layer tree, fails the gate before a rebuild
-          # gives a leg the shared tree to write
+          # ExecStartPre lines, and the layer tree sits in its own root
+          # beside the cache carve-out (issue 866), so a unit that mounts
+          # no overlay, or one whose upperdir names no layer tree of that
+          # root, fails the gate before a rebuild gives a leg the shared
+          # tree to write
           if not any(
               line.startswith("ExecStartPre=")
               and "mount -t overlay" in line
               and "upperdir=" in line
-              and "/.cache/leg-overlay/" in line
+              and "/.leg-overlay/" in line
               for line in unit.splitlines()
           ):
               sys.exit("the leg unit mounts no overlay over the project root")
+          # the layer bind of issue 866: the whole cache carve-out stays
+          # bound into every leg, so the layer tree must live outside it
+          # and the unit must carry the layer directory of its own leg
+          # alone. Every writable path entry that names the layer tree and
+          # ends before the instance specifier hands every leg the layer
+          # of every other leg, so the gate refuses it
+          for name in ("BindPaths=", "ReadWritePaths="):
+              entries = [
+                  token
+                  for line in unit.splitlines()
+                  if line.startswith(name)
+                  for token in line.partition("=")[2].split()
+              ]
+              layer_entries = [
+                  token for token in entries if "/.leg-overlay/" in token
+              ]
+              if not layer_entries or any(
+                  not token.endswith("/%i") for token in layer_entries
+              ):
+                  sys.exit(
+                      f"the leg unit names no per-leg layer directory in {name}"
+                  )
           if not any(
               line.startswith("ExecStartPre=")
               and "mount --bind" in line
