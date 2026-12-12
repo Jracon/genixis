@@ -1176,13 +1176,23 @@ PROMPT_BUILDERS = {
 
 def unit_state_line(unit: str) -> str:
     """One sentence that names the state of one leg unit after a start that
-    answered no envelope (issue 883, the rule of issue 621): the start job
-    holds phases that print no line on either stream of the leg state, above
-    all the namespace setup of the sandbox binds and the exit of the initial
-    process, and the unit itself is the record that stays: is-active and the
-    Result, ExecMainStatus, and SubState properties name which phase ended
-    the unit, within the reach of the dev login. A read that fails answers
-    the empty string, so the cause keeps the line it already holds.
+    answered no envelope (issues 883 and 886, the rule of issue 621): the
+    start job holds phases that print no line on either stream of the leg
+    state, above all the namespace setup of the sandbox binds and the exit
+    of the initial process, and the unit itself is the record that stays:
+    is-active and the LoadState, InvocationID, Result, ExecMainStatus, and
+    SubState properties name which phase ended the unit, within the reach
+    of the dev login. The invocation record tells a start that ran nothing
+    from a start that ran (issue 886): the manager stamps one invocation id
+    at every start that runs, so a unit that holds none never ran, whatever
+    its Result says, and a start job that answered success over such a unit
+    skipped the unit. The show read parses the key of each answer line,
+    because systemctl show answers the properties in its own order and not
+    in the order of the request. The read of 2026-12-12 proved the drift on
+    services: the request Result,ExecMainStatus,SubState answered SubState,
+    Result, ExecMainStatus, so the failure comment of issue 874 named the
+    value of each property with the name of another. A read that fails
+    answers the empty string, so the cause keeps the line it already holds.
     """
     state = ""
     try:
@@ -1196,29 +1206,46 @@ def unit_state_line(unit: str) -> str:
     except (OSError, subprocess.SubprocessError) as err:
         log.warning("is-active read of %s failed: %s", unit, err)
         return ""
-    details = ""
     try:
         result = subprocess.run(
             [
                 SYSTEMCTL_BIN,
                 "show",
                 unit,
-                "--property=Result,ExecMainStatus,SubState",
-                "--value",
+                "--property=LoadState,InvocationID,Result,ExecMainStatus,SubState",
             ],
             capture_output=True,
             text=True,
             timeout=30,
         )
-        values = [value.strip() for value in (result.stdout or "").splitlines()]
-        if len(values) == 3 and all(values):
-            details = (
-                f", Result {values[0]}"
-                f", ExecMainStatus {values[1]}, SubState {values[2]}"
-            )
+        properties = {}
+        for line in (result.stdout or "").splitlines():
+            key, sep, value = line.partition("=")
+            if sep:
+                properties[key.strip()] = value.strip()
     except (OSError, subprocess.SubprocessError) as err:
         log.warning("show read of %s failed: %s", unit, err)
-    return f"The leg unit {unit} answers is-active {state}{details}."
+        return f"The leg unit {unit} answers is-active {state}."
+    details = (
+        f", LoadState {properties.get('LoadState') or 'unreadable'}"
+        f", Result {properties.get('Result') or 'unreadable'}"
+        f", ExecMainStatus {properties.get('ExecMainStatus') or 'unreadable'}"
+        f", SubState {properties.get('SubState') or 'unreadable'}"
+        f", InvocationID {properties.get('InvocationID') or 'none'}"
+    )
+    verdict = (
+        " The show read named no property, so the state of the unit stays unreadable."
+    )
+    if properties.get("LoadState") == "not-found":
+        verdict = " The manager holds no unit of this name."
+    elif properties.get("InvocationID"):
+        verdict = " The unit ran and ended in this state."
+    elif properties.get("LoadState") == "loaded":
+        verdict = (
+            " The unit holds no invocation record, so no start ran ExecStart of it:"
+            " a start job that answered success over this unit skipped it (issue 886)."
+        )
+    return f"The leg unit {unit} answers is-active {state}{details}.{verdict}"
 
 
 def spawn_plain_scope(

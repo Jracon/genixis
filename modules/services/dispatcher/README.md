@@ -752,10 +752,20 @@ a labeled entity as on any other.
    A failure before the envelope names the phase that failed and its error line in
    the comment (issue 621): the agent unit start, the ssh-add handshake, the leg
    unit start job, and the spawn itself. A start that fails or answers no envelope
-   also names the state of its leg unit, the is-active word with the Result,
-   ExecMainStatus, and SubState properties, because the phases before the envelope
-   print no line on either stream of the leg state and the unit is the record that
-   stays within the reach of the dev login (issue 883). The teardown of a failed
+   also names the state of its leg unit, the is-active word with the LoadState,
+   InvocationID, Result, ExecMainStatus, and SubState properties, because the
+   phases before the envelope print no line on either stream of the leg state
+   and the unit is the record that stays within the reach of the dev login
+   (issue 883). The read parses the key of each property line, because
+   systemctl show answers the properties in its own order and not in the order
+   of the request: the request Result,ExecMainStatus,SubState answered SubState,
+   Result, ExecMainStatus on services, so the state line of issue 883 named the
+   value of each property with the name of another. The invocation record rules
+   the verdict of the line (issue 886): the manager stamps one invocation id at
+   every start that runs, so the line tells a unit that never ran from a unit
+   that ran and ended, and a start job that answered success over a unit that
+   holds no invocation record skipped the unit, the no-op start class of issue
+   886. The teardown of a failed
    spawn keeps the layer of the branch and the failure comment quotes any spawn
    streams that the overlay upper dir holds, because the next spawn prunes the
    layer and the comment is the record that stays (issue 883). A failure of the
