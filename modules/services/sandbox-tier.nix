@@ -406,37 +406,54 @@ let
     "!${pkgs.util-linux}/bin/mount --bind /tmp/leg-overlay-stage ${legStateRootOf inst}/%i"
   ];
 
-  # the switch ruling of issue 883, option a of the owner (2026-12-11): a
-  # generation that changes a leg template must leave a running leg running
-  # under the template it started with, and a generation that removes the
-  # templates must leave it running to its end. switch-to-configuration
-  # restarts a loaded instance of a changed unit file, and that restart died
-  # at the namespace setup in the incident of 2026-12-11 20:47:03, because
-  # the layer bind of the new template named a directory that no spawn had
-  # prepared (the system journal of the owner, status 226/NAMESPACE), so
-  # every rebuild silently killed the running legs. The two first-class
-  # options render the X-RestartIfChanged=false and X-StopIfChanged=false
-  # lines into the Service section of the unit
-  # (nixos/lib/systemd-lib.nix of the locked nixpkgs, serviceToUnit), where
-  # the switch tool reads them and systemd ignores the reserved X- prefix,
-  # so a changed template stops and restarts no loaded instance: each later
-  # spawn starts under the new template, and no leg rides a template change
-  # mid-run. The unitConfig entry renders X-StopOnRemoval=false into the
-  # Unit section (commonUnitText of the same file, the carrier that
+  # the removal half of the switch ruling of issue 883, option a of the
+  # owner (2026-12-11): a generation that removes the templates must leave
+  # a running leg running to its end. The unitConfig entry renders
+  # X-StopOnRemoval=false into the Unit section (commonUnitText of
+  # nixos/lib/systemd-lib.nix of the locked nixpkgs, the carrier that
   # nixpkgs itself uses for an X- key, X-StopOnReconfiguration of the keys
   # target, nixos/modules/system/boot/systemd.nix), which the switch tool
   # reads in the loaded unit at a removal of the templates
   # (switch-to-configuration-ng src/main.rs), so a removal generation stops
-  # no running leg either. The entry guards a leg only when the generation
-  # it started under already carried it, because the switch tool reads the
-  # current unit at a removal: a leg of the old templates keeps the stop
-  # until this change rebuilds
-  switchSteady = {
-    restartIfChanged = false;
-    stopIfChanged = false;
+  # no running leg. The entry guards a leg only when the generation it
+  # started under already carried it, because the switch tool reads the
+  # current unit at a removal. Both templates carry it
+  removalSteady = {
     unitConfig = {
       X-StopOnRemoval = false;
     };
+  };
+
+  # the restart half of the same ruling, now on the agent template alone
+  # under the bisection ruling of issue 886 (the owner record of
+  # 2026-12-12): the two first-class options render the
+  # X-RestartIfChanged=false and X-StopIfChanged=false lines into the
+  # Service section of the unit (systemd-lib.nix of the locked nixpkgs,
+  # serviceToUnit), where the switch tool reads them and systemd ignores
+  # the reserved X- prefix, so a changed agent template stops and
+  # restarts no loaded agent instance, and each later spawn starts under
+  # the new template. The leg-unit template carried the same pair from
+  # issue 885 until the switch of 2026-12-12 10:42, and every start of a
+  # leg unit with complete state after that switch answered success and
+  # ran nothing: no invocation record, no timestamp, and a manager
+  # journal of one full start cycle with zero runtime, while a start
+  # with one bind source missing ran the unit and failed at the setup
+  # (the probe runs of the park comment of issue 886). The pair of
+  # Service-section lines sits alone under suspicion, so the leg
+  # template drops them and keeps X-StopOnRemoval: a probe start that
+  # runs ExecStart after the rebuild names the pair as the trigger of
+  # the skip, and a probe start that skips again hands the trigger to
+  # the manager itself. The drop reopens the restart half of issue 883
+  # on the leg units alone: a rebuild that changes the leg template
+  # restarts a loaded leg-unit instance again, and that restart dies at
+  # the namespace setup when the layer bind of the new template names a
+  # directory that no spawn prepared (the incident of 2026-12-11
+  # 20:47:03, status 226/NAMESPACE, the cause that wrote the pair). No
+  # leg unit was loaded on the boot of the bisection, so the rebuild of
+  # the bisection restarts nothing
+  agentSwitchSteady = removalSteady // {
+    restartIfChanged = false;
+    stopIfChanged = false;
   };
 
   # the template of the leg unit of one instance. Type=forking makes the
@@ -488,7 +505,7 @@ let
       // legMemoryBound
       // legMountBound;
     }
-    // switchSteady;
+    // removalSteady;
 
   # the template of the agent unit of one leg: the agent holds the push key
   # alone, touches nothing but its socket, and answers no network address,
@@ -512,7 +529,7 @@ let
       // agentMemoryBound
       // agentMountBound;
     }
-    // switchSteady;
+    // agentSwitchSteady;
 
   # the polkit delegation of the tier (the ruling of the owner on issue 607,
   # the record of 2026-11-24): the receiver, a user service of dev, starts

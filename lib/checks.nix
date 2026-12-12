@@ -863,17 +863,18 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the nine fixtures over every
+  # regex. The gate runs the guards and the eleven fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Ten fixtures prove the teeth: a symbolic
+  # the list is by construction. Eleven fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
   # bound, a leg unit with MemoryMax at infinity, the live state of the
   # incident of issue 672, a leg unit whose overlay mounts are gone, a leg
   # unit whose layer tree sits back in the cache carve-out, a leg unit
   # that binds the whole layer tree instead of the layer of its own leg,
-  # and a leg unit that binds no known-hosts pin
+  # a leg unit that binds no known-hosts pin, and a leg unit that carries
+  # the Service-section X- lines back after the bisection of issue 886
   leg-units =
     let
       inherit (pkgs) lib;
@@ -1006,6 +1007,15 @@ in
           sed -e "s|${knownHostsPin}|/nix/store/no-pin|" ${units.legUnit} >"$TMPDIR/${inst.name}-pinless.service"
           if probe "$TMPDIR/${inst.name}-pinless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
             echo "FAIL self-test: the probe passed a leg unit that binds no known-hosts pin (${inst.name})" >&2
+            exit 1
+          fi
+          # the fixture of the bisection of issue 886: the two
+          # Service-section X- lines back in the leg unit, the unit shape
+          # of the generation of the no-op start, and the probe must fail
+          # on the rewrite
+          sed -e 's|^Type=forking$|X-RestartIfChanged=false\nX-StopIfChanged=false\nType=forking|' ${units.legUnit} >"$TMPDIR/${inst.name}-xsteady.service"
+          if probe "$TMPDIR/${inst.name}-xsteady.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that carries the Service-section X- lines (${inst.name})" >&2
             exit 1
           fi
           probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
@@ -1153,21 +1163,26 @@ in
                       sys.exit(
                           f"the {name} bound of the {label} is no finite size: {entries[0]}"
                       )
-          # the switch ruling of issue 883: a generation that changes a leg
-          # template must leave a running leg running under the template it
-          # started with, and a generation that removes the templates must
-          # leave it running to its end, so both units carry the two X-
-          # entries of the Service section and the X-StopOnRemoval entry of
-          # the Unit section, the three lines that the switch tool reads, and
-          # a rebuild restarts no loaded leg instance
+          # the switch lines of the templates, split by the bisection of
+          # issue 886: both units carry the X-StopOnRemoval entry of the
+          # Unit section, the removal half of the switch ruling of issue
+          # 883, and the agent unit adds the two X- entries of the Service
+          # section, the restart half. The leg unit carries no
+          # Service-section X- entry: under the generation that first
+          # carried the pair, the start of a leg unit with complete state
+          # answered success and ran nothing (issue 886), and the owner
+          # ruling of 2026-12-12 drops the pair from the leg-unit
+          # template alone
           for text, label in ((unit, "leg unit"), (agent, "agent unit")):
-              for name in (
-                  "X-RestartIfChanged=false",
-                  "X-StopIfChanged=false",
-                  "X-StopOnRemoval=false",
-              ):
-                  if name not in text:
-                      sys.exit(f"the {label} names no {name}")
+              if "X-StopOnRemoval=false" not in text:
+                  sys.exit(f"the {label} names no X-StopOnRemoval=false")
+          for name in ("X-RestartIfChanged=false", "X-StopIfChanged=false"):
+              if name not in agent:
+                  sys.exit(f"the agent unit names no {name}")
+              if name in unit:
+                  sys.exit(
+                      f"the leg unit names the {name} of the bisection of issue 886"
+                  )
           for name in sys.argv[4].splitlines():
               name = name.strip()
               if name not in rules:
