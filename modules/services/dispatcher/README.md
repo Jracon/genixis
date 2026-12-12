@@ -1883,22 +1883,36 @@ The phase text leaves these open. The brief of the pull request repeats them.
     (docs/ci.md, item 30). SetUnitProperties rides the same polkit action
     with the verb set-property, so the delegation denies it: the verb gate
     is load-bearing, and the check holds a fixture for it. Both templates
-    carry the X-RestartIfChanged and X-StopIfChanged directives of the
-    Service section, which the first-class restartIfChanged and
-    stopIfChanged options render, and the X-StopOnRemoval directive of the
-    Unit section, which unitConfig renders (issue 883, the ruling of the
-    owner of 2026-12-11, option a): a switch of the host that changes a
-    template restarts a loaded instance of the changed unit file, and the
-    restart of a leg dies at the namespace setup when the layer bind
-    names a directory that no spawn prepared (the system journal of
-    2026-12-11 20:47:03, status 226/NAMESPACE), so a rebuild silently
-    killed every running leg. The switch tool reads the two directives in
-    the Service section and systemd ignores the reserved X- prefix, so a
-    changed template stops and restarts no loaded instance, and each later
-    spawn starts under the new template. The switch tool reads
-    X-StopOnRemoval in the Unit section of the loaded unit at a removal,
-    so a generation that removes the templates leaves a running leg
-    running to its end.
+    carry the X-StopOnRemoval directive of the Unit section, which
+    unitConfig renders (issue 883, the ruling of the owner of 2026-12-11,
+    option a): a switch of the host that changes a template restarts a
+    loaded instance of the changed unit file, and the restart of a leg
+    dies at the namespace setup when the layer bind names a directory
+    that no spawn prepared (the system journal of 2026-12-11 20:47:03,
+    status 226/NAMESPACE), so a rebuild silently killed every running
+    leg. The switch tool reads X-StopOnRemoval in the Unit section of the
+    loaded unit at a removal, so a generation that removes the templates
+    leaves a running leg running to its end. The agent template adds the
+    X-RestartIfChanged and X-StopIfChanged directives of the Service
+    section, which the first-class restartIfChanged and stopIfChanged
+    options render, and the switch tool reads them with systemd ignoring
+    the reserved X- prefix, so a changed agent template stops and
+    restarts no loaded agent instance, and each later spawn starts under
+    the new template. The leg-unit template carries neither directive,
+    under the bisection ruling of issue 886 (the owner record of
+    2026-12-12): the switch of 2026-12-12 10:42 wrote the three
+    directives into both templates, and every start of a leg unit with
+    complete state after it answered success and ran nothing, with no
+    invocation record and a manager journal of one full start cycle with
+    zero runtime, while a start with one bind source missing ran the unit
+    and failed at the setup. The pair of Service-section directives sits
+    alone under suspicion, so the leg-unit template drops them: a probe
+    start that runs ExecStart after the rebuild names the pair as the
+    trigger of the skip, and a probe start that skips again hands the
+    trigger to the manager itself. The drop reopens the restart half of
+    issue 883 on the leg units alone, and no leg unit was loaded on the
+    boot of the bisection, so the rebuild of the bisection restarts
+    nothing.
 34. The status edges of issue 631 carry three knobs, `DISPATCHER_ROUGH_LABEL`,
     `DISPATCHER_READY_LABEL`, and `DISPATCHER_REPORT_LABEL`, with the names of
     the reference set as the defaults, and the units set nothing: the code
