@@ -1155,11 +1155,17 @@ in
                       )
           # the switch ruling of issue 883: a generation that changes a leg
           # template must leave a running leg running under the template it
-          # started with, so both units carry the two X- entries of the
-          # Service section that the switch tool reads, and a rebuild
-          # restarts no loaded leg instance
+          # started with, and a generation that removes the templates must
+          # leave it running to its end, so both units carry the two X-
+          # entries of the Service section and the X-StopOnRemoval entry of
+          # the Unit section, the three lines that the switch tool reads, and
+          # a rebuild restarts no loaded leg instance
           for text, label in ((unit, "leg unit"), (agent, "agent unit")):
-              for name in ("X-RestartIfChanged=false", "X-StopIfChanged=false"):
+              for name in (
+                  "X-RestartIfChanged=false",
+                  "X-StopIfChanged=false",
+                  "X-StopOnRemoval=false",
+              ):
                   if name not in text:
                       sys.exit(f"the {label} names no {name}")
           for name in sys.argv[4].splitlines():

@@ -1874,19 +1874,21 @@ The phase text leaves these open. The brief of the pull request repeats them.
     with the verb set-property, so the delegation denies it: the verb gate
     is load-bearing, and the check holds a fixture for it. Both templates
     carry the X-RestartIfChanged and X-StopIfChanged directives of the
-    Service section (issue 883, the ruling of the owner of 2026-12-11,
-    option a): a switch of the host that changes a template restarts a
-    loaded instance of the changed unit file, and the restart of a leg
-    dies at the namespace setup when the layer bind names a directory that
-    no spawn prepared (the system journal of 2026-12-11 20:47:03, status
-    226/NAMESPACE), so a rebuild silently killed every running leg. The
-    switch tool reads the two directives in the Service section and
-    systemd ignores the reserved X- prefix, so a changed template stops
-    and restarts no loaded instance, and each later spawn starts under the
-    new template. The removal of the templates keeps its stop, because
-    X-StopOnRemoval counts only in the Unit section of the loaded unit and
-    the service shape of the locked nixpkgs carries the Service section
-    alone.
+    Service section, which the first-class restartIfChanged and
+    stopIfChanged options render, and the X-StopOnRemoval directive of the
+    Unit section, which unitConfig renders (issue 883, the ruling of the
+    owner of 2026-12-11, option a): a switch of the host that changes a
+    template restarts a loaded instance of the changed unit file, and the
+    restart of a leg dies at the namespace setup when the layer bind
+    names a directory that no spawn prepared (the system journal of
+    2026-12-11 20:47:03, status 226/NAMESPACE), so a rebuild silently
+    killed every running leg. The switch tool reads the two directives in
+    the Service section and systemd ignores the reserved X- prefix, so a
+    changed template stops and restarts no loaded instance, and each later
+    spawn starts under the new template. The switch tool reads
+    X-StopOnRemoval in the Unit section of the loaded unit at a removal,
+    so a generation that removes the templates leaves a running leg
+    running to its end.
 34. The status edges of issue 631 carry three knobs, `DISPATCHER_ROUGH_LABEL`,
     `DISPATCHER_READY_LABEL`, and `DISPATCHER_REPORT_LABEL`, with the names of
     the reference set as the defaults, and the units set nothing: the code
