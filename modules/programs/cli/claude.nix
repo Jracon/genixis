@@ -149,6 +149,44 @@ let
         "Bash(git push --mirror*)"
         "Bash(git push --no-verify*)"
         "Bash(git push -f*)"
+        # these flags change what an allowed git command does (issues 807 and 870):
+        # --hard behind the soft reset prefix runs a hard reset, because git reads
+        # the reset type from the last mode flag of the line. --discard-changes
+        # behind the switch prefix throws the local changes away, and its aliases
+        # -f and --force reach the same mode. -C and --force-create reset an
+        # existing branch to its start point. --orphan removes the tracked files
+        # of the worktree. -f behind git mv replaces the target file. --output
+        # behind git diff writes a file. --extcmd and -x behind git difftool run a
+        # named command. Git resolves each unique prefix of a long option on its
+        # parse-options commands, and a probe ran the hard reset through --h
+        # alone, so each long-flag rule starts at the shortest prefix that git
+        # resolves: --h, --di, --force, --or, and --f of git mv (issue 873). The
+        # diff and difftool parsers resolve no abbreviation, so their rules name
+        # the full flag. The rules match the command text, so a deny can also
+        # stop an argument that carries the guarded prefix. A bundled short flag
+        # such as -qf escapes the token shape (issue 881).
+        "Bash(git diff * --output*)"
+        "Bash(git diff --output*)"
+        "Bash(git difftool * --extcmd*)"
+        "Bash(git difftool * -x*)"
+        "Bash(git difftool --extcmd*)"
+        "Bash(git difftool -x*)"
+        "Bash(git mv * --f*)"
+        "Bash(git mv * -f*)"
+        "Bash(git mv --f*)"
+        "Bash(git mv -f*)"
+        "Bash(git reset --soft * --h*)"
+        "Bash(git reset --soft --h*)"
+        "Bash(git switch * --di*)"
+        "Bash(git switch * --force*)"
+        "Bash(git switch * --or*)"
+        "Bash(git switch * -C*)"
+        "Bash(git switch * -f*)"
+        "Bash(git switch --di*)"
+        "Bash(git switch --force*)"
+        "Bash(git switch --or*)"
+        "Bash(git switch -C*)"
+        "Bash(git switch -f*)"
         "Bash(project discard*)"
         "Edit(**/.env)"
         "Read(**/.env)"
