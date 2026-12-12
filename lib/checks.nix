@@ -874,8 +874,8 @@ in
   # the list is by construction. Twelve fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
-  # bound, a leg unit with MemoryMax at infinity, the live state of the
-  # incident of issue 672, a leg unit whose overlay mounts are gone, a leg
+  # bound, a leg unit with MemoryMax at infinity (the live state of the
+  # incident of issue 672), a leg unit whose overlay mounts are gone, a leg
   # unit whose layer tree sits back in the cache carve-out, a leg unit
   # that binds the whole layer tree instead of the layer of its own leg,
   # a leg unit that binds no known-hosts pin, a leg unit that carries
