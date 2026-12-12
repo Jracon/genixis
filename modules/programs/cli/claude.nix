@@ -149,6 +149,14 @@ let
         "Bash(git push --mirror*)"
         "Bash(git push --no-verify*)"
         "Bash(git push -f*)"
+        # these flags change what an allowed git command does: git reads the reset
+        # type from the last mode flag of the line, so --hard behind the soft prefix
+        # runs a hard reset, and --discard-changes behind the switch prefix throws
+        # the local changes away (issue 807)
+        "Bash(git reset --soft --hard*)"
+        "Bash(git reset --soft * --hard*)"
+        "Bash(git switch --discard-changes*)"
+        "Bash(git switch * --discard-changes*)"
         "Bash(project discard*)"
         "Edit(**/.env)"
         "Read(**/.env)"
