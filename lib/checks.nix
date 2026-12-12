@@ -840,7 +840,12 @@ in
   # entry of the home of dev, because ProtectHome=tmpfs hides the home and
   # StrictHostKeyChecking=yes ends every fetch of a leg whose unit carries
   # no pin (issue 805), the request executor in
-  # ExecStart, the append output paths of the spawn streams, and the overlay
+  # ExecStart, the append output paths of the spawn streams, the start
+  # sitter of issue 893 (the first ExecStartPre line must background one
+  # bounded sleep before the mount lines, because the empty-cgroup
+  # handling of systemd 262 fires the stop path inside the control
+  # handoff of an ExitType=cgroup unit, and a start job then answers
+  # done over a unit that ran nothing), and the overlay
   # mounts of issue 827: the capability bound and the @mount filter entry
   # that the privileged mount lines need, the ExecStartPre line that mounts
   # the overlay with an upperdir in the layer tree of its own root beside
@@ -863,18 +868,19 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the eleven fixtures over every
+  # regex. The gate runs the guards and the twelve fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Eleven fixtures prove the teeth: a symbolic
+  # the list is by construction. Twelve fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
   # bound, a leg unit with MemoryMax at infinity, the live state of the
   # incident of issue 672, a leg unit whose overlay mounts are gone, a leg
   # unit whose layer tree sits back in the cache carve-out, a leg unit
   # that binds the whole layer tree instead of the layer of its own leg,
-  # a leg unit that binds no known-hosts pin, and a leg unit that carries
-  # the Service-section X- lines back after the bisection of issue 886
+  # a leg unit that binds no known-hosts pin, a leg unit that carries
+  # the Service-section X- lines back after the bisection of issue 886,
+  # and a leg unit without its start sitter (issue 893)
   leg-units =
     let
       inherit (pkgs) lib;
@@ -1018,6 +1024,14 @@ in
             echo "FAIL self-test: the probe passed a leg unit that carries the Service-section X- lines (${inst.name})" >&2
             exit 1
           fi
+          # the fixture of the start sitter of issue 893: the sitter line
+          # gone from the leg unit, the empty-cgroup window of the control
+          # handoff returns, and the probe must fail on the rewrite
+          sed -e '/sleep 600/d' ${units.legUnit} >"$TMPDIR/${inst.name}-sitterless.service"
+          if probe "$TMPDIR/${inst.name}-sitterless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit without a cgroup sitter (${inst.name})" >&2
+            exit 1
+          fi
           probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
         '';
     in
@@ -1117,6 +1131,22 @@ in
               for line in unit.splitlines()
           ):
               sys.exit("the leg unit rebinds no leg state over the overlay")
+          # the start sitter of issue 893: the cgroup of an ExitType=cgroup
+          # unit empties between the exit of the last control process and
+          # the registration of the initial process, systemd 262 fires its
+          # empty-cgroup stop inside that window, and a start job then
+          # answers done over a unit that ran nothing. The first
+          # ExecStartPre line must background one bounded sleep before the
+          # mount lines, because the cgroup holds the sleep from the first
+          # control process of the start until the initial process
+          # registers, so the window never opens
+          pre_lines = [
+              line
+              for line in unit.splitlines()
+              if line.startswith("ExecStartPre=")
+          ]
+          if not pre_lines or "sleep" not in pre_lines[0] or "&" not in pre_lines[0]:
+              sys.exit("the leg unit starts no cgroup sitter before its mounts")
           if not any(
               line.startswith("BindReadOnlyPaths=")
               and "/run/user/" in line

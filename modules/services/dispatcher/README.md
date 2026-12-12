@@ -840,6 +840,13 @@ the only place that can give the leg the machine gate (issue #96):
    directory below `~/.leg-overlay` and the host discards the layer
    at the teardown of the leg, and the push through the reviewed pull
    request stays the only route through which work of a leg survives. The
+   first `ExecStartPre` line is the start sitter of issue 893: the cgroup
+   of a unit with the cgroup exit type empties between the exit of the
+   last control process and the registration of the initial process,
+   systemd 262 fires its empty-cgroup stop inside that window, and the
+   start job answers done over a unit that ran nothing, so the sitter
+   backgrounds one bounded sleep that keeps the cgroup non-empty across
+   the start (docs/services.md holds the workaround record). The
    layer tree sits in a root of its own beside the cache carve-out, and
    the unit binds the layer directory of its own leg alone, because the
    whole cache carve-out is bound into every leg: a layer tree inside it

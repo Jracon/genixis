@@ -356,6 +356,31 @@ let
       ];
     };
 
+  # the start sitter of the leg template (issue 893): one plain control
+  # process that backgrounds a bounded sleep before the mount lines run.
+  # The cgroup of an ExitType=cgroup unit holds every control process of
+  # its start. The exit of the last control process leaves the cgroup
+  # empty until the manager registers the initial process of ExecStart,
+  # and the empty-cgroup handling of systemd 262 fires the stop path
+  # inside that window. The manager trace of 2026-12-12 shows one unit
+  # change from start-pre to start and to final-sigterm in one instant.
+  # The kill lands on the newborn process before its exec completes, and
+  # the start job answers done. Every first start of a fresh instance
+  # name then answered success and ran nothing (issues 886 and 893). The
+  # agent templates hold no control processes, so the cgroup of an agent
+  # gains its first process at ExecStart and the window never opens. The
+  # sitter gives the leg unit the same protection. The sleep stays in the
+  # cgroup from the first control process of the start until the initial
+  # process registers, so the cgroup never empties inside a start. The
+  # sitter runs as the user of the template, reads no file, and prints no
+  # line, so it adds no privilege and no output to the spawn streams. The
+  # sleep ends on its own: a sleep that never ended would keep the unit
+  # active forever, because the unit ends when its cgroup empties, and
+  # the span of 600 seconds outlasts every start phase of the unit. A
+  # stop of the unit kills the sleep with the cgroup, so the pre-spawn
+  # stop, the retry stop, and the teardown all clear it
+  legStartSitter = "${pkgs.runtimeShell} -c '${pkgs.coreutils}/bin/sleep 600 &'";
+
   # the overlay mounts of the leg unit of one instance (issue 827): four
   # privileged ExecStartPre lines that give the leg one copy-on-write view
   # of the project root. The third line mounts the overlay: lowerdir is the
@@ -438,12 +463,15 @@ let
   # ran nothing: no invocation record, no timestamp, and a manager
   # journal of one full start cycle with zero runtime, while a start
   # with one bind source missing ran the unit and failed at the setup
-  # (the probe runs of the park comment of issue 886). The pair of
-  # Service-section lines sits alone under suspicion, so the leg
-  # template drops them and keeps X-StopOnRemoval: a probe start that
-  # runs ExecStart after the rebuild names the pair as the trigger of
-  # the skip, and a probe start that skips again hands the trigger to
-  # the manager itself. The drop reopens the restart half of issue 883
+  # (the probe runs of the park comment of issue 886). The bisection of
+  # issue 886 dropped the pair on the suspicion of the probe. The probe
+  # start after the rebuild of 2026-12-12 13:43 skipped again, so the
+  # pair carries no blame: the manager trace of issue 893 names the
+  # trigger, the empty-cgroup stop inside the start window of an
+  # ExitType=cgroup unit with control processes, and the start sitter of
+  # legStartSitter above closes that window. The pair stays off the leg
+  # template under the standing ruling. The drop reopens the restart
+  # half of issue 883
   # on the leg units alone: a rebuild that changes the leg template
   # restarts a loaded leg-unit instance again, and that restart dies at
   # the namespace setup when the layer bind of the new template names a
@@ -478,9 +506,10 @@ let
   # and the files replace the pipe for both. The IP firewall holds in the
   # kernel here: the leg reaches the loopback, the tailnet, and nothing
   # else, so the model endpoints answer only through the proxy. The
-  # ExecStartPre lines of the overlay mounts run before ExecStart, so the
-  # request executor reads the request file through the leg-state bind that
-  # the fourth mount line lands over the overlay
+  # ExecStartPre lines of the start sitter and the overlay mounts run
+  # before ExecStart, so the request executor reads the request file
+  # through the leg-state bind that the fourth mount line lands over the
+  # overlay
   legUnitService =
     inst:
     {
@@ -491,7 +520,7 @@ let
         ExitType = "cgroup";
         User = "dev";
         ExecStart = "${pkgs.python3}/bin/python3 ${./dispatcher/leg-run.py} ${legStateRootOf inst}/%i";
-        ExecStartPre = legOverlayMounts inst;
+        ExecStartPre = [ legStartSitter ] ++ legOverlayMounts inst;
         StandardOutput = "append:${legStateRootOf inst}/%i/spawn.out";
         StandardError = "append:${legStateRootOf inst}/%i/spawn.err";
         IPAddressDeny = "any";
