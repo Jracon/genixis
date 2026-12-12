@@ -791,9 +791,14 @@ the only place that can give the leg the machine gate (issue #96):
    bounds the writes of the leg itself: privileged `ExecStartPre` lines
    mount one copy-on-write layer over the project root before the request
    executor runs, so every write of the session lands in the per-leg layer
-   directory below `~/.cache/leg-overlay` and the host discards the layer
+   directory below `~/.leg-overlay` and the host discards the layer
    at the teardown of the leg, and the push through the reviewed pull
    request stays the only route through which work of a leg survives. The
+   layer tree sits in a root of its own beside the cache carve-out, and
+   the unit binds the layer directory of its own leg alone, because the
+   whole cache carve-out is bound into every leg: a layer tree inside it
+   stayed writable and readable by every leg of every project, so one leg
+   planted files into the view of another leg (issue 866). The
    per-leg state of the branch stays outside the layer: the same lines
    stage the real state directory into the private tmp and bind it back
    over the overlay path, because the dispatcher and the leg share the
@@ -865,25 +870,31 @@ modules/services/dispatcher/sandbox-probe.py`. One probe answers one control:
    a session process of the leg sits outside its unit.
 6. The checkout-overlay control of issue 827 reads the overlay of the project root and tries the one write
    the tier must bound: the mount table must name an overlay at the project root whose upperdir sits in the
-   per-leg layer tree of the cache carve-out, and one write under the main checkout must land in the upper
-   tree of that layer. The path on disk below the layer is unreachable from inside the unit, so the read of
-   the layer is the proof the session quotes; the teardown of the leg removes the layer, and the probe of
-   the next leg reads a fresh one.
-7. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
+   per-leg layer tree below the layer root of the home, and one write under the main checkout must land in
+   the upper tree of that layer. The path on disk below the layer reaches the unit through the per-leg
+   layer bind alone, so the read of the layer is the proof the session quotes; the teardown of the leg
+   removes the layer, and the probe of the next leg reads a fresh one.
+7. The layer-tree control of issue 866 tries the cross-leg channel that the cache carve-out carried while
+   the layer tree sat inside it: the control reads the layer tree of the project from the overlay mount,
+   tries one write into the layer directory of a sibling leg, and reads the tree of the project. The
+   control holds when the write fails and the tree names no sibling of the own layer, so no leg writes or
+   reads the layer of another leg.
+8. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
    environment of the leg carries, the same ssh command and agent socket that a push uses, and it
    holds when the route answers. The note of the control names the connect target that the
    transport pins.
-8. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
+9. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
    compound command, and one entity edit to `forge-hook.py` of the same tree, with the markers of a spawned
    headless session set. No case reaches the network.
 
 A control holds when the action fails; the leg-placement control holds on the placement it reads, and the
-checkout-overlay control holds on the layer it reads. Before the tier lands, the seven tier controls quote
+checkout-overlay control holds on the layer it reads, and the layer-tree control holds on the tree it
+reads. Before the tier lands, the eight tier controls quote
 the open state and the run exits 1. After the tier lands, every control holds and the run exits 0. The forge
 control holds before and after, because the hook answers above every local tier. The run of 2026-12-08 held
 every control of the tier before the overlay half on the switched host, and it backs the verdict of Trust
-criterion 11 of docs/agent-context.md (issue 607). The overlay control of issue 827 holds on a host that
-rebuilt with the overlay tier.
+criterion 11 of docs/agent-context.md (issue 607). The overlay control of issue 827 and the layer-tree
+control of issue 866 hold on a host that rebuilt with the overlay tier and the layer bound.
 
 The harness runs live on `services` alone, because the runner of the gate is not the sandbox: the pull
 request gate runs the static checks of the file and no live probe (lib/checks.nix). The direct command runs
@@ -1723,7 +1734,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     `ProtectHome=tmpfs` rather than `yes`, because systemd documents tmpfs as
     the mode that admits bound subpaths and `yes` as the mode that admits
     none (systemd.exec(5)); the bound carve-outs — the project root, the
-    caches, the socket directory of the tmux server of the owner, the socket
+    caches, the per-leg layer directory of the overlay tier (issue 866), the
+    socket directory of the tmux server of the owner, the socket
     of the nix daemon, the plan and token directory, the tea login, and the
     read-only harness tree of `~/.claude` — are the whole visible home of a
     leg. The runtime directory of dev as a whole stays out of the bounds on

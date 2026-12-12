@@ -60,17 +60,19 @@ LEG_STATE_ROOT = Path(
     )
 )
 # the overlay layer tree of the overlay tier (issue 827): one copy-on-write
-# layer directory per branch, beside the toolchain caches in ~/.cache. The
-# ExecStartPre lines of the leg template mount the upper and work
-# directories of the layer over the project root
-# (modules/services/sandbox-tier.nix, layerTreeOf), so a write of a leg
-# through the view lands in the layer and the host discards the layer when
-# the leg ends. The tree sits in the cache carve-out, so no backup member
-# carries a layer (docs/backups.md) and no new carve-out opens the host
+# layer directory per branch, in a root of its own beside the cache
+# carve-out (issue 866). The ExecStartPre lines of the leg template mount
+# the upper and work directories of the layer over the project root, and
+# the binds of the template carry the layer directory of the unit's own
+# leg alone (modules/services/sandbox-tier.nix, layerTreeOf), so a write
+# of a leg through the view lands in the layer, the host discards the
+# layer when the leg ends, and no leg reaches the layer of another leg.
+# The tree sits outside the staged members of the backup set
+# (docs/backups.md), which fits a layer that exists to be discarded
 LAYER_ROOT = Path(
     os.environ.get(
         "DISPATCHER_LAYER_ROOT",
-        str(Path.home() / ".cache" / "leg-overlay" / PROJECT_DIR),
+        str(Path.home() / ".leg-overlay" / PROJECT_DIR),
     )
 )
 # the hardcoded root of the harness daemon socket dirs (issue 633): the

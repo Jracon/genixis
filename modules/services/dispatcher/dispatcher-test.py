@@ -6448,12 +6448,21 @@ def sandbox_tier_rows() -> None:
 
     # the overlay tier (issue 827): the leg template mounts one copy-on-write
     # layer over the project root, so the dispatcher half of the contract is
-    # the layer directory below the cache tree, the reconcile of the shared
-    # tree of the branch, and the prune that bounds the layer tree. The rows
+    # the layer directory below the layer root, the reconcile of the shared
+    # tree of the branch, and the prune that bounds the layer tree. The
+    # layer root sits beside the cache carve-out, not inside it, because the
+    # whole cache tree is bound into every leg unit, so a layer tree inside
+    # it stays writable and readable by every leg of every project (issue
+    # 866). The rows
     # below seed the git stub with the shared-tree model, because the
     # reconcile reads and moves real refs, and the layers of the branches
     # hold plain files, so the rows read them directly
-    layer_root = home / ".cache" / "leg-overlay" / "genixis-test"
+    layer_root = home / ".leg-overlay" / "genixis-test"
+    check(
+        "the layer root of the dispatcher sits outside the cache carve-out",
+        runtime.LAYER_ROOT == layer_root
+        and not runtime.LAYER_ROOT.is_relative_to(home / ".cache"),
+    )
     stale_layer = layer_root / "ai-issue-90" / "upper" / "stale.txt"
     stale_layer.parent.mkdir(parents=True, exist_ok=True)
     stale_layer.write_text("stale layer\n", encoding="utf-8")

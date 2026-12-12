@@ -61,14 +61,17 @@ let
   # leg_slug derives the state directory
   legStateRootOf = inst: "${projectRootOf inst}/.claude-legs";
 
-  # the overlay layer tree of one instance (issue 827): one writable
-  # copy-on-write layer per leg, beside the work of the toolchains in the
-  # cache carve-out, so the layer rides the bound that exists and no new
-  # carve-out opens the host. The dispatcher prepares and removes the
-  # per-leg directory below it (runtime.py, layer_dir), and the cache tree
-  # stays out of the backup set (docs/backups.md), which fits a layer that
-  # exists to be discarded
-  layerTreeOf = inst: "${devHome}/.cache/leg-overlay/${inst.projectDir}";
+  # the overlay layer tree of one instance (issues 827 and 866): one
+  # writable copy-on-write layer per leg, in a root of its own beside the
+  # cache carve-out. The tree sat inside the carve-out until issue 866, and
+  # every leg unit binds the whole cache tree, so every leg of every
+  # project wrote and read the layer of every other leg through it. The
+  # own root plus the per-leg bind of legBinds close that channel. The
+  # dispatcher prepares and removes the per-leg directory below it
+  # (runtime.py, layer_dir), and the tree sits outside the staged members
+  # of the backup set (docs/backups.md), which fits a layer that exists
+  # to be discarded
+  layerTreeOf = inst: "${devHome}/.leg-overlay/${inst.projectDir}";
 
   # the socket directory of the tmux server of the owner: a leg opens its
   # view window through the socket that sits there
@@ -295,9 +298,18 @@ let
   # harness (/tmp/cc-daemon-<uid>, dispatcher.py, daemon_socket_paths and
   # DAEMON_TMP_ROOT), so the supervisor socket lands in the leg state,
   # stays reachable from outside the unit through the host-side link, and
-  # the rest of /tmp stays private (issue 633). systemd applies the bind
-  # entries after the private tmp is set up, the way the plan token bind
-  # lands over the home that ProtectHome=tmpfs hides
+  # the rest of /tmp stays private (issue 633). The per-leg layer entry
+  # (issue 866) binds the layer directory of the unit's own leg alone, so
+  # the overlay mount lines resolve their upperdir and workdir and no leg
+  # reaches the layer of another leg: the cache carve-out beside it stays
+  # whole, because it serves the toolchain caches of every leg
+  # (docs/services.md), and the layer tree no longer sits inside it. The
+  # layer entry of ReadWritePaths carries the minus prefix, because the
+  # bind alone names the writable surface, the dispatcher prepares the
+  # directory before the unit starts, and a start that names no layer
+  # fails closed at the mount lines. systemd applies the bind entries
+  # after the private tmp is set up, the way the plan token bind lands
+  # over the home that ProtectHome=tmpfs hides
   legBinds =
     inst:
     let
@@ -310,6 +322,7 @@ let
         "${devHome}/.local/share/direnv"
         "-${tmuxSocketDir}"
         nixDaemonSocket
+        "${layerTreeOf inst}/%i"
         "${legStateRootOf inst}/%i/daemon-socket:/tmp/cc-daemon-${toString devUid}"
       ];
       ReadWritePaths = [
@@ -318,6 +331,7 @@ let
         "${devHome}/.local/share/direnv"
         "-${tmuxSocketDir}"
         nixDaemonSocket
+        "-${layerTreeOf inst}/%i"
       ];
       BindReadOnlyPaths = [
         "${devHome}/.claude"
@@ -332,7 +346,8 @@ let
   # of the project root. The third line mounts the overlay: lowerdir is the
   # project root itself, the shared tree of the owner and of every leg, and
   # upperdir and workdir are the per-leg layer directory that the
-  # dispatcher prepares in the cache carve-out (runtime.py, layer_dir), so
+  # dispatcher prepares in the layer tree, which the per-leg bind of
+  # legBinds carries into the unit (runtime.py, layer_dir), so
   # every write of the leg through the view lands in the layer and no write
   # reaches the shared tree through the file system: the push through the
   # reviewed pull request stays the only route through which work of a leg
