@@ -152,11 +152,15 @@ let
         # these flags change what an allowed git command does: git reads the reset
         # type from the last mode flag of the line, so --hard behind the soft prefix
         # runs a hard reset, and --discard-changes behind the switch prefix throws
-        # the local changes away (issue 807)
-        "Bash(git reset --soft --hard*)"
-        "Bash(git reset --soft * --hard*)"
-        "Bash(git switch --discard-changes*)"
-        "Bash(git switch * --discard-changes*)"
+        # the local changes away (issue 807). Git resolves each unique prefix of a
+        # long option on its parse-options commands, and a probe ran the hard reset
+        # through --h alone, so each rule starts at the shortest prefix that git
+        # resolves: --h of git reset and --di of git switch (issue 873). A shorter
+        # prefix stays ambiguous on its verb and runs nothing.
+        "Bash(git reset --soft * --h*)"
+        "Bash(git reset --soft --h*)"
+        "Bash(git switch * --di*)"
+        "Bash(git switch --di*)"
         "Bash(project discard*)"
         "Edit(**/.env)"
         "Read(**/.env)"
