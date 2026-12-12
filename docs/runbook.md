@@ -57,9 +57,9 @@ The check of a restore reads the data as available and well-formed (docs/backups
 1. Read the newest archive under `/mnt/backups`: the timer writes one file each day, named `backups-YYYY-MM-DD.tar.age`.
 2. Copy the archive to the machine that holds the private half of the recipient key, for example `~/.ssh/genixis_backups`.
 3. Decrypt the archive: `age -d -i ~/.ssh/genixis_backups backups-DATE.tar.age > backups-DATE.tar`. A decrypt that fails fails the check.
-4. List the members: `tar -tf backups-DATE.tar`. A well-formed archive lists the five members `transcripts`, `dispatcher-state`, `memory`, `leg-state`, and `forgejo-data`.
+4. List the members: `tar -tf backups-DATE.tar`. A well-formed archive lists the seven members of docs/backups.md: `transcripts`, `dispatcher-state`, `dispatcher-state-minecraft-recomposed`, `memory`, `leg-state`, `leg-state-minecraft-recomposed`, and `forgejo-data`.
 5. Extract the member that the loss needs: `tar -xf backups-DATE.tar MEMBER`.
-6. Move the member to its source path of docs/backups.md. Then restart what reads it: the dispatcher units for `dispatcher-state`, or the forgejo container for `forgejo-data`.
+6. Move the member to its source path of docs/backups.md. Then restart what reads it: the dispatcher units of the instance that owns a `dispatcher-state` member, or the forgejo container for `forgejo-data`.
 
 ## Add a Secret
 

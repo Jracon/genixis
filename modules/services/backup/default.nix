@@ -7,25 +7,43 @@ let
   # The shared timer shape of the daily oneshots (lib/oci-containers.nix).
   oci = import ../../../lib/oci-containers.nix;
 
+  # The one list of the dispatcher instances
+  # (lib/dispatcher-instances.nix, machine decision 25): each entry adds
+  # its state directory and its leg state root to the set, so a new
+  # instance joins the backup with no edit here (issue 761).
+  instances = import ../../../lib/dispatcher-instances.nix;
+
+  # The archive-name suffix of the members of one entry: the entry with
+  # legacy true keeps the unsuffixed member names of the first deployment,
+  # and every other entry takes its name, the suffix of its state
+  # directory (modules/services/dispatcher/dispatcher.nix).
+  memberSuffix = inst: if inst.legacy then "" else "-${inst.name}";
+
   # The members of the backup set: the archive entry name and the source
-  # path of each member (docs/backups.md).
+  # path of each member (docs/backups.md). The dispatcher members hold the
+  # state directory of each entry and the leg state root of each entry
+  # (modules/services/sandbox-tier.nix, legStateRootOf).
   members = [
     {
       name = "transcripts";
       path = "/home/dev/.claude/projects";
     }
-    {
-      name = "dispatcher-state";
-      path = "/home/dev/.local/state/dispatcher";
-    }
+  ]
+  ++ (map (inst: {
+    name = "dispatcher-state${memberSuffix inst}";
+    path = "/home/dev/.local/state/dispatcher${memberSuffix inst}";
+  }) instances)
+  ++ [
     {
       name = "memory";
       path = "/home/dev/projects/genixis/.claude/memory";
     }
-    {
-      name = "leg-state";
-      path = "/home/dev/projects/genixis/.claude-legs";
-    }
+  ]
+  ++ (map (inst: {
+    name = "leg-state${memberSuffix inst}";
+    path = "/home/dev/projects/${inst.projectDir}/.claude-legs";
+  }) instances)
+  ++ [
     {
       name = "forgejo-data";
       path = "/mnt/forgejo/data";
@@ -82,7 +100,7 @@ in
         # encrypted archive.
         rm -f "$BACKUP_DIR"/backups-*.tar "$BACKUP_DIR"/backups-*.tar.age.part
 
-        # One stream holds the five members: tar writes no archive to the
+        # One stream holds every member: tar writes no archive to the
         # disk, and age encrypts the stream with the pinned recipient key,
         # because the transcripts and the dispatcher state can hold secret
         # text (docs/backups.md). The .part name keeps a partial stream of
