@@ -393,12 +393,17 @@ sys.exit(0)
 # shape of a polkit denial for a stop and of a failed unit for a start, so
 # a row can hold a clear that fails or a start job that fails. The
 # activation reads of the layer prune (issue 827, is-active) and the state
-# reads of a failed start (issue 883, show) ride their own log and answer
-# from the activation mark, the shape of a read-only unit state of the
-# system manager, so the rows count the stop and start sequence of the
+# reads of a failed start (issues 883 and 886, show) ride their own log and
+# answer from the activation mark, the shape of a read-only unit state of
+# the system manager, so the rows count the stop and start sequence of the
 # main log alone. The is-active read prints the state word the real
 # manager prints, and the show read answers the seeded values of one unit
-# or derives them from the activation mark
+# or derives them from the activation mark. Each answer holds one keyed
+# line per property, and the derived answer names the properties in an
+# order that differs from the order of the request, because the real
+# manager answers in its own order (the read of 2026-12-12 on services,
+# issue 886), so a parse that joins the answers by position names the
+# value of one property with the name of another
 SYSTEMCTL_STUB = r"""#!/usr/bin/env python3
 import json, os, sys
 argv = sys.argv[1:]
@@ -430,8 +435,22 @@ if argv[:1] == ["show"]:
     name = argv[1] if len(argv) > 1 else ""
     if name in seeded:
         print(seeded[name])
+        sys.exit(0)
+    # the real manager answers the properties of one show call in its own
+    # order and not in the order of the request (the read of 2026-12-12 on
+    # services, issue 886), so the stub answers keyed lines in an order that
+    # differs from the order of the request, and a parse that joins by
+    # position fails the rows below
+    if name in active:
+        print(
+            "SubState=running\nResult=success\nExecMainStatus=0"
+            "\nLoadState=loaded\nInvocationID=stub-invocation"
+        )
     else:
-        print("success\n0\nrunning" if name in active else "success\n0\ndead")
+        print(
+            "SubState=dead\nResult=success\nExecMainStatus=0"
+            "\nLoadState=loaded\nInvocationID="
+        )
     sys.exit(0)
 units = [name for name in argv[1:] if name.startswith("leg-unit-")]
 if argv[:1] == ["stop"]:
@@ -6726,23 +6745,64 @@ def sandbox_tier_rows() -> None:
     )
     (root / "systemctl-stop-deny.txt").write_text("", encoding="utf-8")
 
-    # the state line of a failed start (issue 883, the rule of issue 621):
-    # the phases before the envelope print no line on either stream of the
-    # leg state, above all the namespace setup of the sandbox binds that
-    # died at status 226 in the journal of 2026-12-11 20:47:03, and the unit
-    # is the record that stays within the reach of the dev login. The row
-    # seeds the show answers of one unit with that shape and asserts the
-    # sentence of the is-active word and the three properties
+    # the state line of a failed start (issues 883 and 886, the rule of
+    # issue 621): the phases before the envelope print no line on either
+    # stream of the leg state, above all the namespace setup of the sandbox
+    # binds that died at status 226 in the journal of 2026-12-11 20:47:03,
+    # and the unit is the record that stays within the reach of the dev
+    # login. The rows seed the show answers of one unit in the order that
+    # the real manager answers them, which differs from the order of the
+    # request, and assert the sentence of the is-active word, the five
+    # properties, and the verdict that the invocation record rules. The
+    # first row holds the shape of a unit that ran and failed at the
+    # mounts, the second the shape of the spawn of issue 874, whose start
+    # job answered success over a unit that never ran, and the third the
+    # shape of a name that no template of the manager resolves
     (root / "systemctl-show.json").write_text(
-        json.dumps({"leg-unit-genixistest@ai-issue-77": "exit-code\n226\ndead"}),
+        json.dumps(
+            {
+                "leg-unit-genixistest@ai-issue-77": (
+                    "SubState=dead\nResult=exit-code\nExecMainStatus=226"
+                    "\nLoadState=loaded\nInvocationID=883-invocation"
+                ),
+                "leg-unit-genixistest@ai-issue-874": (
+                    "SubState=dead\nResult=success\nExecMainStatus=0"
+                    "\nLoadState=loaded\nInvocationID="
+                ),
+                "leg-unit-genixistest@ai-issue-999": (
+                    "SubState=dead\nResult=success\nExecMainStatus=0"
+                    "\nLoadState=not-found\nInvocationID="
+                ),
+            }
+        ),
         encoding="utf-8",
     )
     check(
-        "the state line of a leg unit names the is-active word and the three properties",
+        "the state line of a leg unit that ran names the properties by their keys",
         spawning.unit_state_line("leg-unit-genixistest@ai-issue-77")
         == "The leg unit leg-unit-genixistest@ai-issue-77 answers is-active "
-        "inactive, Result exit-code, ExecMainStatus 226, SubState dead.",
+        "inactive, LoadState loaded, Result exit-code, ExecMainStatus 226, "
+        "SubState dead, InvocationID 883-invocation. The unit ran and ended "
+        "in this state.",
     )
+    check(
+        "the state line of a start that ran nothing names the missing invocation record",
+        spawning.unit_state_line("leg-unit-genixistest@ai-issue-874")
+        == "The leg unit leg-unit-genixistest@ai-issue-874 answers is-active "
+        "inactive, LoadState loaded, Result success, ExecMainStatus 0, "
+        "SubState dead, InvocationID none. The unit holds no invocation "
+        "record, so no start ran ExecStart of it: a start job that answered "
+        "success over this unit skipped it (issue 886).",
+    )
+    check(
+        "the state line of a name that no unit file resolves names the load state",
+        spawning.unit_state_line("leg-unit-genixistest@ai-issue-999")
+        == "The leg unit leg-unit-genixistest@ai-issue-999 answers is-active "
+        "inactive, LoadState not-found, Result success, ExecMainStatus 0, "
+        "SubState dead, InvocationID none. The manager holds no unit of "
+        "this name.",
+    )
+    (root / "systemctl-show.json").write_text("{}", encoding="utf-8")
 
     # the evidence note of a kept layer (issue 883): the overlay upper dir
     # holds whatever the unit wrote through the project-root view, so the
