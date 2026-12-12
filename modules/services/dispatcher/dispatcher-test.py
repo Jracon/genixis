@@ -392,14 +392,17 @@ sys.exit(0)
 # instances whose stops or starts answer failure and change nothing, the
 # shape of a polkit denial for a stop and of a failed unit for a start, so
 # a row can hold a clear that fails or a start job that fails. The
-# activation reads of the layer prune (issue 827, is-active) ride their
-# own log and answer from the activation mark, the shape of a read-only
-# unit state of the system manager, so the rows count the stop and start
-# sequence of the main log alone
+# activation reads of the layer prune (issue 827, is-active) and the state
+# reads of a failed start (issue 883, show) ride their own log and answer
+# from the activation mark, the shape of a read-only unit state of the
+# system manager, so the rows count the stop and start sequence of the
+# main log alone. The is-active read prints the state word the real
+# manager prints, and the show read answers the seeded values of one unit
+# or derives them from the activation mark
 SYSTEMCTL_STUB = r"""#!/usr/bin/env python3
 import json, os, sys
 argv = sys.argv[1:]
-if argv[:1] == ["is-active"]:
+if argv[:1] in (["is-active"], ["show"]):
     with open(os.environ["DISPATCHER_TEST_SYSTEMCTL_ACTIVE_LOG"], "a") as handle:
         handle.write(json.dumps(argv) + "\n")
 else:
@@ -414,7 +417,22 @@ try:
 except (OSError, ValueError):
     active = {}
 if argv[:1] == ["is-active"]:
+    print("active" if argv[-1] in active else "inactive")
     sys.exit(0 if argv[-1] in active else 3)
+if argv[:1] == ["show"]:
+    try:
+        with open(os.environ["DISPATCHER_TEST_SYSTEMCTL_SHOW"], encoding="utf-8") as handle:
+            seeded = json.load(handle)
+        if not isinstance(seeded, dict):
+            seeded = {}
+    except (OSError, ValueError):
+        seeded = {}
+    name = argv[1] if len(argv) > 1 else ""
+    if name in seeded:
+        print(seeded[name])
+    else:
+        print("success\n0\nrunning" if name in active else "success\n0\ndead")
+    sys.exit(0)
 units = [name for name in argv[1:] if name.startswith("leg-unit-")]
 if argv[:1] == ["stop"]:
     try:
@@ -538,6 +556,7 @@ os.environ.update(
             root / "systemctl-active-log.jsonl"
         ),
         "DISPATCHER_TEST_SYSTEMCTL_STATE": str(root / "systemctl-state.json"),
+        "DISPATCHER_TEST_SYSTEMCTL_SHOW": str(root / "systemctl-show.json"),
         "DISPATCHER_TEST_SYSTEMCTL_STOP_DENY": str(root / "systemctl-stop-deny.txt"),
         "DISPATCHER_TEST_SYSTEMCTL_START_DENY": str(root / "systemctl-start-deny.txt"),
         "DISPATCHER_LOG": "ERROR",
@@ -5983,19 +6002,15 @@ def sandbox_tier_rows() -> None:
     tier_calls = read_log(systemctl_log)
     check(
         "a spawn under the tier clears its instances, then starts the agent and the unit through systemctl",
-        len(tier_calls) == 3
-        and tier_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-70",
-            "leg-agent-genixistest@ai-issue-70",
-        ]
-        and len(tier_calls[1]) == 2
-        and tier_calls[1][0] == "start"
-        and tier_calls[1][1] == "leg-agent-genixistest@ai-issue-70"
+        len(tier_calls) == 4
+        and tier_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-70"]
+        and tier_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-70"]
         and len(tier_calls[2]) == 2
         and tier_calls[2][0] == "start"
-        and tier_calls[2][1] == "leg-unit-genixistest@ai-issue-70",
+        and tier_calls[2][1] == "leg-agent-genixistest@ai-issue-70"
+        and len(tier_calls[3]) == 2
+        and tier_calls[3][0] == "start"
+        and tier_calls[3][1] == "leg-unit-genixistest@ai-issue-70",
     )
     tier_state = home / "projects" / "genixis-test" / ".claude-legs" / "ai-issue-70"
     tier_config = tier_state / "config"
@@ -6096,11 +6111,11 @@ def sandbox_tier_rows() -> None:
 
     # the release of a tier leg: the stop and the daemon stop speak to the
     # harness instance of the leg, and the units stop through systemctl on the
-    # system manager, where the log holds the pre-spawn stop and the two starts
-    # of the spawn beside the stops of the release
+    # system manager, where the log holds the two pre-spawn stops and the two
+    # starts of the spawn beside the stops of the release
     claude_calls_before = len(claude_calls())
     inflight_mod.release_entity(70)
-    tier_stops = read_log(systemctl_log)[3:]
+    tier_stops = read_log(systemctl_log)[4:]
     check(
         "the release of a tier leg stops the session and the supervisor of its instance and ends its units",
         ["stop", "sid-ai/issue-70"] in claude_calls()[claude_calls_before:]
@@ -6286,15 +6301,11 @@ def sandbox_tier_rows() -> None:
     check(
         "the prepare of a leg removes the stale socket of its agent, so the agent binds and the leg runs",
         len(spawns()) == stale_agent_spawns_before + 1
-        and len(stale_agent_calls) == 3
-        and stale_agent_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-678",
-            "leg-agent-genixistest@ai-issue-678",
-        ]
-        and stale_agent_calls[1] == ["start", "leg-agent-genixistest@ai-issue-678"]
-        and stale_agent_calls[2] == ["start", "leg-unit-genixistest@ai-issue-678"]
+        and len(stale_agent_calls) == 4
+        and stale_agent_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-678"]
+        and stale_agent_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-678"]
+        and stale_agent_calls[2] == ["start", "leg-agent-genixistest@ai-issue-678"]
+        and stale_agent_calls[3] == ["start", "leg-unit-genixistest@ai-issue-678"]
         and stale_agent_socket.exists()
         and (stale_agent_state / "spawn.out").is_file()
         and processed("tier-5") is not None,
@@ -6325,17 +6336,13 @@ def sandbox_tier_rows() -> None:
         "a tier retry stops the live unit of a retryable failure and re-runs the spawn",
         [s["code"] for s in retry_spawns] == [11, 0]
         and all(s["argv"][2] == "ai/issue-74" for s in retry_spawns)
-        and len(retry_calls) == 5
-        and retry_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-74",
-            "leg-agent-genixistest@ai-issue-74",
-        ]
-        and retry_calls[1] == ["start", "leg-agent-genixistest@ai-issue-74"]
-        and retry_calls[2] == ["start", "leg-unit-genixistest@ai-issue-74"]
-        and retry_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-74"]
-        and retry_calls[4] == ["start", "leg-unit-genixistest@ai-issue-74"]
+        and len(retry_calls) == 6
+        and retry_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-74"]
+        and retry_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-74"]
+        and retry_calls[2] == ["start", "leg-agent-genixistest@ai-issue-74"]
+        and retry_calls[3] == ["start", "leg-unit-genixistest@ai-issue-74"]
+        and retry_calls[4] == ["stop", "leg-unit-genixistest@ai-issue-74"]
+        and retry_calls[5] == ["start", "leg-unit-genixistest@ai-issue-74"]
         and processed("tier-3") is not None,
     )
     inflight_mod.release_entity(74)
@@ -6370,14 +6377,15 @@ def sandbox_tier_rows() -> None:
     check(
         "a denied stop of a tier retry runs no second spawn and reports no stale envelope",
         [s["code"] for s in corner_spawns] == [11]
-        and len(corner_calls) == 7
-        and corner_calls[0][:2] == ["stop", "leg-unit-genixistest@ai-issue-75"]
-        and corner_calls[1] == ["start", "leg-agent-genixistest@ai-issue-75"]
-        and corner_calls[2] == ["start", "leg-unit-genixistest@ai-issue-75"]
-        and corner_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-75"]
-        and corner_calls[4] == ["start", "leg-unit-genixistest@ai-issue-75"]
-        and corner_calls[5] == ["stop", "leg-unit-genixistest@ai-issue-75"]
-        and corner_calls[6] == ["stop", "leg-agent-genixistest@ai-issue-75"]
+        and len(corner_calls) == 8
+        and corner_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-75"]
+        and corner_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-75"]
+        and corner_calls[2] == ["start", "leg-agent-genixistest@ai-issue-75"]
+        and corner_calls[3] == ["start", "leg-unit-genixistest@ai-issue-75"]
+        and corner_calls[4] == ["stop", "leg-unit-genixistest@ai-issue-75"]
+        and corner_calls[5] == ["start", "leg-unit-genixistest@ai-issue-75"]
+        and corner_calls[6] == ["stop", "leg-unit-genixistest@ai-issue-75"]
+        and corner_calls[7] == ["stop", "leg-agent-genixistest@ai-issue-75"]
         and len(corner_comments) == 1
         and "75" in corner_body
         and "failed with exit code 1 and stopped" in corner_body
@@ -6423,15 +6431,11 @@ def sandbox_tier_rows() -> None:
     agent_body = " ".join(agent_comments[0][3:]) if agent_comments else ""
     check(
         "a tier spawn whose agent unit start fails names the phase and its error line on the entity and stops the agent instance",
-        len(agent_calls) == 3
-        and agent_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-720",
-            "leg-agent-genixistest@ai-issue-720",
-        ]
-        and agent_calls[1] == ["start", "leg-agent-genixistest@ai-issue-720"]
-        and agent_calls[2] == ["stop", "leg-agent-genixistest@ai-issue-720"]
+        len(agent_calls) == 4
+        and agent_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-720"]
+        and agent_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-720"]
+        and agent_calls[2] == ["start", "leg-agent-genixistest@ai-issue-720"]
+        and agent_calls[3] == ["stop", "leg-agent-genixistest@ai-issue-720"]
         and len(spawns()) == agent_spawns_before
         and len(agent_comments) == 1
         and agent_comments[0][2] == "720"
@@ -6461,9 +6465,11 @@ def sandbox_tier_rows() -> None:
     ssh_body = " ".join(ssh_comments[0][3:]) if ssh_comments else ""
     check(
         "a tier spawn whose ssh-add fails names the ssh-add handshake and its error line on the entity and stops the agent instance",
-        len(ssh_calls) == 3
-        and ssh_calls[1] == ["start", "leg-agent-genixistest@ai-issue-721"]
-        and ssh_calls[2] == ["stop", "leg-agent-genixistest@ai-issue-721"]
+        len(ssh_calls) == 4
+        and ssh_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-721"]
+        and ssh_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-721"]
+        and ssh_calls[2] == ["start", "leg-agent-genixistest@ai-issue-721"]
+        and ssh_calls[3] == ["stop", "leg-agent-genixistest@ai-issue-721"]
         and len(ssh_comments) == 1
         and ssh_comments[0][2] == "721"
         and "The ssh-add handshake failed" in ssh_body
@@ -6493,17 +6499,13 @@ def sandbox_tier_rows() -> None:
     unit_body = " ".join(unit_comments[0][3:]) if unit_comments else ""
     check(
         "a tier spawn whose leg unit start job fails names the phase and its error line on the entity",
-        len(unit_calls) == 5
-        and unit_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-722",
-            "leg-agent-genixistest@ai-issue-722",
-        ]
-        and unit_calls[1] == ["start", "leg-agent-genixistest@ai-issue-722"]
-        and unit_calls[2] == ["start", "leg-unit-genixistest@ai-issue-722"]
-        and unit_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-722"]
-        and unit_calls[4] == ["stop", "leg-agent-genixistest@ai-issue-722"]
+        len(unit_calls) == 6
+        and unit_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-722"]
+        and unit_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-722"]
+        and unit_calls[2] == ["start", "leg-agent-genixistest@ai-issue-722"]
+        and unit_calls[3] == ["start", "leg-unit-genixistest@ai-issue-722"]
+        and unit_calls[4] == ["stop", "leg-unit-genixistest@ai-issue-722"]
+        and unit_calls[5] == ["stop", "leg-agent-genixistest@ai-issue-722"]
         and len(spawns()) == unit_spawns_before
         and len(unit_comments) == 1
         and unit_comments[0][2] == "722"
@@ -6557,7 +6559,8 @@ def sandbox_tier_rows() -> None:
     # records its old session id with code 0, and moves the event to processed
     # with no comment. The loop emptied the envelope files before the start, so
     # the read names no code: the spawn fails plainly, the failure comment
-    # lands with the phase cause of issue 621, and no in-flight entry appears
+    # lands with the phase cause of issue 621, the state sentence and the kept
+    # layer of issue 883 beside it, and no in-flight entry appears
     scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
     scenario["issues"]["76"] = {"index": 76, "body": ready_body()}
     write_scenario(scenario)
@@ -6599,20 +6602,17 @@ def sandbox_tier_rows() -> None:
     check(
         "a denied pre-spawn stop leaves the first start of a tier spawn no stale envelope",
         len(spawns()) == first_spawns_before
-        and len(first_calls) == 5
-        and first_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-76",
-            "leg-agent-genixistest@ai-issue-76",
-        ]
-        and first_calls[1] == ["start", "leg-agent-genixistest@ai-issue-76"]
-        and first_calls[2] == ["start", "leg-unit-genixistest@ai-issue-76"]
-        and first_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-76"]
-        and first_calls[4] == ["stop", "leg-agent-genixistest@ai-issue-76"]
+        and len(first_calls) == 6
+        and first_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-76"]
+        and first_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-76"]
+        and first_calls[2] == ["start", "leg-agent-genixistest@ai-issue-76"]
+        and first_calls[3] == ["start", "leg-unit-genixistest@ai-issue-76"]
+        and first_calls[4] == ["stop", "leg-unit-genixistest@ai-issue-76"]
+        and first_calls[5] == ["stop", "leg-agent-genixistest@ai-issue-76"]
         and any(
             message.startswith(
-                "pre-spawn stop of the instances of ai/issue-76 answered 1"
+                "pre-spawn stop of leg-unit-genixistest@ai-issue-76 of ai/issue-76 "
+                "answered 1 and the unit still holds an active instance"
             )
             for message in first_logs
         )
@@ -6620,8 +6620,12 @@ def sandbox_tier_rows() -> None:
         and "76" in first_body
         and "failed with exit code 1 and stopped" in first_body
         and "The spawn itself failed" in first_body
+        and "The leg unit leg-unit-genixistest@ai-issue-76 answers is-active active"
+        in first_body
+        and "The layer of the failed spawn stays at" in first_body
         and "sid-old" not in first_body
         and (leftover_state / "spawn.out").read_text(encoding="utf-8") == ""
+        and runtime.layer_dir("ai/issue-76").is_dir()
         and inflight_mod.inflight().get("ai/issue-76") is None
         and (state / "failed" / "tier-10.json").exists(),
     )
@@ -6662,19 +6666,15 @@ def sandbox_tier_rows() -> None:
         "an exhausted tier retry reports the code and the stderr of the last attempt alone",
         [s["code"] for s in exhaust_spawns] == [11, 3]
         and all(s["argv"][2] == "ai/issue-87" for s in exhaust_spawns)
-        and len(exhaust_calls) == 7
-        and exhaust_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-87",
-            "leg-agent-genixistest@ai-issue-87",
-        ]
-        and exhaust_calls[1] == ["start", "leg-agent-genixistest@ai-issue-87"]
-        and exhaust_calls[2] == ["start", "leg-unit-genixistest@ai-issue-87"]
-        and exhaust_calls[3] == ["stop", "leg-unit-genixistest@ai-issue-87"]
-        and exhaust_calls[4] == ["start", "leg-unit-genixistest@ai-issue-87"]
-        and exhaust_calls[5] == ["stop", "leg-unit-genixistest@ai-issue-87"]
-        and exhaust_calls[6] == ["stop", "leg-agent-genixistest@ai-issue-87"]
+        and len(exhaust_calls) == 8
+        and exhaust_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-87"]
+        and exhaust_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-87"]
+        and exhaust_calls[2] == ["start", "leg-agent-genixistest@ai-issue-87"]
+        and exhaust_calls[3] == ["start", "leg-unit-genixistest@ai-issue-87"]
+        and exhaust_calls[4] == ["stop", "leg-unit-genixistest@ai-issue-87"]
+        and exhaust_calls[5] == ["start", "leg-unit-genixistest@ai-issue-87"]
+        and exhaust_calls[6] == ["stop", "leg-unit-genixistest@ai-issue-87"]
+        and exhaust_calls[7] == ["stop", "leg-agent-genixistest@ai-issue-87"]
         and len(exhaust_comments) == 1
         and "failed with exit code 3 and stopped" in exhaust_body
         and "stub failure 3" in exhaust_body
@@ -6682,6 +6682,93 @@ def sandbox_tier_rows() -> None:
         and exhaust_stderr
         == ["spawn of ai/issue-87 stderr: stub: view window opened"] * 2
         and (state / "failed" / "tier-11.json").exists(),
+    )
+
+    # the separate stops of the pre-spawn stop (issue 883, the failed
+    # continuation of 2026-12-11 21:51): one stop call that names both units
+    # reaches no stop of the agent unit when the manager answers an error for
+    # the leg unit first, and the not-loaded leg unit of a collected leg
+    # answers exactly that error, so the agent start of the next spawn
+    # answered the live instance of the earlier leg and ran nothing. The row
+    # denies the stop of a unit that holds no active instance and grants the
+    # stop of the agent unit: the stop of the inactive unit still runs, logs
+    # the benign cause, and names no hazard of a start
+    (root / "systemctl-stop-deny.txt").write_text(
+        "leg-unit-genixistest@ai-issue-77\n", encoding="utf-8"
+    )
+    activation = json.loads((root / "systemctl-state.json").read_text(encoding="utf-8"))
+    activation.pop("leg-unit-genixistest@ai-issue-77", None)
+    (root / "systemctl-state.json").write_text(json.dumps(activation), encoding="utf-8")
+    separate_logs_before = len(log_messages)
+    separate_calls_before = len(read_log(systemctl_log))
+    spawning.stop_leg_units(
+        "leg-unit-genixistest@ai-issue-77",
+        "leg-agent-genixistest@ai-issue-77",
+        "ai/issue-77",
+    )
+    separate_calls = read_log(systemctl_log)[separate_calls_before:]
+    separate_logs = log_messages[separate_logs_before:]
+    check(
+        "a pre-spawn stop that an inactive unit answers with an error still stops the agent unit",
+        separate_calls
+        == [
+            ["stop", "leg-unit-genixistest@ai-issue-77"],
+            ["stop", "leg-agent-genixistest@ai-issue-77"],
+        ]
+        and any(
+            message.startswith(
+                "pre-spawn stop of leg-unit-genixistest@ai-issue-77 of ai/issue-77 "
+                "answered 1 and the unit holds no active instance"
+            )
+            for message in separate_logs
+        )
+        and not any("can run nothing" in message for message in separate_logs),
+    )
+    (root / "systemctl-stop-deny.txt").write_text("", encoding="utf-8")
+
+    # the state line of a failed start (issue 883, the rule of issue 621):
+    # the phases before the envelope print no line on either stream of the
+    # leg state, above all the namespace setup of the sandbox binds that
+    # died at status 226 in the journal of 2026-12-11 20:47:03, and the unit
+    # is the record that stays within the reach of the dev login. The row
+    # seeds the show answers of one unit with that shape and asserts the
+    # sentence of the is-active word and the three properties
+    (root / "systemctl-show.json").write_text(
+        json.dumps({"leg-unit-genixistest@ai-issue-77": "exit-code\n226\ndead"}),
+        encoding="utf-8",
+    )
+    check(
+        "the state line of a leg unit names the is-active word and the three properties",
+        spawning.unit_state_line("leg-unit-genixistest@ai-issue-77")
+        == "The leg unit leg-unit-genixistest@ai-issue-77 answers is-active "
+        "inactive, Result exit-code, ExecMainStatus 226, SubState dead.",
+    )
+
+    # the evidence note of a kept layer (issue 883): the overlay upper dir
+    # holds whatever the unit wrote through the project-root view, so the
+    # spawn streams of a start whose output reached no file of the leg state
+    # sit there. The row seeds the overlay-side copy of both streams and
+    # asserts the folded quote and the sentence that names the layer path
+    overlay_streams = (
+        runtime.layer_dir("ai/issue-78") / "upper" / ".claude-legs" / "ai-issue-78"
+    )
+    overlay_streams.mkdir(parents=True, exist_ok=True)
+    (overlay_streams / "spawn.out").write_text(
+        '{"meta": {"exit_code": 0}}\n', encoding="utf-8"
+    )
+    (overlay_streams / "spawn.err").write_text("", encoding="utf-8")
+    evidence = runtime.layer_evidence_note("ai/issue-78")
+    check(
+        "the layer evidence note quotes the overlay-side streams and names the kept layer",
+        evidence.startswith(
+            ' the spawn.out of the layer holds: {"meta": {"exit_code": 0}}'
+            " and the spawn.err of the layer holds: (no bytes)."
+        )
+        and evidence.endswith(
+            " The layer of the failed spawn stays at "
+            + str(runtime.layer_dir("ai/issue-78"))
+            + " until the next spawn prunes it."
+        ),
     )
 
     # the overlay tier (issue 827): the leg template mounts one copy-on-write
@@ -6840,15 +6927,11 @@ def sandbox_tier_rows() -> None:
     wiring_calls = read_log(systemctl_log)[wiring_calls_before:]
     check(
         "a tier spawn builds the layer of its branch and keeps its unit sequence countable",
-        len(wiring_calls) == 3
-        and wiring_calls[0][:3]
-        == [
-            "stop",
-            "leg-unit-genixistest@ai-issue-94",
-            "leg-agent-genixistest@ai-issue-94",
-        ]
-        and wiring_calls[1] == ["start", "leg-agent-genixistest@ai-issue-94"]
-        and wiring_calls[2] == ["start", "leg-unit-genixistest@ai-issue-94"]
+        len(wiring_calls) == 4
+        and wiring_calls[0] == ["stop", "leg-unit-genixistest@ai-issue-94"]
+        and wiring_calls[1] == ["stop", "leg-agent-genixistest@ai-issue-94"]
+        and wiring_calls[2] == ["start", "leg-agent-genixistest@ai-issue-94"]
+        and wiring_calls[3] == ["start", "leg-unit-genixistest@ai-issue-94"]
         and (layer_root / "ai-issue-94" / "upper").is_dir()
         and (layer_root / "ai-issue-94" / "work").is_dir()
         and len(spawns()) == wiring_spawns_before + 1,

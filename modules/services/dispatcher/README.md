@@ -739,12 +739,27 @@ a labeled entity as on any other.
    that the system manager denies logs its answer. A denied stop leaves a leftover
    instance active, the first start of the spawn runs nothing, and the empty envelope
    file names no code: the read answers a plain failure, and no envelope of an
-   earlier spawn of the branch answers for the new one. Exit code 7 comments on the entity and
+   earlier spawn of the branch answers for the new one. The pre-spawn stop runs one stop
+   call per unit (issue 883): one call that names both units reaches no stop of the agent
+   unit when the manager answers an error for the leg unit first, and the not-loaded leg
+   unit of a collected leg answers exactly that error, so the agent start of the next
+   spawn answered the live instance of the earlier leg and ran nothing. A stop that
+   answers an error on a unit that holds no active instance logs the benign cause and
+   names no hazard, because the start of the spawn runs fresh; a stop that fails on an
+   active unit keeps the warning of the leftover. Exit code 7 comments on the entity and
    names `jracon`: this needs the owner. Exit code 2 comments on the entity: it names
    a defect in the dispatcher. Every other failure comments on the entity and stops.
    A failure before the envelope names the phase that failed and its error line in
    the comment (issue 621): the agent unit start, the ssh-add handshake, the leg
-   unit start job, and the spawn itself. A failure of the agent phase stops the
+   unit start job, and the spawn itself. A start that fails or answers no envelope
+   also names the state of its leg unit, the is-active word with the Result,
+   ExecMainStatus, and SubState properties, because the phases before the envelope
+   print no line on either stream of the leg state and the unit is the record that
+   stays within the reach of the dev login (issue 883). The teardown of a failed
+   spawn keeps the layer of the branch and the failure comment quotes any spawn
+   streams that the overlay upper dir holds, because the next spawn prunes the
+   layer and the comment is the record that stays (issue 883). A failure of the
+   agent phase stops the
    agent instance before the comment (issue 684). The failed phase loaded no push
    key, and a branch whose event moved to `failed/` starts no next spawn that
    would clear the instance. An event that dies by exception moves to
@@ -828,7 +843,8 @@ the only place that can give the leg the machine gate (issue #96):
    layer after the pre-spawn stop of each spawn, reconciles the shared
    tree of the branch before the layer mounts — the worktree of the branch
    in the shared tree goes, and the local branch ref follows the origin
-   ref — and removes the layer at the teardown of the leg (runtime.py;
+   ref — removes the layer at the teardown of the leg, and keeps the layer
+   of a failed spawn until the next spawn prunes it (runtime.py;
    docs/adr/overlay-tier-per-leg.md). The bound of the leg cuts the
    ssh route of the leg itself, because no private file of `~/.ssh` is
    visible inside the unit: the git transport runs through an ssh agent

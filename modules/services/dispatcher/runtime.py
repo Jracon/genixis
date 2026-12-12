@@ -335,6 +335,38 @@ def remove_leg_layer(branch: str) -> None:
     shutil.rmtree(layer_dir(branch), ignore_errors=True)
 
 
+def layer_evidence_note(branch: str) -> str:
+    """The evidence sentence of the layer of a failed spawn (issue 883):
+    the overlay upper dir holds whatever the unit wrote through the
+    project-root view, so the spawn streams of a start whose output reached
+    no file of the leg state sit there when the append directives of the
+    template resolved through the overlay. The note quotes the first line
+    of each stream that the layer holds and names the layer path, because
+    the next spawn prunes the directory and the failure comment on the
+    entity is the record that stays.
+    """
+    slug = leg_slug(branch)
+    upper = layer_dir(branch) / "upper" / ".claude-legs" / slug
+    quotes = []
+    for name in ("spawn.out", "spawn.err"):
+        path = upper / name
+        try:
+            if path.is_file():
+                text = " ".join(
+                    path.read_text(encoding="utf-8", errors="replace").split()
+                )[:500]
+                quotes.append(f"the {name} of the layer holds: {text or '(no bytes)'}")
+        except OSError:
+            continue
+    note = (
+        f" The layer of the failed spawn stays at {layer_dir(branch)} until "
+        "the next spawn prunes it."
+    )
+    if quotes:
+        note = f" {' and '.join(quotes)}.{note}"
+    return note
+
+
 def prepare_leg_runtime(branch: str) -> LegRuntime | None:
     """Build the per-leg state of one branch for a sandboxed spawn, or return
     None when the tier is off. The config directory of the harness
@@ -563,7 +595,9 @@ def leg_unit_environment(runtime: LegRuntime) -> list[str]:
     return environment
 
 
-def teardown_leg_runtime(entry: InflightEntry | LegRuntime | None, branch: str) -> None:
+def teardown_leg_runtime(
+    entry: InflightEntry | LegRuntime | None, branch: str, keep_layer: bool = False
+) -> None:
     """End the sandbox half of one leg after its session stopped: the
     supervisor of the leg (one instance per config directory) stops, so the
     cgroup of the template instance empties and the manager collects the
@@ -573,10 +607,14 @@ def teardown_leg_runtime(entry: InflightEntry | LegRuntime | None, branch: str) 
     the units follows the removal. The overlay layer of the branch goes
     last, after the units: the mount ends with the namespace of the unit,
     and the removal of the files keeps the disk use of the layer tree
-    bounded (issue 827, see remove_leg_layer). The entry is the in-flight
-    record of the leg or the runtime of a spawn that never answered, and
-    both carry the config directory and the units. An entry of the code
-    before the tier holds none of the keys, so each step is optional.
+    bounded (issue 827, see remove_leg_layer). A failed spawn keeps its
+    layer (issue 883): the upper dir holds what the unit wrote through the
+    overlay view, the record that a start with no envelope leaves nowhere
+    else, and the next spawn of any branch prunes it. The entry is the
+    in-flight record of the leg or the runtime of a spawn that never
+    answered, and both carry the config directory and the units. An entry
+    of the code before the tier holds none of the keys, so each step is
+    optional.
     """
     config_dir = str((entry or {}).get("config_dir") or "")
     if config_dir:
@@ -603,6 +641,13 @@ def teardown_leg_runtime(entry: InflightEntry | LegRuntime | None, branch: str) 
             )
         except (OSError, subprocess.SubprocessError) as err:
             log.warning("unit stop of %s failed: %s", unit, err)
+    if keep_layer:
+        log.info(
+            "the layer of %s stays after the failed spawn, until the next "
+            "spawn prunes it",
+            branch,
+        )
+        return
     remove_leg_layer(branch)
 
 
