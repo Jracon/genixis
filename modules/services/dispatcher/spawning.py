@@ -39,6 +39,7 @@ from records import (
     SpawnRequest,
 )
 from runtime import (
+    layer_evidence_note,
     leg_slug,
     prepare_leg_layer,
     prepare_leg_runtime,
@@ -1173,6 +1174,53 @@ PROMPT_BUILDERS = {
 }
 
 
+def unit_state_line(unit: str) -> str:
+    """One sentence that names the state of one leg unit after a start that
+    answered no envelope (issue 883, the rule of issue 621): the start job
+    holds phases that print no line on either stream of the leg state, above
+    all the namespace setup of the sandbox binds and the exit of the initial
+    process, and the unit itself is the record that stays: is-active and the
+    Result, ExecMainStatus, and SubState properties name which phase ended
+    the unit, within the reach of the dev login. A read that fails answers
+    the empty string, so the cause keeps the line it already holds.
+    """
+    state = ""
+    try:
+        result = subprocess.run(
+            [SYSTEMCTL_BIN, "is-active", unit],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        state = (result.stdout or "").strip() or f"exit {result.returncode}"
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("is-active read of %s failed: %s", unit, err)
+        return ""
+    details = ""
+    try:
+        result = subprocess.run(
+            [
+                SYSTEMCTL_BIN,
+                "show",
+                unit,
+                "--property=Result,ExecMainStatus,SubState",
+                "--value",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        values = [value.strip() for value in (result.stdout or "").splitlines()]
+        if len(values) == 3 and all(values):
+            details = (
+                f", Result {values[0]}"
+                f", ExecMainStatus {values[1]}, SubState {values[2]}"
+            )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("show read of %s failed: %s", unit, err)
+    return f"The leg unit {unit} answers is-active {state}{details}."
+
+
 def spawn_plain_scope(
     spawn_args: list[str], branch: str
 ) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str]:
@@ -1201,31 +1249,64 @@ def spawn_plain_scope(
     return code, envelope, None, failure_cause
 
 
-def stop_leg_units(unit: str, agent_unit: str, branch: str) -> None:
-    """Stop the two instances of one branch before the spawn starts them.
-    The stop answer reaches the log, because the stop is the only guard
-    before the first start: a denial leaves a leftover instance active,
-    and the warning names the cause that the plain failure of the spawn
-    then carries (the empty envelope files name no code). The stop clears
-    a leftover of a crashed leg, because the start of an active unit
-    would run nothing and the envelope read would answer the old spawn;
-    the stop of an already dead instance answers success or a logged
-    warning.
+def unit_active(unit: str) -> bool:
+    """True when one named unit of the system manager holds an active
+    instance. A read that fails answers active, because each caller warns
+    about a leftover: a wrong inactive would hide the hazard, and a wrong
+    active only keeps a warning that the next read corrects.
     """
     try:
         result = subprocess.run(
-            [SYSTEMCTL_BIN, "stop", unit, agent_unit],
+            [SYSTEMCTL_BIN, "is-active", "--quiet", unit],
             capture_output=True,
-            text=True,
             timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as err:
-        log.warning("pre-spawn stop of the instances of %s failed: %s", branch, err)
-    else:
-        if result.returncode != 0:
+        log.warning("is-active read of %s failed: %s", unit, err)
+        return True
+    return result.returncode == 0
+
+
+def stop_leg_units(unit: str, agent_unit: str, branch: str) -> None:
+    """Stop the two instances of one branch before the spawn starts them,
+    each through its own stop call (issue 883): one call that names both
+    units reaches no stop of the second unit when the manager answers an
+    error for the first, and the not-loaded leg unit of a collected leg is
+    exactly the unit that answers the error, so the agent instance of the
+    earlier leg stayed active and the agent start answered it without
+    running anything, the class of issue 652 on the agent unit. The stop
+    clears a leftover of a crashed leg, because the start of an active unit
+    would run nothing and the envelope read would answer the old spawn. A
+    stop that answers an error on a unit that holds no active instance is
+    benign: the manager collected the unit, the stop has nothing to clear,
+    and the start runs fresh, so the log names that cause instead of the
+    hazard of a leftover.
+    """
+    for name in (unit, agent_unit):
+        try:
+            result = subprocess.run(
+                [SYSTEMCTL_BIN, "stop", name],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as err:
+            log.warning("pre-spawn stop of %s of %s failed: %s", name, branch, err)
+            continue
+        if result.returncode != 0 and unit_active(name):
             log.warning(
-                "pre-spawn stop of the instances of %s answered %s, so the "
-                "first start of the spawn can run nothing",
+                "pre-spawn stop of %s of %s answered %s and the unit still "
+                "holds an active instance, so the start of the spawn can run "
+                "nothing",
+                name,
+                branch,
+                result.returncode,
+            )
+        elif result.returncode != 0:
+            log.info(
+                "pre-spawn stop of %s of %s answered %s and the unit holds no "
+                "active instance, so the start of the spawn runs fresh",
+                name,
                 branch,
                 result.returncode,
             )
@@ -1381,9 +1462,20 @@ def spawn_tier_leg(
             clear_spawn_envelopes(runtime, branch)
     if code != 0:
         # a spawn that never answered leaves no session: end the agent unit
-        # and the supervisor before the failure comment
-        teardown_leg_runtime(runtime, branch)
-        return code, envelope, None, failure_cause
+        # and the supervisor before the failure comment, and keep the layer
+        # of the branch (issue 883): the upper dir of the layer holds what
+        # the unit wrote through the overlay view, the one record of a start
+        # whose output reached no leg state file, and the next spawn of any
+        # branch prunes it. The cause names the unit state and the layer
+        # evidence beside the phase line, so the failure comment answers the
+        # phase also when it sits before the envelope
+        cause = failure_cause
+        if envelope is None:
+            state_line = unit_state_line(unit)
+            if state_line:
+                cause = f"{cause} {state_line}" if cause else state_line
+        teardown_leg_runtime(runtime, branch, keep_layer=True)
+        return code, envelope, None, f"{cause}{layer_evidence_note(branch)}".rstrip()
     return code, envelope, runtime, ""
 
 

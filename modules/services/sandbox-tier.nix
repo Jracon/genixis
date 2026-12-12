@@ -406,6 +406,39 @@ let
     "!${pkgs.util-linux}/bin/mount --bind /tmp/leg-overlay-stage ${legStateRootOf inst}/%i"
   ];
 
+  # the switch ruling of issue 883, option a of the owner (2026-12-11): a
+  # generation that changes a leg template must leave a running leg running
+  # under the template it started with, and a generation that removes the
+  # templates must leave it running to its end. switch-to-configuration
+  # restarts a loaded instance of a changed unit file, and that restart died
+  # at the namespace setup in the incident of 2026-12-11 20:47:03, because
+  # the layer bind of the new template named a directory that no spawn had
+  # prepared (the system journal of the owner, status 226/NAMESPACE), so
+  # every rebuild silently killed the running legs. The two first-class
+  # options render the X-RestartIfChanged=false and X-StopIfChanged=false
+  # lines into the Service section of the unit
+  # (nixos/lib/systemd-lib.nix of the locked nixpkgs, serviceToUnit), where
+  # the switch tool reads them and systemd ignores the reserved X- prefix,
+  # so a changed template stops and restarts no loaded instance: each later
+  # spawn starts under the new template, and no leg rides a template change
+  # mid-run. The unitConfig entry renders X-StopOnRemoval=false into the
+  # Unit section (commonUnitText of the same file, the carrier that
+  # nixpkgs itself uses for an X- key, X-StopOnReconfiguration of the keys
+  # target, nixos/modules/system/boot/systemd.nix), which the switch tool
+  # reads in the loaded unit at a removal of the templates
+  # (switch-to-configuration-ng src/main.rs), so a removal generation stops
+  # no running leg either. The entry guards a leg only when the generation
+  # it started under already carried it, because the switch tool reads the
+  # current unit at a removal: a leg of the old templates keeps the stop
+  # until this change rebuilds
+  switchSteady = {
+    restartIfChanged = false;
+    stopIfChanged = false;
+    unitConfig = {
+      X-StopOnRemoval = false;
+    };
+  };
+
   # the template of the leg unit of one instance. Type=forking makes the
   # unit outlive the spawn: the initial process exits after the envelope,
   # and the supervisor of the leg and its sessions stay in the cgroup.
@@ -431,28 +464,31 @@ let
   # ExecStartPre lines of the overlay mounts run before ExecStart, so the
   # request executor reads the request file through the leg-state bind that
   # the fourth mount line lands over the overlay
-  legUnitService = inst: {
-    description = "the leg of the factory loop of ${inst.name}, instance %i";
-    environment = proxyEnvironment;
-    serviceConfig = {
-      Type = "forking";
-      ExitType = "cgroup";
-      User = "dev";
-      ExecStart = "${pkgs.python3}/bin/python3 ${./dispatcher/leg-run.py} ${legStateRootOf inst}/%i";
-      ExecStartPre = legOverlayMounts inst;
-      StandardOutput = "append:${legStateRootOf inst}/%i/spawn.out";
-      StandardError = "append:${legStateRootOf inst}/%i/spawn.err";
-      IPAddressDeny = "any";
-      IPAddressAllow = loopbackPrefixes ++ [
-        tailnetRange
-        forgeContainerAddress
-      ];
+  legUnitService =
+    inst:
+    {
+      description = "the leg of the factory loop of ${inst.name}, instance %i";
+      environment = proxyEnvironment;
+      serviceConfig = {
+        Type = "forking";
+        ExitType = "cgroup";
+        User = "dev";
+        ExecStart = "${pkgs.python3}/bin/python3 ${./dispatcher/leg-run.py} ${legStateRootOf inst}/%i";
+        ExecStartPre = legOverlayMounts inst;
+        StandardOutput = "append:${legStateRootOf inst}/%i/spawn.out";
+        StandardError = "append:${legStateRootOf inst}/%i/spawn.err";
+        IPAddressDeny = "any";
+        IPAddressAllow = loopbackPrefixes ++ [
+          tailnetRange
+          forgeContainerAddress
+        ];
+      }
+      // commonBounds
+      // legBinds inst
+      // legMemoryBound
+      // legMountBound;
     }
-    // commonBounds
-    // legBinds inst
-    // legMemoryBound
-    // legMountBound;
-  };
+    // switchSteady;
 
   # the template of the agent unit of one leg: the agent holds the push key
   # alone, touches nothing but its socket, and answers no network address,
@@ -461,19 +497,22 @@ let
   # alone leaves it no network address at all (systemd.resource-control(5),
   # the lists are empty by default). The agent never reads a file, so the
   # leg state bind serves the socket alone
-  legAgentService = inst: {
-    description = "the ssh agent of one leg of ${inst.name}, instance %i";
-    serviceConfig = {
-      User = "dev";
-      ExecStart = "${pkgs.openssh}/bin/ssh-agent -D -a ${legStateRootOf inst}/%i/agent.sock";
-      IPAddressDeny = "any";
-      BindPaths = [ "${legStateRootOf inst}/%i" ];
-      ReadWritePaths = [ "${legStateRootOf inst}/%i" ];
+  legAgentService =
+    inst:
+    {
+      description = "the ssh agent of one leg of ${inst.name}, instance %i";
+      serviceConfig = {
+        User = "dev";
+        ExecStart = "${pkgs.openssh}/bin/ssh-agent -D -a ${legStateRootOf inst}/%i/agent.sock";
+        IPAddressDeny = "any";
+        BindPaths = [ "${legStateRootOf inst}/%i" ];
+        ReadWritePaths = [ "${legStateRootOf inst}/%i" ];
+      }
+      // commonBounds
+      // agentMemoryBound
+      // agentMountBound;
     }
-    // commonBounds
-    // agentMemoryBound
-    // agentMountBound;
-  };
+    // switchSteady;
 
   # the polkit delegation of the tier (the ruling of the owner on issue 607,
   # the record of 2026-11-24): the receiver, a user service of dev, starts

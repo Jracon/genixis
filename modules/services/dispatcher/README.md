@@ -739,12 +739,27 @@ a labeled entity as on any other.
    that the system manager denies logs its answer. A denied stop leaves a leftover
    instance active, the first start of the spawn runs nothing, and the empty envelope
    file names no code: the read answers a plain failure, and no envelope of an
-   earlier spawn of the branch answers for the new one. Exit code 7 comments on the entity and
+   earlier spawn of the branch answers for the new one. The pre-spawn stop runs one stop
+   call per unit (issue 883): one call that names both units reaches no stop of the agent
+   unit when the manager answers an error for the leg unit first, and the not-loaded leg
+   unit of a collected leg answers exactly that error, so the agent start of the next
+   spawn answered the live instance of the earlier leg and ran nothing. A stop that
+   answers an error on a unit that holds no active instance logs the benign cause and
+   names no hazard, because the start of the spawn runs fresh; a stop that fails on an
+   active unit keeps the warning of the leftover. Exit code 7 comments on the entity and
    names `jracon`: this needs the owner. Exit code 2 comments on the entity: it names
    a defect in the dispatcher. Every other failure comments on the entity and stops.
    A failure before the envelope names the phase that failed and its error line in
    the comment (issue 621): the agent unit start, the ssh-add handshake, the leg
-   unit start job, and the spawn itself. A failure of the agent phase stops the
+   unit start job, and the spawn itself. A start that fails or answers no envelope
+   also names the state of its leg unit, the is-active word with the Result,
+   ExecMainStatus, and SubState properties, because the phases before the envelope
+   print no line on either stream of the leg state and the unit is the record that
+   stays within the reach of the dev login (issue 883). The teardown of a failed
+   spawn keeps the layer of the branch and the failure comment quotes any spawn
+   streams that the overlay upper dir holds, because the next spawn prunes the
+   layer and the comment is the record that stays (issue 883). A failure of the
+   agent phase stops the
    agent instance before the comment (issue 684). The failed phase loaded no push
    key, and a branch whose event moved to `failed/` starts no next spawn that
    would clear the instance. An event that dies by exception moves to
@@ -828,7 +843,8 @@ the only place that can give the leg the machine gate (issue #96):
    layer after the pre-spawn stop of each spawn, reconciles the shared
    tree of the branch before the layer mounts — the worktree of the branch
    in the shared tree goes, and the local branch ref follows the origin
-   ref — and removes the layer at the teardown of the leg (runtime.py;
+   ref — removes the layer at the teardown of the leg, and keeps the layer
+   of a failed spawn until the next spawn prunes it (runtime.py;
    docs/adr/overlay-tier-per-leg.md). The bound of the leg cuts the
    ssh route of the leg itself, because no private file of `~/.ssh` is
    visible inside the unit: the git transport runs through an ssh agent
@@ -1856,7 +1872,23 @@ The phase text leaves these open. The brief of the pull request repeats them.
     text of every template pair and of the polkit rules in their place
     (docs/ci.md, item 30). SetUnitProperties rides the same polkit action
     with the verb set-property, so the delegation denies it: the verb gate
-    is load-bearing, and the check holds a fixture for it.
+    is load-bearing, and the check holds a fixture for it. Both templates
+    carry the X-RestartIfChanged and X-StopIfChanged directives of the
+    Service section, which the first-class restartIfChanged and
+    stopIfChanged options render, and the X-StopOnRemoval directive of the
+    Unit section, which unitConfig renders (issue 883, the ruling of the
+    owner of 2026-12-11, option a): a switch of the host that changes a
+    template restarts a loaded instance of the changed unit file, and the
+    restart of a leg dies at the namespace setup when the layer bind
+    names a directory that no spawn prepared (the system journal of
+    2026-12-11 20:47:03, status 226/NAMESPACE), so a rebuild silently
+    killed every running leg. The switch tool reads the two directives in
+    the Service section and systemd ignores the reserved X- prefix, so a
+    changed template stops and restarts no loaded instance, and each later
+    spawn starts under the new template. The switch tool reads
+    X-StopOnRemoval in the Unit section of the loaded unit at a removal,
+    so a generation that removes the templates leaves a running leg
+    running to its end.
 34. The status edges of issue 631 carry three knobs, `DISPATCHER_ROUGH_LABEL`,
     `DISPATCHER_READY_LABEL`, and `DISPATCHER_REPORT_LABEL`, with the names of
     the reference set as the defaults, and the units set nothing: the code
