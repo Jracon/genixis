@@ -1903,7 +1903,12 @@ in
   # failed run, and keep the old encrypted archives. The second run goes
   # through the real age with a generated key pair: it lands the archive
   # of the day under its final name, leaves no .part, and decrypts into
-  # the member list. The check landed with the streaming shape of the
+  # the member list. The fixture derives the dispatcher members from
+  # lib/dispatcher-instances.nix with the same derivation as the backup
+  # module (issue 761), so a drift of either side fails the gate: a
+  # member that the module drops fails the archive listing, and a path
+  # that the fixture drops stays deployed in the copy and fails the
+  # rewrite guard. The check landed with the streaming shape of the
   # two units, so no gate run held the plaintext leak (issue 528)
   backup-scripts-fixture =
     let
@@ -1916,6 +1921,57 @@ in
           text = self.nixosConfigurations.services.config.systemd.services.${name}.script;
         in
         pkgs.writeText "unit-${name}.sh" text;
+
+      # the one list of the dispatcher instances
+      # (lib/dispatcher-instances.nix): the backup module derives the
+      # state directory and the leg state root of each entry from it, and
+      # the fixture derives the same members here
+      instances = import ./dispatcher-instances.nix;
+
+      # the archive-name suffix of the members of one entry: the entry
+      # with legacy true keeps the unsuffixed member names of the first
+      # deployment, and every other entry takes its name
+      memberSuffix = inst: if inst.legacy then "" else "-${inst.name}";
+
+      # the members of the backup set, in the archive order of the unit,
+      # with the same derivation as modules/services/backup/default.nix
+      backupMembers = [
+        {
+          name = "transcripts";
+          path = "/home/dev/.claude/projects";
+        }
+      ]
+      ++ (map (inst: {
+        name = "dispatcher-state${memberSuffix inst}";
+        path = "/home/dev/.local/state/dispatcher${memberSuffix inst}";
+      }) instances)
+      ++ [
+        {
+          name = "memory";
+          path = "/home/dev/projects/genixis/.claude/memory";
+        }
+      ]
+      ++ (map (inst: {
+        name = "leg-state${memberSuffix inst}";
+        path = "/home/dev/projects/${inst.projectDir}/.claude-legs";
+      }) instances)
+      ++ [
+        {
+          name = "forgejo-data";
+          path = "/mnt/forgejo/data";
+        }
+      ];
+
+      # the rewrite of each member path of the backups copy: the source
+      # resolves to the fixture tree of its member name. The pattern ends
+      # at the space before the stage target, so the plain state
+      # directory of the legacy entry matches no suffixed directory of
+      # another entry
+      memberRewrites = map (
+        m: "-e \"s|${builtins.replaceStrings [ "." ] [ "\\." ] m.path} |$members/${m.name} |g\""
+      ) backupMembers;
+
+      memberNames = builtins.concatStringsSep " " (map (m: m.name) backupMembers);
     in
     check "backup-scripts-fixture"
       [
@@ -1952,9 +2008,9 @@ in
 
         # the fixture sources: one member tree per member of the backup
         # set, and one data tree for the vaultwarden volume
-        mkdir -p "$members"/transcripts "$members/dispatcher-state" \
-          "$members/memory" "$members/leg-state" "$members/forgejo-data" "$data" "$landing"
-        for m in transcripts dispatcher-state memory leg-state forgejo-data; do
+        mkdir -p "$members" "$data" "$landing"
+        for m in ${memberNames}; do
+          mkdir -p "$members/$m"
           printf '%s\n' "$m" >"$members/$m/file.txt"
         done
         printf 'sentinel\n' >"$data/db.sqlite3"
@@ -1981,11 +2037,7 @@ in
         # tree. The guard fails the check when a deployed path stayed,
         # so a new path of the unit cannot miss the fixture silently
         sed -e "s|/mnt/backups|$landing|g" \
-          -e "s|/home/dev/\.claude/projects|$members/transcripts|g" \
-          -e "s|/home/dev/\.local/state/dispatcher|$members/dispatcher-state|g" \
-          -e "s|/home/dev/projects/genixis/\.claude/memory|$members/memory|g" \
-          -e "s|/home/dev/projects/genixis/\.claude-legs|$members/leg-state|g" \
-          -e "s|/mnt/forgejo/data|$members/forgejo-data|g" \
+          ${builtins.concatStringsSep " \\\n          " memberRewrites} \
           -e "s|-R [^ ]*|-R $root/recipient|" \
           ${unitScript "backups"} >"$root/backups.sh"
         if grep -n '/mnt/\|/home/dev' "$root/backups.sh"; then
@@ -2035,14 +2087,14 @@ in
 
         # the good run of the backups unit: the archive of the day lands
         # under its final name, no .part stays, and the archive decrypts
-        # and lists the five members
+        # and lists every member
         must_pass "$root/backups.sh" "$root/backups-good.out"
         test -f "$landing/backups-$today.tar.age"
         test ! -e "$landing/backups-$today.tar.age.part"
         no_plaintext "$landing"
         age -d -i "$root/key" -o "$root/backups.tar" "$landing/backups-$today.tar.age"
         tar -tf "$root/backups.tar" >"$root/backups.list"
-        for m in transcripts dispatcher-state memory leg-state forgejo-data; do
+        for m in ${memberNames}; do
           if ! grep -q "^$m/file.txt" "$root/backups.list"; then
             echo "FAIL the archive of the day lists no $m member" >&2
             cat "$root/backups.list" >&2

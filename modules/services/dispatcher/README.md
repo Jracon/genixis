@@ -983,7 +983,7 @@ removes the unit; the agent unit of the leg stops with one `systemctl --user
 stop`. The dispatcher stops the supervisors of legs alone: the supervisor of
 the interactive sessions of the user serves other work of this host, and
 the dispatcher never stops it. The transcripts of the legs sit under the
-config directories, so the leg-state member of the backup set covers them
+config directories, so the leg-state members of the backup set cover them
 (docs/backups.md).
 
 ## The socket placement of a supervisor (issue 633)

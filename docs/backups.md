@@ -4,17 +4,21 @@ The backup set of the agent-generated state and the forge data, and the check th
 
 ## The Backup Set
 
-The backup set covers five members. Each member states its archive name and its source on the host `services`:
+The backup set covers seven members. Each member states its archive name and its source on the host `services`:
 
 1. `transcripts`: `/home/dev/.claude/projects`, the transcripts of the interactive sessions.
-2. `dispatcher-state`: `/home/dev/.local/state/dispatcher`, the queue and the in-flight map of the loop.
-3. `memory`: `/home/dev/projects/genixis/.claude/memory`, the memory files of the project.
-4. `leg-state`: `/home/dev/projects/genixis/.claude-legs`, the per-leg harness instances of the loop, each with the transcripts of its legs (the sandbox tier, dispatcher/README.md).
-5. `forgejo-data`: `/mnt/forgejo/data`, the repositories, the issues, and the database of the forge.
+2. `dispatcher-state`: `/home/dev/.local/state/dispatcher`, the queue and the in-flight map of the loop of the genixis instance.
+3. `dispatcher-state-minecraft-recomposed`: `/home/dev/.local/state/dispatcher-minecraft-recomposed`, the queue and the in-flight map of the loop of the Minecraft_Recomposed instance.
+4. `memory`: `/home/dev/projects/genixis/.claude/memory`, the memory files of the genixis project.
+5. `leg-state`: `/home/dev/projects/genixis/.claude-legs`, the per-leg harness instances of the loop of the genixis instance, each with the transcripts of its legs (the sandbox tier, dispatcher/README.md).
+6. `leg-state-minecraft-recomposed`: `/home/dev/projects/minecraft_recomposed/.claude-legs`, the per-leg harness instances of the loop of the Minecraft_Recomposed instance.
+7. `forgejo-data`: `/mnt/forgejo/data`, the repositories, the issues, and the database of the forge.
+
+The dispatcher members derive from the instance list (lib/dispatcher-instances.nix): each entry adds its state directory and its leg state root to the set, and the entry with legacy true keeps the unsuffixed member names of the first deployment, so a new instance joins the set with no edit of the module (issue 761). The memory member covers the genixis project alone.
 
 Measured at the design date, 2026-11-18: transcripts 730 MB, dispatcher state 1.7 MB, memory 11 KB, forge data 156 MB. One full archive holds about 0.9 GB.
 
-The working harness state stays out of the set: the jobs, the file history, the session environment, and the tasks. It is ephemeral by design (the design record below). The credential file `.credentials.json` stays out of the set. It sits in the same tree as the transcripts. The timer stages each member by name, so no file outside the five members enters an archive.
+The working harness state stays out of the set: the jobs, the file history, the session environment, and the tasks. It is ephemeral by design (the design record below). The credential file `.credentials.json` stays out of the set. It sits in the same tree as the transcripts. The timer stages each member by name, so no file outside the members enters an archive.
 
 ## Realization
 
@@ -22,7 +26,7 @@ One timer on `services` writes one archive each day (modules/services/backup/):
 
 1. The timer starts the oneshot unit `backups.service` once a day, through the shared daily timer shape (lib/oci-containers.nix).
 2. The unit runs as root and links each source under its member name in one staging directory.
-3. One pipe carries the archive. `tar` collects the five links, `leg-state` among them, with the `-h` option into one stream, so each source lands under its member name. `age` encrypts the stream with the public half of the recipient key. No unencrypted archive lands on the disk (issue 528).
+3. One pipe carries the archive. `tar` collects the member links, the `leg-state` members among them, with the `-h` option into one stream, so each source lands under its member name. `age` encrypts the stream with the public half of the recipient key. No unencrypted archive lands on the disk (issue 528).
 4. The stream lands under `/mnt/backups` as `backups-YYYY-MM-DD.tar.age.part`. The unit moves it to `backups-YYYY-MM-DD.tar.age` after `age` wrote the complete stream, so the final name never holds a partial archive.
 5. Before each archive lands, the unit removes every stray `backups-*.tar` and every stray `.part` of an earlier failed run. So a failed run leaves no unencrypted archive, and no stray survives a later run (issue 528).
 6. The unit keeps the newest 30 archives and removes the older ones.
