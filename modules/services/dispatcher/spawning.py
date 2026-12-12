@@ -38,7 +38,12 @@ from records import (
     SpawnEnvelope,
     SpawnRequest,
 )
-from runtime import leg_slug, prepare_leg_runtime, teardown_leg_runtime
+from runtime import (
+    leg_slug,
+    prepare_leg_layer,
+    prepare_leg_runtime,
+    teardown_leg_runtime,
+)
 from sessions import resume_uuid
 
 WORKER_PLAN = os.environ.get("DISPATCHER_WORKER_PLAN", "zai")
@@ -1318,6 +1323,11 @@ def spawn_tier_leg(
     agent_unit = f"leg-agent-{PROJECT_UNIT_SEGMENT}@{slug}"
     unit = f"leg-unit-{PROJECT_UNIT_SEGMENT}@{slug}"
     stop_leg_units(unit, agent_unit, branch)
+    # the overlay layer of the branch builds after the stop: the mounts of
+    # the template read the layer directory that this call leaves behind,
+    # and a layer that the stop of a leftover unit still holds must not
+    # carry into the fresh view (issue 827, runtime.py, prepare_leg_layer)
+    prepare_leg_layer(branch)
     # the clear before the first start (issue 653) gives the first start the
     # clear that each retry start holds, because the pre-spawn stop reads no
     # second chance: the docstring of the clear names the stale-envelope

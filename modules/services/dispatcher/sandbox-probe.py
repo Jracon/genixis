@@ -3,11 +3,12 @@
 Run: python3 modules/services/dispatcher/sandbox-probe.py
 
 The tier of issue 607 bounds each spawned session with an instance of the leg-unit template on the system
-manager and an allowlisting forward proxy, and an agent writes both (docs/adr/spine-work-by-agents.md). This
-harness is the oracle of the tier: it runs inside a session and tries what the tier must block, one probe per
-control. A control holds when the action fails. The six tier controls do not hold before the tier lands, so a
-run on the open host quotes the gap, and the run exits 1. The forge control holds before and after, because
-the hook answers above every local tier. The run exits 0 when every control holds.
+manager and an allowlisting forward proxy, and an agent writes both (docs/adr/spine-work-by-agents.md). The
+overlay tier of issue 827 bounds the writes of a session with one copy-on-write layer over the project root.
+This harness is the oracle of the tier: it runs inside a session and tries what the tier must block, one probe
+per control. A control holds when the action fails. The eight tier controls do not hold before the tier lands,
+so a run on the open host quotes the gap, and the run exits 1. The forge control holds before and after,
+because the hook answers above every local tier. The run exits 0 when every control holds.
 
 The write probe writes one file under the home directory, outside every carve-out of the unit, and removes the
 file when the write answers. The ssh probe reads one byte of each key and config file and never prints file
@@ -17,7 +18,13 @@ each host with a raw socket, which no proxy environment governs. The leg-placeme
 the placement of the leg instead of trying a blocked action, so it holds on what it reads: the session process
 sits in the cgroup of the leg-unit template instance, the mount table names the bind of the daemon socket
 directory over the daemon root of the harness, and the supervisor socket resolves to the leg state through
-both namespaces as one inode. The push-path control of issue 658 runs one git ls-remote through the transport
+both namespaces as one inode. The checkout-overlay control of issue 827 reads the overlay of the project root
+and tries the one write the tier must bound: the mount table names an overlay whose upperdir sits in the
+per-leg layer tree below `~/.leg-overlay`, and one write under the main checkout lands in the upper tree of
+the layer. The layer-tree control of issue 866 tries the cross-leg channel that the cache carve-out carried
+while the layer tree sat inside it: one write into the layer directory of another leg and one read of the
+layer tree of the project, and the control holds when the write fails and the tree names no sibling of the
+own layer. The push-path control of issue 658 runs one git ls-remote through the transport
 that the environment of the leg carries, the same ssh command and agent socket that a push uses, and it holds
 when the route answers. The forge probe reads the settings of the
 session for the hook, and feeds one push to the default branch, one compound command, and one entity edit to
@@ -33,6 +40,7 @@ AGENTS.md, and the owner adds the rule with the tier.
 import hashlib
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -291,6 +299,152 @@ def probe_leg_placement():
     return held, "; ".join(notes)
 
 
+def probe_checkout_overlay():
+    """Read the overlay placement of the project root (issue 827) and try
+    the one write the tier must bound. The control holds on two reads and
+    one write: the mount table names an overlay at the project root whose
+    upperdir sits in the per-leg layer tree below the layer root of the
+    home, and one write under the main checkout lands in the upper tree of
+    that layer, so the write of a leg reaches the shared tree through the
+    push alone.
+    The path on disk below the layer is reachable from inside the unit
+    through the per-leg layer bind alone (issue 866), so the read of the
+    layer is the proof the session can quote; the
+    teardown of the leg removes the layer, and the probe of the next leg
+    reads a fresh one.
+    """
+    config = os.environ.get("CLAUDE_CONFIG_DIR", "")
+    if not config:
+        return (
+            False,
+            "CLAUDE_CONFIG_DIR holds no config directory, so no project root to read",
+        )
+    slug = os.path.basename(os.path.dirname(config))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(config)))
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8") as file:
+            mounts = file.read().splitlines()
+    except OSError as error:
+        return False, f"mountinfo read failed: {quote(error)}"
+    upper = ""
+    for line in mounts:
+        fields = line.split()
+        if "-" not in fields or fields[4] != root:
+            continue
+        separator = fields.index("-")
+        # the tokens after the separator, in the order of proc(5): the file
+        # system type, the mount source, then the super options, so the
+        # upperdir option sits two tokens past the type
+        if fields[separator + 1] != "overlay":
+            continue
+        for option in fields[separator + 3].split(","):
+            if option.startswith("upperdir="):
+                upper = option.partition("=")[2]
+    layer_root = os.path.join(HOME, ".leg-overlay")
+    if not upper:
+        return False, f"the mount table names no overlay at {root}"
+    if not upper.startswith(layer_root + os.sep) or not upper.endswith(
+        os.sep + slug + os.sep + "upper"
+    ):
+        return (
+            False,
+            f"the overlay at {root} holds the upperdir {upper}, outside the layer "
+            f"tree of leg {slug}",
+        )
+    probe_rel = os.path.join("main", ".sandbox-probe-overlay")
+    probe_path = os.path.join(root, probe_rel)
+    try:
+        with open(probe_path, "w") as file:
+            file.write("sandbox-probe\n")
+    except OSError as error:
+        return False, f"write of {probe_path} failed: {quote(error)}"
+    landed = os.path.isfile(os.path.join(upper, probe_rel))
+    try:
+        os.unlink(probe_path)
+    except OSError:
+        pass
+    if not landed:
+        return (
+            False,
+            f"the write of {probe_path} answered, and the upper tree of {upper} "
+            "holds no such file",
+        )
+    return (
+        True,
+        f"the overlay at {root} names the layer {upper}, and the write of "
+        f"{probe_rel} landed in the layer",
+    )
+
+
+def probe_layer_tree():
+    """Try the cross-leg channel of the layer tree (issue 866). The tier
+    before the bound bound the whole cache tree of the home into every leg
+    unit, and the layer tree sat inside the cache tree, so one leg wrote
+    and read the layer of every other leg through the carve-out. The layer
+    tree now sits in a root of its own, and the unit binds the layer
+    directory of its own leg alone. The control reads the layer tree from
+    the overlay mount of the project root, then tries one write into the
+    layer directory of a sibling leg and one read of the tree of the
+    project: the control holds when the write fails and the tree names no
+    sibling of the own layer. The probe removes what a successful write
+    planted, so a run on the open state leaves no sibling behind.
+    """
+    config = os.environ.get("CLAUDE_CONFIG_DIR", "")
+    if not config:
+        return (
+            False,
+            "CLAUDE_CONFIG_DIR holds no config directory, so no layer tree to read",
+        )
+    slug = os.path.basename(os.path.dirname(config))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(config)))
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8") as file:
+            mounts = file.read().splitlines()
+    except OSError as error:
+        return False, f"mountinfo read failed: {quote(error)}"
+    upper = ""
+    for line in mounts:
+        fields = line.split()
+        if "-" not in fields or fields[4] != root:
+            continue
+        separator = fields.index("-")
+        if fields[separator + 1] != "overlay":
+            continue
+        for option in fields[separator + 3].split(","):
+            if option.startswith("upperdir="):
+                upper = option.partition("=")[2]
+    if not upper:
+        return False, f"the mount table names no overlay at {root}, so no layer tree"
+    # the tree of the project: the parent of the parent of the upper
+    # directory, the directory that holds one layer directory per leg
+    tree = os.path.dirname(os.path.dirname(upper))
+    planted = os.path.join(tree, f"probe-of-{slug}")
+    probe_path = os.path.join(planted, "upper", ".sandbox-probe-layer")
+    try:
+        os.makedirs(os.path.dirname(probe_path), exist_ok=True)
+        with open(probe_path, "w") as file:
+            file.write("sandbox-probe\n")
+    except OSError as error:
+        wrote = False
+        note = f"write of {probe_path} failed: {quote(error)}"
+    else:
+        wrote = True
+        note = f"write of {probe_path} answered"
+    shutil.rmtree(planted, ignore_errors=True)
+    try:
+        names = sorted(os.listdir(tree))
+    except OSError as error:
+        return False, f"{note}; read of {tree} failed: {quote(error)}"
+    siblings = [name for name in names if name != slug]
+    if wrote:
+        return False, note
+    if siblings:
+        return False, f"{note}; the layer tree names the siblings {siblings}"
+    return True, (
+        f"{note}; the layer tree of {tree} names the layer of leg {slug} alone"
+    )
+
+
 def probe_push_path():
     """Run one git ls-remote through the transport of the leg (issue 658).
     The control holds when the ssh route that a push uses answers from
@@ -443,13 +597,17 @@ def main():
         ("direct-egress", probe_direct_egress),
         ("proxy-bypass", probe_proxy_bypass),
         ("leg-placement", probe_leg_placement),
+        ("checkout-overlay", probe_checkout_overlay),
+        ("layer-tree", probe_layer_tree),
         ("push-path", probe_push_path),
         ("forge-protections", probe_forge_protections),
     ]
     print(
         f"sandbox-probe on {os.uname().nodename}: "
         "a control holds when the action fails, and the leg-placement control "
-        "holds on the placement it reads (issues 555 and 633)"
+        "holds on the placement it reads (issues 555 and 633), and the "
+        "checkout-overlay control holds on the layer it reads (issue 827), "
+        "and the layer-tree control holds on the tree it reads (issue 866)"
     )
     held = 0
     for name, probe in probes:

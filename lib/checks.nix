@@ -835,7 +835,19 @@ in
   # read-only agenix token bind under /run/user (ProtectHome=tmpfs hides the
   # target, and the plans check of the first tier run after the rebuild of
   # 2026-11-21 12:47 died on the dangling link), the request executor in
-  # ExecStart, and the append output paths of the spawn streams. Each unit
+  # ExecStart, the append output paths of the spawn streams, and the overlay
+  # mounts of issue 827: the capability bound and the @mount filter entry
+  # that the privileged mount lines need, the ExecStartPre line that mounts
+  # the overlay with an upperdir in the layer tree of its own root beside
+  # the cache carve-out, and the ExecStartPre bind that rebinds the leg
+  # state over the overlay,
+  # because the shared state of the dispatcher and the leg must stay
+  # writable through the copy-on-write view. The layer bind of issue 866
+  # guards the same root: every writable path entry of the unit that names
+  # the layer tree must end at the instance specifier of the per-leg
+  # directory, because the whole cache carve-out stays bound into every
+  # leg and a layer tree inside it, or a whole-tree bind, hands every leg
+  # the layer of every other leg. Each unit
   # must carry one finite MemoryHigh bound and one finite MemoryMax bound,
   # because the units run on the system manager and the user-slice cap of
   # the spawn-storm layers bounds no leg (issue 672). The agent unit must
@@ -846,14 +858,16 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the six fixtures over every
+  # regex. The gate runs the guards and the nine fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Six fixtures prove the teeth: a symbolic
+  # the list is by construction. Nine fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
-  # bound, and a leg unit with MemoryMax at infinity, the live state of the
-  # incident of issue 672
+  # bound, a leg unit with MemoryMax at infinity, the live state of the
+  # incident of issue 672, a leg unit whose overlay mounts are gone, a leg
+  # unit whose layer tree sits back in the cache carve-out, and a leg unit
+  # that binds the whole layer tree instead of the layer of its own leg
   leg-units =
     let
       servicesHost = self.nixosConfigurations.services.config;
@@ -917,6 +931,24 @@ in
             echo "FAIL self-test: the probe passed an infinite memory bound (${inst.name})" >&2
             exit 1
           fi
+          sed -e '/mount -t overlay/d' ${units.legUnit} >"$TMPDIR/${inst.name}-unmounted.service"
+          if probe "$TMPDIR/${inst.name}-unmounted.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that mounts no overlay (${inst.name})" >&2
+            exit 1
+          fi
+          # the two fixtures of the layer bound of issue 866: the layer tree
+          # back inside the cache carve-out, and the whole layer tree bound
+          # where the per-leg layer directory belongs
+          sed -e 's|/.leg-overlay/|/.cache/leg-overlay/|g' ${units.legUnit} >"$TMPDIR/${inst.name}-carveout.service"
+          if probe "$TMPDIR/${inst.name}-carveout.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit whose layer tree sits in the cache carve-out (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e "s|/.leg-overlay/${inst.projectDir}/%i|/.leg-overlay/${inst.projectDir}|" ${units.legUnit} >"$TMPDIR/${inst.name}-wholetree.service"
+          if probe "$TMPDIR/${inst.name}-wholetree.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds the whole layer tree (${inst.name})" >&2
+            exit 1
+          fi
           probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
         '';
     in
@@ -953,9 +985,56 @@ in
               "leg-run.py",
               "spawn.out",
               "spawn.err",
+              "CapabilityBoundingSet=CAP_SYS_ADMIN",
+              "@mount",
           ):
               if name not in unit:
                   sys.exit(f"the leg unit names no {name}")
+          # the overlay tier (issue 827): the leg unit mounts its
+          # copy-on-write layer over the project root through privileged
+          # ExecStartPre lines, and the layer tree sits in its own root
+          # beside the cache carve-out (issue 866), so a unit that mounts
+          # no overlay, or one whose upperdir names no layer tree of that
+          # root, fails the gate before a rebuild gives a leg the shared
+          # tree to write
+          if not any(
+              line.startswith("ExecStartPre=")
+              and "mount -t overlay" in line
+              and "upperdir=" in line
+              and "/.leg-overlay/" in line
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit mounts no overlay over the project root")
+          # the layer bind of issue 866: the whole cache carve-out stays
+          # bound into every leg, so the layer tree must live outside it
+          # and the unit must carry the layer directory of its own leg
+          # alone. Every writable path entry that names the layer tree and
+          # ends before the instance specifier hands every leg the layer
+          # of every other leg, so the gate refuses it
+          for name in ("BindPaths=", "ReadWritePaths="):
+              entries = [
+                  token
+                  for line in unit.splitlines()
+                  if line.startswith(name)
+                  for token in line.partition("=")[2].split()
+              ]
+              layer_entries = [
+                  token for token in entries if "/.leg-overlay/" in token
+              ]
+              if not layer_entries or any(
+                  not token.endswith("/%i") for token in layer_entries
+              ):
+                  sys.exit(
+                      f"the leg unit names no per-leg layer directory in {name}"
+                  )
+          if not any(
+              line.startswith("ExecStartPre=")
+              and "mount --bind" in line
+              and "/.claude-legs/" in line
+              and "%i" in line
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit rebinds no leg state over the overlay")
           if not any(
               line.startswith("BindReadOnlyPaths=")
               and "/run/user/" in line
@@ -995,6 +1074,154 @@ in
         ' "$1" "$2" "$3" "$4"
       }
       ${builtins.concatStringsSep "\n" (map pairGate dispatcherInstances)}
+    '';
+
+  # the field gate of the dispatcher instance list (issue 765): the list of
+  # lib/dispatcher-instances.nix is the one source of the instances, and each
+  # consumer folds it into attribute sets with //, so two entries that share
+  # a unit-name suffix or a projectDir collapse into one silently: the last
+  # entry wins, the other instance gets no units, and no error names the
+  # collision. The prose rules of the comment block of the list gated
+  # nothing. The check reads the list through the same import that the
+  # consumers read, renders it to JSON at definition time, and validates it
+  # at build time, so the gate holds no second copy of the shape. The
+  # rules: one value per identity field, because a shared name suffixes the
+  # units and the state directory of two instances, a shared projectDir
+  # names one leg template pair of the tier, a shared repository breaks the
+  # one-instance-per-repository rule of machine decision 25, and a shared
+  # port binds two receivers on one address (the port axis sits in this row
+  # because the port-claims check reads the evaluated container and service
+  # ports alone, and the receiver binds the podman bridge behind an
+  # interface-scoped rule); one legacy entry, because two legacy entries
+  # share the unsuffixed unit names of the first deployment; and the charset
+  # of projectDir, letters, digits, and underscore, because dispatcher.py
+  # computes the project segment of the leg template names over that
+  # charset while the fold of the tier names the template with the raw
+  # projectDir, so any other character makes the spawn name a template that
+  # no fold generated, a failure at spawn time on the live loop, and the
+  # polkit grant regex of the tier bounds the same charset. Each finding
+  # names the entries and the rule. Six fixtures inside the check prove the
+  # teeth, the drift fixture pattern of the format rows: one fixture per
+  # rule, each built from the first entry of the list beside a second entry
+  # that breaks that rule alone, and each asserts its finding
+  dispatcher-instances =
+    let
+      instancesText = pkgs.writeText "dispatcher-instances.json" (
+        builtins.toJSON (import ./dispatcher-instances.nix)
+      );
+    in
+    check "dispatcher-instances" [ pkgs.python3 ] ''
+      set -eu
+      python3 - ${instancesText} <<'PY'
+      import json
+      import re
+      import sys
+
+      instances = json.load(open(sys.argv[1], encoding="utf-8"))
+
+      # the findings of one list: each line names the entries and the rule,
+      # so a reader of the red gate needs no other file open
+      def findings(instances):
+          out = []
+          for inst in instances:
+              if re.fullmatch(r"[A-Za-z0-9_]+", inst["projectDir"]) is None:
+                  out.append(
+                      "the projectDir " + inst["projectDir"] + " of the instance "
+                      + inst["name"]
+                      + " holds a character outside letters, digits, and underscore:"
+                      " the polkit grant of the tier and the project segment of"
+                      " dispatcher.py allow letters, digits, and underscore only"
+                  )
+          for field, rule in (
+              ("name", "one name suffixes the units and the state directory"),
+              ("projectDir", "one projectDir names one leg template pair of the tier"),
+              ("repository", "one dispatcher instance serves one repository"),
+              ("port", "one port binds one receiver on the bridge gateway"),
+          ):
+              seen = {}
+              for inst in instances:
+                  if inst[field] in seen:
+                      out.append(
+                          "the instances " + seen[inst[field]] + " and " + inst["name"]
+                          + " share one " + field + " (" + str(inst[field]) + "): " + rule
+                      )
+                  else:
+                      seen[inst[field]] = inst["name"]
+          legacy = [inst["name"] for inst in instances if inst["legacy"]]
+          if len(legacy) > 1:
+              out.append(
+                  "the instances " + " and ".join(legacy)
+                  + " keep the unsuffixed unit names: the names of the first"
+                  " deployment belong to one entry"
+              )
+          return out
+
+      # the teeth of the probe, the drift fixture pattern of the format
+      # rows: one fixture per rule, each built from the first entry of the
+      # list beside a second entry that breaks that rule alone, and each
+      # assert requires the finding of its rule
+      def tooth(fixture, expected):
+          found = findings(fixture)
+          if not any(expected in line for line in found):
+              sys.exit(
+                  "FAIL self-test: the probe passed a fixture that must fail: "
+                  + expected
+              )
+
+      first = instances[0]
+
+      # the second entry of a fixture: it differs from the first entry in
+      # every identity field, because every value is the value of the first
+      # entry with a suffix appended, so the fixture breaks the rule under
+      # test alone
+      def beside(changes):
+          second = {
+              "name": first["name"] + "fixture",
+              "repository": first["repository"] + "fixture",
+              "projectDir": first["projectDir"] + "fixture",
+              "port": first["port"] + 1,
+              "legacy": False,
+          }
+          second.update(changes)
+          return [first, second]
+
+      tooth(
+          beside({"name": first["name"]}),
+          "the instances " + first["name"] + " and " + first["name"] + " share one name",
+      )
+      tooth(
+          beside({"projectDir": first["projectDir"]}),
+          "the instances " + first["name"] + " and " + first["name"] + "fixture"
+          " share one projectDir",
+      )
+      tooth(
+          beside({"repository": first["repository"]}),
+          "the instances " + first["name"] + " and " + first["name"] + "fixture"
+          " share one repository",
+      )
+      tooth(
+          beside({"port": first["port"]}),
+          "the instances " + first["name"] + " and " + first["name"] + "fixture"
+          " share one port",
+      )
+      tooth(
+          [dict(entry, legacy=True) for entry in beside({})],
+          "the instances " + first["name"] + " and " + first["name"] + "fixture"
+          " keep the unsuffixed unit names",
+      )
+      tooth(
+          beside({"projectDir": first["projectDir"] + "-project"}),
+          "the projectDir " + first["projectDir"] + "-project of the instance "
+          + first["name"] + "fixture holds a character outside letters, digits,"
+          " and underscore",
+      )
+
+      bad = findings(instances)
+      for line in bad:
+          print("FAIL " + line, file=sys.stderr)
+      if bad:
+          sys.exit(1)
+      PY
     '';
 
   # the spell gate of the tree: typos sweeps the files of the flake source

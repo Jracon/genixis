@@ -194,7 +194,7 @@ sys.exit(code)
 """
 
 GIT_STUB = r"""#!/usr/bin/env python3
-import json, os, sys
+import json, os, shutil, sys
 argv = sys.argv[1:]
 with open(os.environ["DISPATCHER_TEST_GIT_LOG"], "a") as handle:
     handle.write(json.dumps(argv) + "\n")
@@ -219,6 +219,50 @@ if argv[:2] == ["config", "--get-all"] and len(argv) > 2:
         values = json.load(open(path))
     for value in values.get(argv[2], []):
         print(value)
+    sys.exit(0)
+
+# the shared tree model of the overlay tier (issue 827): the reconcile of
+# the dispatcher reads and moves the refs of the clone and removes the
+# worktree of a branch, so a row seeds refs and one linear history into
+# DISPATCHER_TEST_GIT_TREE and proves the calls the reconcile makes. With
+# no seeded file the stub stays permissive, the shape of every row that
+# predates the overlay tier
+tree_path = os.environ.get("DISPATCHER_TEST_GIT_TREE", "")
+tree = {}
+if tree_path and os.path.exists(tree_path):
+    with open(tree_path) as handle:
+        tree = json.load(handle)
+
+def resolve(name):
+    for ref in (name, "refs/" + name, "refs/remotes/" + name, "refs/heads/" + name):
+        if ref in tree.get("refs", {}):
+            return tree["refs"][ref]
+    return name
+
+if argv[:2] == ["worktree", "remove"] and len(argv) > 2:
+    path = argv[-1]
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+        sys.exit(0)
+    sys.exit(1)
+if argv[:2] == ["worktree", "prune"]:
+    sys.exit(0)
+if tree:
+    order = tree.get("order", [])
+    if argv[:2] == ["rev-parse", "--verify"]:
+        sha = resolve(argv[-1]) if len(argv) > 2 else ""
+        if sha in order:
+            print(sha)
+        else:
+            sys.exit(1)
+    elif argv[:2] == ["merge-base", "--is-ancestor"] and len(argv) == 4:
+        older, newer = resolve(argv[2]), resolve(argv[3])
+        known = older in order and newer in order
+        sys.exit(0 if known and order.index(older) <= order.index(newer) else 1)
+    elif argv[:2] == ["branch", "-f"] and len(argv) == 4:
+        tree.setdefault("refs", {})["refs/heads/" + argv[2]] = resolve(argv[3])
+        with open(tree_path, "w") as handle:
+            json.dump(tree, handle)
 sys.exit(0)
 """
 
@@ -347,12 +391,20 @@ sys.exit(0)
 # of an active unit, and a stop clears the mark. The deny lists name
 # instances whose stops or starts answer failure and change nothing, the
 # shape of a polkit denial for a stop and of a failed unit for a start, so
-# a row can hold a clear that fails or a start job that fails
+# a row can hold a clear that fails or a start job that fails. The
+# activation reads of the layer prune (issue 827, is-active) ride their
+# own log and answer from the activation mark, the shape of a read-only
+# unit state of the system manager, so the rows count the stop and start
+# sequence of the main log alone
 SYSTEMCTL_STUB = r"""#!/usr/bin/env python3
 import json, os, sys
 argv = sys.argv[1:]
-with open(os.environ["DISPATCHER_TEST_SYSTEMCTL_LOG"], "a") as handle:
-    handle.write(json.dumps(argv) + "\n")
+if argv[:1] == ["is-active"]:
+    with open(os.environ["DISPATCHER_TEST_SYSTEMCTL_ACTIVE_LOG"], "a") as handle:
+        handle.write(json.dumps(argv) + "\n")
+else:
+    with open(os.environ["DISPATCHER_TEST_SYSTEMCTL_LOG"], "a") as handle:
+        handle.write(json.dumps(argv) + "\n")
 state_path = os.environ["DISPATCHER_TEST_SYSTEMCTL_STATE"]
 try:
     with open(state_path, encoding="utf-8") as handle:
@@ -361,6 +413,8 @@ try:
         active = {}
 except (OSError, ValueError):
     active = {}
+if argv[:1] == ["is-active"]:
+    sys.exit(0 if argv[-1] in active else 3)
 units = [name for name in argv[1:] if name.startswith("leg-unit-")]
 if argv[:1] == ["stop"]:
     try:
@@ -480,6 +534,9 @@ os.environ.update(
         "DISPATCHER_TEST_SSH_AGENT_LOG": str(root / "ssh-agent-log.jsonl"),
         "DISPATCHER_TEST_SSH_ADD_LOG": str(root / "ssh-add-log.jsonl"),
         "DISPATCHER_TEST_SYSTEMCTL_LOG": str(root / "systemctl-log.jsonl"),
+        "DISPATCHER_TEST_SYSTEMCTL_ACTIVE_LOG": str(
+            root / "systemctl-active-log.jsonl"
+        ),
         "DISPATCHER_TEST_SYSTEMCTL_STATE": str(root / "systemctl-state.json"),
         "DISPATCHER_TEST_SYSTEMCTL_STOP_DENY": str(root / "systemctl-stop-deny.txt"),
         "DISPATCHER_TEST_SYSTEMCTL_START_DENY": str(root / "systemctl-start-deny.txt"),
@@ -6387,6 +6444,176 @@ def sandbox_tier_rows() -> None:
         and exhaust_stderr
         == ["spawn of ai/issue-87 stderr: stub: view window opened"] * 2
         and (state / "failed" / "tier-11.json").exists(),
+    )
+
+    # the overlay tier (issue 827): the leg template mounts one copy-on-write
+    # layer over the project root, so the dispatcher half of the contract is
+    # the layer directory below the layer root, the reconcile of the shared
+    # tree of the branch, and the prune that bounds the layer tree. The
+    # layer root sits beside the cache carve-out, not inside it, because the
+    # whole cache tree is bound into every leg unit, so a layer tree inside
+    # it stays writable and readable by every leg of every project (issue
+    # 866). The rows
+    # below seed the git stub with the shared-tree model, because the
+    # reconcile reads and moves real refs, and the layers of the branches
+    # hold plain files, so the rows read them directly
+    layer_root = home / ".leg-overlay" / "genixis-test"
+    check(
+        "the layer root of the dispatcher sits outside the cache carve-out",
+        runtime.LAYER_ROOT == layer_root
+        and not runtime.LAYER_ROOT.is_relative_to(home / ".cache"),
+    )
+    stale_layer = layer_root / "ai-issue-90" / "upper" / "stale.txt"
+    stale_layer.parent.mkdir(parents=True, exist_ok=True)
+    stale_layer.write_text("stale layer\n", encoding="utf-8")
+    runtime.prepare_leg_layer("ai/issue-90")
+    check(
+        "the layer prepare of a branch rebuilds an empty layer over a stale one",
+        runtime.layer_dir("ai/issue-90") == layer_root / "ai-issue-90"
+        and (layer_root / "ai-issue-90" / "upper").is_dir()
+        and (layer_root / "ai-issue-90" / "work").is_dir()
+        and not stale_layer.exists(),
+    )
+
+    activation = json.loads((root / "systemctl-state.json").read_text(encoding="utf-8"))
+    activation["leg-unit-genixistest@ai-issue-91"] = True
+    (root / "systemctl-state.json").write_text(json.dumps(activation), encoding="utf-8")
+    for name in ("ai-issue-91", "ai-issue-92"):
+        (layer_root / name / "upper").mkdir(parents=True, exist_ok=True)
+    active_reads_before = len(read_log(root / "systemctl-active-log.jsonl"))
+    runtime.prepare_leg_layer("ai/issue-90")
+    active_reads = read_log(root / "systemctl-active-log.jsonl")[active_reads_before:]
+    read_units = [call[-1] for call in active_reads]
+    check(
+        "the layer prepare prunes the layers of inactive legs and keeps the live ones",
+        (layer_root / "ai-issue-91").is_dir()
+        and not (layer_root / "ai-issue-92").exists()
+        and "leg-unit-genixistest@ai-issue-91" in read_units
+        and "leg-unit-genixistest@ai-issue-92" in read_units
+        and "leg-unit-genixistest@ai-issue-90" not in read_units,
+    )
+
+    tree_state = root / "git-tree.json"
+    tree_state.write_text(
+        json.dumps(
+            {
+                "refs": {
+                    "refs/remotes/origin/main": "c0",
+                    "refs/remotes/origin/ai/issue-90": "c2",
+                    "refs/heads/ai/issue-90": "c1",
+                },
+                "order": ["c0", "c1", "c2"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    os.environ["DISPATCHER_TEST_GIT_TREE"] = str(tree_state)
+    reconcile_worktree = home / "projects" / "genixis-test" / "ai-issue-90"
+    reconcile_worktree.mkdir(parents=True, exist_ok=True)
+    (reconcile_worktree / "tracked.txt").write_text("shared\n", encoding="utf-8")
+    git_calls_before = len(read_log(git_log))
+    runtime.reconcile_branch_tree("ai/issue-90")
+    reconciled = json.loads(tree_state.read_text(encoding="utf-8"))
+    check(
+        "the reconcile removes the shared worktree of the branch and moves the local ref to the origin tip",
+        not reconcile_worktree.exists()
+        and reconciled["refs"]["refs/heads/ai/issue-90"] == "c2"
+        and [
+            "worktree",
+            "remove",
+            "--force",
+            str(reconcile_worktree),
+        ]
+        in read_log(git_log)[git_calls_before:],
+    )
+
+    tree_state.write_text(
+        json.dumps(
+            {
+                "refs": {
+                    "refs/remotes/origin/ai/issue-90": "c1",
+                    "refs/heads/ai/issue-90": "c2",
+                },
+                "order": ["c0", "c1", "c2"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    git_calls_before = len(read_log(git_log))
+    runtime.reconcile_branch_tree("ai/issue-90")
+    ahead = json.loads(tree_state.read_text(encoding="utf-8"))
+    check(
+        "the reconcile keeps a local ref that holds the origin tip or more",
+        ahead["refs"]["refs/heads/ai/issue-90"] == "c2"
+        and not any(
+            call[:2] == ["branch", "-f"]
+            for call in read_log(git_log)[git_calls_before:]
+        ),
+    )
+
+    tree_state.write_text(
+        json.dumps(
+            {
+                "refs": {"refs/remotes/origin/ai/issue-91": "c1"},
+                "order": ["c0", "c1", "c2"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    runtime.reconcile_branch_tree("ai/issue-91")
+    fresh = json.loads(tree_state.read_text(encoding="utf-8"))
+    runtime.reconcile_branch_tree("ai/research-95")
+    check(
+        "the reconcile creates no local ref ahead of origin and no ref where the forge holds none",
+        fresh["refs"]["refs/heads/ai/issue-91"] == "c1"
+        and "refs/heads/ai/research-95"
+        not in json.loads(tree_state.read_text(encoding="utf-8"))["refs"],
+    )
+
+    os.environ["DISPATCHER_TEST_GIT_FAIL"] = "worktree remove"
+    fallback_worktree = home / "projects" / "genixis-test" / "ai-issue-92"
+    fallback_worktree.mkdir(parents=True, exist_ok=True)
+    git_calls_before = len(read_log(git_log))
+    runtime.reconcile_branch_tree("ai/issue-92")
+    os.environ["DISPATCHER_TEST_GIT_FAIL"] = ""
+    check(
+        "a worktree remove that fails falls back to the direct path and the prune",
+        not fallback_worktree.exists()
+        and ["worktree", "prune"] in read_log(git_log)[git_calls_before:],
+    )
+
+    (layer_root / "ai-issue-93" / "upper").mkdir(parents=True, exist_ok=True)
+    runtime.teardown_leg_runtime({"config_dir": "", "units": []}, "ai/issue-93")
+    check(
+        "the teardown of a leg removes its overlay layer",
+        not (layer_root / "ai-issue-93").exists(),
+    )
+
+    # the wiring row: one spawn through the sweep proves that the overlay
+    # prepare landed between the pre-spawn stop and the starts, and that the
+    # activation reads of the prune stayed out of the counted sequence
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["94"] = {"index": 94, "body": ready_body()}
+    write_scenario(scenario)
+    wiring_calls_before = len(read_log(systemctl_log))
+    wiring_spawns_before = len(spawns())
+    loop_comment(94, "the overlay tier run", delivery="tier-12")
+    spool_mod.sweep()
+    wiring_calls = read_log(systemctl_log)[wiring_calls_before:]
+    check(
+        "a tier spawn builds the layer of its branch and keeps its unit sequence countable",
+        len(wiring_calls) == 3
+        and wiring_calls[0][:3]
+        == [
+            "stop",
+            "leg-unit-genixistest@ai-issue-94",
+            "leg-agent-genixistest@ai-issue-94",
+        ]
+        and wiring_calls[1] == ["start", "leg-agent-genixistest@ai-issue-94"]
+        and wiring_calls[2] == ["start", "leg-unit-genixistest@ai-issue-94"]
+        and (layer_root / "ai-issue-94" / "upper").is_dir()
+        and (layer_root / "ai-issue-94" / "work").is_dir()
+        and len(spawns()) == wiring_spawns_before + 1,
     )
 
 
