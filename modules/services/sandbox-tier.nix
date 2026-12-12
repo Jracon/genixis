@@ -406,6 +406,26 @@ let
     "!${pkgs.util-linux}/bin/mount --bind /tmp/leg-overlay-stage ${legStateRootOf inst}/%i"
   ];
 
+  # the switch ruling of issue 883, option a of the owner (2026-12-11): a
+  # generation that changes a leg template must leave a running leg running
+  # under the template it started with. switch-to-configuration restarts a
+  # loaded instance of a changed unit file, and that restart died at the
+  # namespace setup in the incident of 2026-12-11 20:47:03, because the layer
+  # bind of the new template named a directory that no spawn had prepared
+  # (the system journal of the owner, status 226/NAMESPACE), so every rebuild
+  # silently killed the running legs. The two X- directives land in the
+  # Service section, where the switch tool reads them and systemd ignores
+  # the reserved X- prefix, so a changed template stops and restarts no
+  # loaded instance: each later spawn starts under the new template, and no
+  # leg rides a template change mid-run. The removal of the templates keeps
+  # its stop, because X-StopOnRemoval counts only in the Unit section of the
+  # loaded unit and the service shape of the locked nixpkgs carries the
+  # Service section alone
+  switchSteady = {
+    X-RestartIfChanged = false;
+    X-StopIfChanged = false;
+  };
+
   # the template of the leg unit of one instance. Type=forking makes the
   # unit outlive the spawn: the initial process exits after the envelope,
   # and the supervisor of the leg and its sessions stay in the cgroup.
@@ -451,7 +471,8 @@ let
     // commonBounds
     // legBinds inst
     // legMemoryBound
-    // legMountBound;
+    // legMountBound
+    // switchSteady;
   };
 
   # the template of the agent unit of one leg: the agent holds the push key
@@ -472,7 +493,8 @@ let
     }
     // commonBounds
     // agentMemoryBound
-    // agentMountBound;
+    // agentMountBound
+    // switchSteady;
   };
 
   # the polkit delegation of the tier (the ruling of the owner on issue 607,
