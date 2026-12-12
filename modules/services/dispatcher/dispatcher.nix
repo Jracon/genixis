@@ -105,9 +105,12 @@ let
     # the git transport of a leg inside the tier: ssh to the forge through
     # the tailnet name of this host (the forge ssh port of the container
     # mapping, ssh.nix and forgejo.nix hold the other halves), the key from
-    # an agent that holds the push key alone, and the host key pinned by the
-    # committed known_hosts file, which the checkout of the project carries
+    # an agent that holds the push key alone, and the host key pinned by
+    # the deployed home copy of the committed known_hosts file (ssh.nix
+    # writes it beside the ssh config of the owner), which the tier binds
+    # read-only into every leg unit (issue 805)
     "DISPATCHER_PUSH_KEY=%h/.ssh/claude-bot"
+    "DISPATCHER_KNOWN_HOSTS=%h/.ssh/forge_known_hosts"
     "DISPATCHER_FORGE_HOST=forgejo.local.jracon.xyz"
     "DISPATCHER_FORGE_SSH_HOST=services"
     "DISPATCHER_FORGE_SSH_PORT=222"
@@ -119,28 +122,11 @@ let
   # the code of the program could drift away from. The trunk set of the
   # project is no env entry: it lives in the git config of the clone
   # (machine decision 30 of the README of this directory)
-  instanceEnvironment =
-    inst:
-    [
-      "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
-      "DISPATCHER_REPO=${inst.repository}"
-      "DISPATCHER_PROJECT=${inst.projectDir}"
-    ]
-    # the committed known_hosts file of the forge, as the checkout of the
-    # legacy entry carries it (modules/programs/cli/forge-known-hosts, read
-    # through the main/ checkout of the project). The instance of a produced
-    # project carries no such file in its own checkout, so it names this
-    # copy through DISPATCHER_KNOWN_HOSTS (dispatcher.py, FORGE_KNOWN_HOSTS):
-    # both repositories ride the same forge container and the same host key.
-    # The legacy entry sets nothing, because its computed path already lands
-    # on this copy. The donor is the legacy entry, because machine decision
-    # 25 bars a second instance of one repository, so the legacy entry is
-    # the one instance whose checkout is this repository
-    ++ lib.optionals (!inst.legacy) [
-      "DISPATCHER_KNOWN_HOSTS=%h/projects/${
-        (builtins.head (builtins.filter (entry: entry.legacy) instances)).projectDir
-      }/main/modules/programs/cli/forge-known-hosts"
-    ];
+  instanceEnvironment = inst: [
+    "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
+    "DISPATCHER_REPO=${inst.repository}"
+    "DISPATCHER_PROJECT=${inst.projectDir}"
+  ];
 
   instanceServices =
     inst:

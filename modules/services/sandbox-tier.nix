@@ -190,6 +190,20 @@ let
   # the unit before any message could say why
   planToken = "/run/user/${toString devUid}/agenix/zai_token";
 
+  # the known-hosts pin of the leg transport (issue 805): the ssh command
+  # that the request file carries points UserKnownHostsFile at the deployed
+  # home copy of the committed pin (ssh.nix deploys it beside the ssh
+  # config of the owner), so a leg reaches the file only through a bind,
+  # because ProtectHome=tmpfs hides every home path that no bind names. The
+  # bind names the file alone, because the rest of the home ssh tree holds
+  # private keys that no leg may read: the push key rides the agent socket
+  # of the leg alone. The entry carries no minus prefix, because a host
+  # that deploys no pin must stop the unit: StrictHostKeyChecking=yes is
+  # the trust boundary of the loop, and a leg that fails the host key
+  # check must fail closed, never pass an unknown key. The read-only shape
+  # keeps a leg from writing its own pin over the trust anchor
+  forgeKnownHosts = "${devHome}/.ssh/forge_known_hosts";
+
   # the environment entries that the templates carry, and so the dispatcher
   # never passes: the proxy variables, because the model endpoints of a leg
   # answer through the proxy only (the raw egress is closed by the IP
@@ -338,6 +352,7 @@ let
         "${devHome}/.config/project/plans"
         "-${planToken}"
         "${devHome}/.config/tea"
+        forgeKnownHosts
       ];
     };
 
