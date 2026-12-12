@@ -834,7 +834,12 @@ in
   # the first tier spawn of 2026-11-21 10:52 before its unit existed), the
   # read-only agenix token bind under /run/user (ProtectHome=tmpfs hides the
   # target, and the plans check of the first tier run after the rebuild of
-  # 2026-11-21 12:47 died on the dangling link), the request executor in
+  # 2026-11-21 12:47 died on the dangling link), the read-only known-hosts
+  # pin of the forge transport, which must name the same path as the
+  # DISPATCHER_KNOWN_HOSTS entry of the dispatcher units and a home.file
+  # entry of the home of dev, because ProtectHome=tmpfs hides the home and
+  # StrictHostKeyChecking=yes ends every fetch of a leg whose unit carries
+  # no pin (issue 805), the request executor in
   # ExecStart, the append output paths of the spawn streams, and the overlay
   # mounts of issue 827: the capability bound and the @mount filter entry
   # that the privileged mount lines need, the ExecStartPre line that mounts
@@ -861,20 +866,66 @@ in
   # regex. The gate runs the guards and the nine fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Nine fixtures prove the teeth: a symbolic
+  # the list is by construction. Ten fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
   # bound, a leg unit with MemoryMax at infinity, the live state of the
   # incident of issue 672, a leg unit whose overlay mounts are gone, a leg
-  # unit whose layer tree sits back in the cache carve-out, and a leg unit
-  # that binds the whole layer tree instead of the layer of its own leg
+  # unit whose layer tree sits back in the cache carve-out, a leg unit
+  # that binds the whole layer tree instead of the layer of its own leg,
+  # and a leg unit that binds no known-hosts pin
   leg-units =
     let
+      inherit (pkgs) lib;
       servicesHost = self.nixosConfigurations.services.config;
       dispatcherInstances = import ./dispatcher-instances.nix;
       rulesFile =
         pkgs.writeText "10-nixos.rules"
           servicesHost.environment.etc."polkit-1/rules.d/10-nixos.rules".text;
+      # the known-hosts pin of the leg transport (issue 805): the
+      # dispatcher units name the deployed home copy of the committed pin
+      # through DISPATCHER_KNOWN_HOSTS (%h the home of dev), the tier
+      # binds that path read-only into every leg unit, and ProtectHome of
+      # the unit hides every home path that no bind names, so a change of
+      # either side strands the legs of every produced project at the
+      # host key check again. The pin comes from the evaluated environment
+      # of the poll unit of every instance, so a per-instance entry that
+      # drifts from the bind reddens the gate too
+      knownHostsPin =
+        let
+          devHome = servicesHost.home-manager.users.dev.home.homeDirectory;
+          suffix = inst: if inst.legacy then "" else "-${inst.name}";
+          pinOf =
+            inst:
+            let
+              unitEnv =
+                servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll${suffix inst}".Service.Environment;
+              entries = builtins.filter (entry: lib.strings.hasPrefix "DISPATCHER_KNOWN_HOSTS=" entry) unitEnv;
+            in
+            if entries == [ ] then
+              throw "the dispatcher units of the instance ${inst.name} name no DISPATCHER_KNOWN_HOSTS"
+            else
+              builtins.replaceStrings [ "%h" ] [ devHome ] (
+                builtins.head (builtins.tail (lib.strings.splitString "=" (builtins.head entries)))
+              );
+          pins = map pinOf dispatcherInstances;
+        in
+        if pins == [ ] || !builtins.all (pin: pin == builtins.head pins) pins then
+          throw "the dispatcher instances name more than one known-hosts pin: ${toString pins}"
+        else
+          builtins.head pins;
+      # the home of dev must deploy the pin (ssh.nix, home.file), because
+      # the bind of the tier names a path that no component writes
+      # otherwise, and the units of the legs then stop at their start
+      pinDeployed =
+        let
+          prefix = "${servicesHost.home-manager.users.dev.home.homeDirectory}/";
+        in
+        assert lib.strings.hasPrefix prefix knownHostsPin;
+        servicesHost.home-manager.users.dev.home.file
+          ? "${builtins.substring (builtins.stringLength prefix) (
+            builtins.stringLength knownHostsPin - builtins.stringLength prefix
+          ) knownHostsPin}";
       # the unit files of the template pair of one instance: the attribute
       # lookup fails the evaluation when the tier drops a pair of the list,
       # so the gate covers every generated pair by construction
@@ -949,6 +1000,14 @@ in
             echo "FAIL self-test: the probe passed a leg unit that binds the whole layer tree (${inst.name})" >&2
             exit 1
           fi
+          # the fixture of the known-hosts pin (issue 805): the read-only
+          # binds of the unit name a path that the dispatcher names no
+          # more, so the probe must fail on the rewrite
+          sed -e "s|${knownHostsPin}|/nix/store/no-pin|" ${units.legUnit} >"$TMPDIR/${inst.name}-pinless.service"
+          if probe "$TMPDIR/${inst.name}-pinless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no known-hosts pin (${inst.name})" >&2
+            exit 1
+          fi
           probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
         '';
     in
@@ -960,9 +1019,22 @@ in
       action.lookup("verb")
       verb != "start" && verb != "stop"
       leg-(unit|agent)-[A-Za-z0-9_]+@'
+      # the known-hosts pin of the transport, from the evaluated dispatcher
+      # environment of the let above: the probe below requires the
+      # read-only binds of every leg unit to name it
+      export known_hosts_pin='${knownHostsPin}'
+      # the deployment half of the pin guard: the home of dev deploys the
+      # file that the pin names (ssh.nix), so a renamed home entry reddens
+      # the gate before a rebuild stops the units of every leg at their
+      # start
+      test ${if pinDeployed then "1" else "0"} -eq 1 || {
+        echo "FAIL the home of dev deploys no file at the known-hosts pin ${knownHostsPin}" >&2
+        exit 1
+      }
       probe() {
         python3 -c '
           import ipaddress
+          import os
           import re
           import sys
           unit = open(sys.argv[1], encoding="utf-8").read()
@@ -1042,6 +1114,22 @@ in
               for line in unit.splitlines()
           ):
               sys.exit("the leg unit binds no read-only agenix token under /run/user")
+          # the known-hosts pin of the transport (issue 805): the ssh
+          # command of the request file points UserKnownHostsFile at the
+          # deployed home copy of the committed pin, ProtectHome of the
+          # unit hides every home path that no bind names, and
+          # StrictHostKeyChecking=yes ends every fetch of a leg whose unit
+          # carries no pin, so the read-only set must name the exact path
+          # that the dispatcher environment names
+          pin = os.environ["known_hosts_pin"]
+          ro_tokens = [
+              token
+              for line in unit.splitlines()
+              if line.startswith("BindReadOnlyPaths=")
+              for token in line.partition("=")[2].split()
+          ]
+          if pin not in ro_tokens:
+              sys.exit("the leg unit binds no read-only known-hosts pin at " + pin)
           for name in ("IPAddressDeny=any", "User=dev"):
               if name not in agent:
                   sys.exit(f"the agent unit names no {name}")

@@ -82,39 +82,32 @@ LAYER_ROOT = Path(
 # the harness there. The env override serves the stub harness, which writes
 # nothing outside its temporary directory
 DAEMON_TMP_ROOT = Path(os.environ.get("DISPATCHER_DAEMON_TMP_ROOT", "/tmp"))
-# the git transport of a leg inside the tier: no file of ~/.ssh is visible,
-# so ssh takes its options from the command line, its key from an agent that
-# the dispatcher starts with the push key alone, and its host pin from the
-# committed known_hosts file of the checkout. The transport connects by the
-# name of the forge ssh host: the ssh port of the forge is the publish of
-# its container, the publish DNATs every connect to the container address,
-# and the allow list of a leg unit names that address, so the name route
-# works inside the tier (issue 658, modules/services/sandbox-tier.nix)
+# the git transport of a leg inside the tier: no file of ~/.ssh is visible
+# beside the known-hosts pin, so ssh takes its options from the command
+# line, its key from an agent that the dispatcher starts with the push key
+# alone, and its host pin from the deployed home copy of the committed
+# known_hosts file. The transport connects by the name of the forge ssh
+# host: the ssh port of the forge is the publish of its container, the
+# publish DNATs every connect to the container address, and the allow list
+# of a leg unit names that address, so the name route works inside the tier
+# (issue 658, modules/services/sandbox-tier.nix)
 PUSH_KEY = os.environ.get("DISPATCHER_PUSH_KEY", "")
 FORGE_HOST = os.environ.get("DISPATCHER_FORGE_HOST", "forgejo.local.jracon.xyz")
 FORGE_SSH_HOST = os.environ.get("DISPATCHER_FORGE_SSH_HOST", "services")
 FORGE_SSH_PORT = os.environ.get("DISPATCHER_FORGE_SSH_PORT", "222")
-# the committed known_hosts file of the forge, as the checkout of this
-# repository carries it (modules/programs/cli/forge-known-hosts). The path
-# is computed from PROJECT_DIR, which is the project dir of one dispatcher
-# instance (machine decision 25): the checkout of a produced project carries
-# no such file, so DISPATCHER_KNOWN_HOSTS replaces the path when the unit
-# sets it, and that instance reads the committed copy of this repository's
-# checkout, because both repositories ride the same forge container and the
-# same host key (lib/dispatcher-instances.nix)
+# the known_hosts pin of the forge (issue 805): the home copy that ssh.nix
+# deploys from the committed file (modules/programs/cli/forge-known-hosts),
+# the same pin the ssh of the owner reads, so every host that the flake
+# configures carries the file by build and no leg depends on the checkout
+# of another project. The tier binds the file read-only into every leg
+# unit, because ProtectHome=tmpfs hides it otherwise. The units name the
+# same path through DISPATCHER_KNOWN_HOSTS (dispatcher.nix), so the
+# generated config holds no value that the code could drift away from; the
+# leg-units check of lib/checks.nix holds the two sides together
 FORGE_KNOWN_HOSTS = Path(
     os.environ.get(
         "DISPATCHER_KNOWN_HOSTS",
-        str(
-            Path.home()
-            / "projects"
-            / PROJECT_DIR
-            / "main"
-            / "modules"
-            / "programs"
-            / "cli"
-            / "forge-known-hosts"
-        ),
+        str(Path.home() / ".ssh" / "forge_known_hosts"),
     )
 )
 SSH_ADD_BIN = os.environ.get("DISPATCHER_SSH_ADD", "ssh-add")
