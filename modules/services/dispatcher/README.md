@@ -31,6 +31,7 @@ rule that each term serves.
 | poll | the timed fallback that reads the forge with tea |
 | in-flight | the record that names the leg that holds a branch |
 | release | the act that frees the in-flight entries of an entity |
+| requeue | the reviewer event that a release queues again when the stopped reviewer holds no verdict |
 | supersede | the recording of a delivery that a pending event displaced |
 | wake | the `/wake` first word of a final comment, with one target |
 | wake bound | the per-pair limit of agent wakes before a human act |
@@ -71,7 +72,7 @@ resolves at call time.
 | `common.py` | The shared layer: the state directory and its JSON helpers, the state lock of the process, and the knobs that name the forge, the project, and the tools. |
 | `events.py` | The event rules: the delivery handlers and their dispatch table, the status labels and their diff, the readiness gate, the queue rules of a start, and the breed bound. |
 | `gates.py` | The red gate: the gate mapping from a delivery to its pull request, and the bound counter of `redgate.json`. |
-| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the stop of the background session, and the link map. |
+| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the requeue of a stopped reviewer, the stop of the background session, and the link map. |
 | `wake.py` | The wake: the wake command and its bound, the wake hold, the stop-failure records, and the reset that a human act carries. |
 | `spawning.py` | The spawn machinery: the spawn plans, the trunk selection, the entity payload, the prompt builders, the plain and the sandboxed spawn, and the failure reports. |
 | `spool.py` | The spool: the sweep lock, the pace floor, and the event processing that turns one queued event into at most one spawn. |
@@ -122,7 +123,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | --- | --- | --- |
 | `ping` | Always. | Ignored. |
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
-| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released, and the sessions of their legs stop. A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
+| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released, and the sessions of their legs stop. A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
 | `issue_comment` | The issue is closed. | Ignored. |
 | `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
 | `issue_comment` | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. |
@@ -643,7 +644,27 @@ a labeled entity as on any other.
    both comments by their first words (`dispatcher: the stop of a leg
    session `), the same exception as the stall report. An entry that names no
    entity comments nothing: the journal alone holds the failure, the same
-   shape as the stall report. An event that finds its branch busy stays in
+   shape as the stall report. The release of a comment that stops a reviewer
+   requeues its event when the reviewer holds no verdict (issue 662): two
+   legs of one open pull request run at the same time, a reviewer on
+   `ai/review-N` and a nudge on the head branch, because the map blocks a
+   second leg per branch alone. The closing comment of the nudge frees both
+   entries and stops both sessions, a reviewer that dies mid-run posts no
+   verdict, and the poll fallback re-reviews nothing after a push, so the
+   pull request waits with no verdict until a person acts. The requeue keys
+   on the freed pairs: a plain entry beside the freed reviewer entry names a
+   comment of another leg of the entity, and the comment holds no verdict
+   word — `APPROVED` or `CHANGES` alone on its own line, the verdict form
+   that the factory skill rules — so the requeue writes the reviewer event
+   again and the next sweep pass spawns the reviewer. A comment that frees
+   the reviewer entry alone is the final comment of the reviewer itself, a
+   verdict or a blocked report, and it requeues nothing, so a blocked
+   reviewer waits for a person as before. A verdict comment requeues nothing
+   whatever it frees, so the verdict wake of a `/wake` comment keeps its
+   grammar. The requeue counts toward no bound of its own: the red-gate count
+   and the wake count read no reviewer event, and every plain leg that can
+   start the strand traces to a human act or to a bound, so the requeue adds
+   no cycle that runs on its own. An event that finds its branch busy stays in
    `events/`, and the next sweep retries it, so an event that arrives during a
    live leg runs when the
    leg ends. A delivery for a branch that already has a pending event is
@@ -1119,7 +1140,10 @@ stall report of a stalled leg and a stop-failure report release nothing, the
 same exceptions as the webhook path (issues #665 and #696). The poll
 also reads the comments of each open `ai/` pull request: an agent comment
 releases the slots of the legs of that pull request, a final comment with
-`/wake` wakes, a command comment of a person continues the work, and plain
+`/wake` wakes, a comment that holds no verdict word and stops a reviewer
+beside a plain leg of the same entity requeues its event (issue 662), a
+command comment of a
+person continues the work, and plain
 prose continues a thread under the `needs-owner` label. That continuation
 reads the label before the same comment resets the bound and removes the
 label, the state that the payload of a webhook delivery carries. The fallback
@@ -2057,3 +2081,29 @@ The phase text leaves these open. The brief of the pull request repeats them.
     project asked for a gate in its prompt: the commands of the project
     already live in its AGENTS.md, and a second surface would drift from it.
     The read route can ride later, where a need appears.
+42. The requeue of a stopped reviewer (issue 662) keys its eligibility on the
+    freed pairs of the release and on the verdict grammar of the comment, not
+    on the history of the entity or on the state of the session. A plain
+    freed entry beside the freed reviewer entry names a comment of another
+    leg of the entity, so the stopped reviewer is collateral damage, and a
+    comment that holds no verdict word requeues the event. The owner picked
+    the requeue over scoping the release to the branch of the commenting leg
+    and over blocking per entity; the words of the answer ride the provenance
+    comment of the windowed run of 2026-12-11 on the issue. The eligibility
+    choice that lost: a requeue on every release of a reviewer entry, with no
+    plain entry beside it. A comment that frees the reviewer entry alone is
+    the final comment of the reviewer itself, so a blocked report would
+    requeue a reviewer that hits the same denial again, and no bound reads
+    that cycle.
+    The signal that lost: the state word of the session, read at release
+    time. The verdict comment of a leg and the end of its session are two
+    events (issue #612), and the release runs between them on a delivery
+    that overtakes the state word, so the read would requeue a reviewer that
+    posted its verdict. The history of the pull request lost the same way:
+    an earlier review round leaves its verdict on the thread, so a history
+    read cannot tell the stopped round from the closed one. A verdict word
+    inside prose names no verdict: the word must sit alone on its own line,
+    the form that the factory skill rules, so a closing comment that quotes
+    the word inside a sentence still requeues. A requeue that finds a
+    pending event of the review branch is superseded like every delivery,
+    so the strand that fires twice before a pass spawns one reviewer.

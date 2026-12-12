@@ -27,6 +27,7 @@ holds the full rule that each term serves:
     poll            the timed fallback that reads the forge with tea
     in-flight       the record that names the leg that holds a branch
     release         the act that frees the in-flight entries of an entity
+    requeue         the reviewer event that a release queues again when the stopped reviewer holds no verdict
     supersede       the recording of a delivery that a pending event displaced
     wake            the /wake first word of a final comment, with one target
     wake bound      the per-pair limit of agent wakes before a human act

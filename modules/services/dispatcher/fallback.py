@@ -120,7 +120,7 @@ def poll_issue_comments(
             if is_research_record(body):
                 research_record_comment(number, f"poll-{comment_id}")
                 continue
-            freed = release_entity(number)
+            freed = release_entity(number, body, f"poll-{comment_id}")
             if freed and is_wake_command(body):
                 wake_released(number, freed, f"poll-{comment_id}")
             continue
@@ -236,7 +236,11 @@ def poll_pull_comments(
             # may already hold the slot when the poll reads the
             # report. A stop-failure report releases nothing for the
             # same cause (issue #696)
-            freed = None if is_dispatcher_note(body) else release_entity(number)
+            freed = (
+                None
+                if is_dispatcher_note(body)
+                else release_entity(number, body, f"poll-prc-{comment_id}")
+            )
             if freed and is_wake_command(body):
                 wake_released(number, freed, f"poll-prc-{comment_id}")
             continue

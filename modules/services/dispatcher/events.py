@@ -98,6 +98,12 @@ BREED_LIMIT = int(os.environ.get("DISPATCHER_BREED_LIMIT", "2"))
 # breed bound. The mark rides the login of the agent, so the sender check of
 # the comment rule comes first and a person writing the word starts nothing
 RESEARCH_MARK = os.environ.get("DISPATCHER_RESEARCH_MARK", "/research")
+# the verdict words of a reviewer verdict comment (issue 662): the word
+# alone on its own line closes the verdict, the form that the reviewer role
+# of the factory skill rules. The requeue of a stopped reviewer reads the
+# grammar, so the verdict comment of the reviewer itself requeues nothing,
+# whatever entries of the entity the release of that comment frees
+VERDICT_WORDS = ("approved", "changes")
 # the conclusion words of a gate delivery. A status delivery of the forge
 # family (api.CommitStatusPayload: sha, state, context, repository, sender)
 # carries them in state, with the words pending, success, error, failure. A
@@ -214,6 +220,20 @@ def is_research_record(body: str) -> bool:
     """
     words = body.split()
     return bool(words) and words[0].lower() == RESEARCH_MARK.lower()
+
+
+def is_verdict_comment(body: str) -> bool:
+    """True when one line of the body is a verdict word alone (issue 662):
+    APPROVED or CHANGES on a line of its own, whatever its case, the
+    closing word of the verdict comment that the reviewer role of the
+    factory skill rules. The findings sit above the word, so a word that
+    shares its line with other text is prose and names no verdict. The
+    wake command in front of a CHANGES verdict sits above the word too:
+    the word still closes the body.
+    """
+    return any(
+        line.strip().lower() in VERDICT_WORDS for line in (body or "").splitlines()
+    )
 
 
 def is_stall_report(body: str) -> bool:
@@ -372,7 +392,7 @@ def handle_agent_comment(number, comment: str, delivery: str) -> None:
         # worker leg of the same issue keeps its slot and its session
         research_record_comment(number, delivery)
         return
-    freed = release_entity(number)
+    freed = release_entity(number, comment, delivery)
     if freed and is_wake_command(comment):
         wake_released(number, freed, delivery)
 

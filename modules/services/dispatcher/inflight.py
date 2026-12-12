@@ -216,11 +216,16 @@ def release_inflight(branch: str) -> None:
         stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
 
 
-def release_entity(entity: int) -> list[tuple[str, InflightEntry]]:
+def release_entity(
+    entity: int, comment: str = "", delivery: str = ""
+) -> list[tuple[str, InflightEntry]]:
     """Free every in-flight entry whose entity matches, and return the freed
     entries as (branch, entry) pairs. A comment of the agent login on an
     entity is the declared end of its leg, so the entry no longer blocks the
-    next event of that entity. The research branches are no part of this
+    next event of that entity. The comment and its delivery name the leg
+    that ended: a comment that frees a reviewer entry beside a plain entry
+    and holds no verdict word requeues the reviewer event (issue 662, see
+    requeue_stopped_reviewer). The research branches are no part of this
     release (issue 631, stage 2): the research leg and the worker leg of one
     issue run in parallel on their own branches, and the marked comment
     alone frees a research entry, so the closing comment of the worker never
@@ -259,9 +264,63 @@ def release_entity(entity: int) -> list[tuple[str, InflightEntry]]:
         log.info("agent comment on entity %s released branch %s", entity, branch)
         stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
     if free:
+        requeue_stopped_reviewer(entity, free, comment, delivery)
         name_stop_fail_release(entity, free)
         return free
     return held
+
+
+def requeue_stopped_reviewer(
+    entity: int,
+    freed: list[tuple[str, InflightEntry]],
+    comment: str,
+    delivery: str,
+) -> None:
+    """Queue the reviewer event again when the release stopped a reviewer
+    that holds no verdict (issue 662). Two legs of one open pull request
+    run at the same time: a reviewer on the review branch and a nudge on
+    the head branch, two branches of one entity, so the in-flight map
+    blocks neither. The closing comment of the nudge releases both entries
+    and stops both sessions, a reviewer that dies mid-run posts no verdict,
+    and the poll fallback re-reviews nothing after a push, so the pull
+    request waits with no verdict until a person acts. The repair keys on
+    the freed pairs: a plain freed entry beside a freed reviewer entry
+    names a comment of another leg of the entity, so the stopped reviewer
+    is collateral damage and its event queues again for the next sweep
+    pass. A comment that frees the reviewer entry alone is the final
+    comment of the reviewer itself, a verdict or a blocked report, and it
+    requeues nothing: the eligibility needs the plain entry. A comment that
+    holds the verdict word is the verdict whatever it frees, so a verdict
+    that lands while a plain leg runs requeues nothing. The requeue counts
+    toward no bound of its own: it queues the reviewer kind, which no
+    red-gate count and no wake count reads, and every plain leg that can
+    start the strand traces to a human act or to a bound, so the requeue
+    adds no cycle that runs on its own. The head branch of the requeued
+    event is the branch of the plain freed entry, the head branch of the
+    pull request that the nudge entry held, so the sweep prepares the
+    review branch on the tip it must read.
+    """
+    reviewers = [pair for pair in freed if pair[0].startswith(REVIEWER_PREFIX)]
+    plains = [branch for branch, _ in freed if not branch.startswith(REVIEWER_PREFIX)]
+    if not reviewers or not plains or is_verdict_comment(comment):
+        return
+    branch = reviewers[0][0]
+    head = plains[0]
+    log.info(
+        "the comment on entity %s stopped the reviewer of branch %s with no "
+        "verdict, requeue its event",
+        entity,
+        branch,
+    )
+    enqueue(
+        delivery + "-requeue" if delivery else f"review-requeue-{entity}",
+        "reviewer",
+        entity,
+        branch,
+        None,
+        "release stopped a reviewer that holds no verdict",
+        head,
+    )
 
 
 def release_research(entity: int) -> list[tuple[str, InflightEntry]]:
@@ -591,9 +650,11 @@ def record_link(pr: int, issue) -> None:
 # of the module body would read a partially initialized sibling
 from events import (  # noqa: E402
     RESEARCH_PREFIX,
+    REVIEWER_PREFIX,
     breed_allowed,
     breed_count,
     enqueue,
+    is_verdict_comment,
     post_comment,
 )
 from wake import (  # noqa: E402

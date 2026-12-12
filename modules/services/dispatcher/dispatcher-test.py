@@ -4438,6 +4438,244 @@ def wake_rows() -> None:
 
 wake_rows()
 
+# ------------------------------------- the requeue of a stopped reviewer
+
+
+def reviewer_requeue_rows() -> None:
+    """The rows of the reviewer requeue of a release that stops a reviewer
+    with no verdict (issue 662).
+    """
+    clear_spool()
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {"655": {"index": 655, "body": ready_body()}},
+            "pulls_list": [{"index": 656, "head": {"ref": "ai/issue-655"}}],
+            "pulls": {
+                "656": {
+                    "head": {"ref": "ai/issue-655"},
+                    "headSha": "strand656",
+                    "body": "Closes #655",
+                },
+            },
+        }
+    )
+
+    # the strand of pull request 656: the pull request opens and queues the
+    # reviewer, a failing job of the head queues the red-gate nudge, and the
+    # sweep starts one leg per pass, so both run at the same time on two
+    # branches of one entity. The in-flight map blocks a second leg per
+    # branch alone, so it blocks neither. The closing comment of the nudge
+    # then releases both entries and stops both sessions: a reviewer that
+    # dies mid-run posts no verdict, and the pull request waits with no
+    # verdict until a person acts. The requeue queues the reviewer event
+    # again, so the verdict lands with no person act between the failure
+    # and the verdict
+    event_rules.handle_payload(
+        "pull_request", pr_event("opened", 656, "ai/issue-655", "Closes #655"), "rq-pr"
+    )
+    event_rules.handle_payload(
+        "status",
+        {
+            "sha": "strand656",
+            "state": "failure",
+            "context": "Check CI / gate (pull_request)",
+            "repository": {"full_name": REPO},
+            "sender": {"login": "jracon"},
+        },
+        "rq-red",
+    )
+    check(
+        "the strand queues the reviewer and the red-gate nudge on two branches of one entity",
+        (events().get("rq-pr.json") or {}).get("kind") == "reviewer"
+        and events()["rq-pr.json"]["branch"] == "ai/review-656"
+        and (events().get("rq-red.json") or {}).get("kind") == "nudge"
+        and events()["rq-red.json"]["branch"] == "ai/issue-655",
+    )
+    spool_mod.sweep()
+    spool_mod.sweep()
+    check(
+        "the sweep starts both legs, one per pass, and the map blocks neither",
+        spawns()[-2]["argv"][2] == "ai/review-656"
+        and spawns()[-1]["argv"][2] == "ai/issue-655"
+        and inflight_mod.inflight().get("ai/review-656", {}).get("entity") == 656
+        and inflight_mod.inflight().get("ai/issue-655", {}).get("entity") == 656,
+    )
+
+    # the closing comment of the nudge: it holds no verdict word, so the
+    # stopped reviewer is collateral damage and its event queues again. The
+    # requeue counts toward no bound: the red-gate count of the pull request
+    # keeps the nudge it spent, and the wakegate holds no pair of the entity
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            656,
+            "the commit subjects pass now, the gate runs green on the new head",
+            sender=AGENT,
+            is_pr=True,
+        ),
+        "rq-close",
+    )
+    requeued = queued_event("rq-close-requeue")
+    check(
+        "the closing comment of the nudge requeues the reviewer event of the stopped reviewer",
+        requeued.get("kind") == "reviewer"
+        and requeued.get("branch") == "ai/review-656"
+        and requeued.get("entity") == 656
+        and requeued.get("head_branch") == "ai/issue-655"
+        and "ai/review-656" not in inflight_mod.inflight()
+        and "ai/issue-655" not in inflight_mod.inflight(),
+    )
+    check(
+        "the release stopped both sessions by their recorded ids",
+        ["stop", "sid-ai/review-656"] in claude_calls()
+        and ["stop", "sid-ai/issue-655"] in claude_calls(),
+    )
+    check(
+        "the requeue counts on neither the red-gate bound nor the wake bound",
+        gates.redgate().get("656", {}).get("nudges") == 1
+        and not [key for key in wake_mod.wakegate() if "656" in key.split("-")],
+    )
+
+    # the requeued reviewer spawns on the next pass, and its verdict is the
+    # first comment of the pull request: the verdict lands. The verdict
+    # comment frees the reviewer entry alone, so it requeues nothing and the
+    # strand ends
+    spool_mod.sweep()
+    check(
+        "the requeued reviewer spawns again on the review branch",
+        spawns()[-1]["argv"][2] == "ai/review-656"
+        and "Review pull request 656" in spawns()[-1]["argv"][-1]
+        and queued_event("rq-close-requeue").get("kind") == "reviewer",
+    )
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            656,
+            "note (non-blocking): the strand is green.\n\nAPPROVED",
+            sender=AGENT,
+            is_pr=True,
+        ),
+        "rq-verdict",
+    )
+    check(
+        "the verdict of the requeued reviewer frees its entry and requeues nothing",
+        "ai/review-656" not in inflight_mod.inflight()
+        and "rq-verdict-requeue.json" not in events()
+        and not [key for key in wake_mod.wakegate() if "656" in key.split("-")],
+    )
+
+    # a verdict that lands while a plain leg of the same entity runs frees
+    # both entries, and the verdict word rules the read: no requeue, and the
+    # wake of a CHANGES verdict keeps its own grammar and its own bound
+    inflight_mod.take_slot("ai/review-656", "s-656v", "sid-656v", 656)
+    inflight_mod.take_slot("ai/issue-655", "s-655v", "sid-655v", 656)
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            656,
+            "/wake\n\nissue (blocking): The gate did not run.\n\nCHANGES",
+            sender=AGENT,
+            is_pr=True,
+        ),
+        "rq-wake",
+    )
+    check(
+        "a verdict comment beside a plain entry requeues nothing and keeps the verdict wake",
+        "rq-wake-requeue.json" not in events()
+        and (events().get("rq-wake.json") or {}).get("kind") == "nudge"
+        and events()["rq-wake.json"]["branch"] == "ai/issue-655"
+        and wake_mod.wakegate().get("656-656", {}).get("wakes") == 1,
+    )
+    spool_mod.sweep()
+
+    # a comment that frees the reviewer entry alone is the final comment of
+    # the reviewer itself, a blocked report holds no verdict word and no
+    # plain entry sits beside it, so no requeue runs and the blocked
+    # reviewer waits for a person as before
+    inflight_mod.release_entity(656)  # the woken nudge ends, no reviewer sits beside it
+    inflight_mod.take_slot("ai/review-656", "s-656b", "sid-656b", 656)
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            656,
+            "a gate command stopped at a permission prompt, the review is blocked",
+            sender=AGENT,
+            is_pr=True,
+        ),
+        "rq-blocked",
+    )
+    check(
+        "the blocked report of a reviewer that runs alone requeues nothing",
+        "rq-blocked-requeue.json" not in events()
+        and "ai/review-656" not in inflight_mod.inflight(),
+    )
+
+    # the verdict word inside prose names no verdict: the word must sit alone
+    # on its own line, so a closing comment that quotes the word inside a
+    # sentence still requeues the stopped reviewer
+    inflight_mod.take_slot("ai/review-656", "s-656p", "sid-656p", 656)
+    inflight_mod.take_slot("ai/issue-655", "s-655p", "sid-655p", 656)
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            656,
+            "The verdict word changes sits inside this sentence, not alone on a line.",
+            sender=AGENT,
+            is_pr=True,
+        ),
+        "rq-prose",
+    )
+    check(
+        "the verdict word inside prose names no verdict, and the requeue runs",
+        (events().get("rq-prose-requeue.json") or {}).get("kind") == "reviewer"
+        and events()["rq-prose-requeue.json"]["branch"] == "ai/review-656",
+    )
+    (state / "events" / "rq-prose-requeue.json").unlink()
+
+    # the poll path shares the release and the requeue: an agent comment
+    # that the poll reads on the pull request stops the reviewer beside the
+    # plain leg and queues the reviewer event again, through the same
+    # eligibility and the same bounds as the webhook path
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {"661": {"index": 661, "body": ready_body()}},
+            "pulls_list": [{"index": 660, "head": {"ref": "ai/issue-661"}}],
+            "pulls": {
+                "660": {
+                    "head": {"ref": "ai/issue-661"},
+                    "headSha": "poll660",
+                    "body": "Closes #661",
+                },
+            },
+            "comments": {
+                "660": [
+                    {
+                        "id": 9001,
+                        "author": AGENT,
+                        "body": "the nudge closed its work on the pull request",
+                    }
+                ]
+            },
+        }
+    )
+    inflight_mod.take_slot("ai/issue-661", "s-661", "sid-661", 660)
+    inflight_mod.take_slot("ai/review-660", "s-660", "sid-660", 660)
+    fallback.poll_pull_comments(660, "ai/issue-661", False, {})
+    check(
+        "the poll path requeues the stopped reviewer of a comment that holds no verdict word",
+        (events().get("poll-prc-9001-requeue.json") or {}).get("kind") == "reviewer"
+        and events()["poll-prc-9001-requeue.json"]["branch"] == "ai/review-660"
+        and events()["poll-prc-9001-requeue.json"]["head_branch"] == "ai/issue-661"
+        and "ai/review-660" not in inflight_mod.inflight()
+        and "ai/issue-661" not in inflight_mod.inflight(),
+    )
+    (state / "events" / "poll-prc-9001-requeue.json").unlink()
+
+
+reviewer_requeue_rows()
+
 # ------------------------------------------- commands and the held threads
 
 
