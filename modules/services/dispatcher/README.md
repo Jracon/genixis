@@ -809,13 +809,15 @@ the only place that can give the leg the machine gate (issue #96):
    in the shared tree goes, and the local branch ref follows the origin
    ref — and removes the layer at the teardown of the leg (runtime.py;
    docs/adr/overlay-tier-per-leg.md). The bound of the leg cuts the
-   ssh route of the leg itself, because no file of `~/.ssh` is visible
-   inside the unit: the git transport runs through an ssh agent that the
-   dispatcher starts with the push key alone in its own leg-agent
-   instance, the ssh options come from the dispatcher, and the transport
-   connects by the name of the forge ssh host: the publish of the port
-   DNATs the connect to the container address of the forge, which the
-   allow list of the tier names (machine decision 32). The spawn
+   ssh route of the leg itself, because no private file of `~/.ssh` is
+   visible inside the unit: the git transport runs through an ssh agent
+   that the dispatcher starts with the push key alone in its own leg-agent
+   instance, the ssh options come from the dispatcher, and the host key pin
+   rides the read-only bind of the deployed home copy of the committed
+   line (issue 805). The transport connects by the name of the forge ssh
+   host: the publish of the port DNATs the connect to the container
+   address of the forge, which the allow list of the tier names (machine
+   decision 32). The spawn
    preparation removes a stale agent socket of the branch before the agent
    start (issue 678): ssh-agent unlinks its socket at a clean exit, but an
    unclean stop of the leg or of the host leaves the file, and ssh-agent
@@ -1736,8 +1738,9 @@ The phase text leaves these open. The brief of the pull request repeats them.
     none (systemd.exec(5)); the bound carve-outs — the project root, the
     caches, the per-leg layer directory of the overlay tier (issue 866), the
     socket directory of the tmux server of the owner, the socket
-    of the nix daemon, the plan and token directory, the tea login, and the
-    read-only harness tree of `~/.claude` — are the whole visible home of a
+    of the nix daemon, the plan and token directory, the tea login, the
+    read-only harness tree of `~/.claude`, and the read-only known-hosts pin
+    of the forge transport (issue 805) — are the whole visible home of a
     leg. The runtime directory of dev as a whole stays out of the bounds on
     purpose (the review of pull request 615): it holds the private socket of
     the systemd user manager beside the tmux socket, and a leg that reaches
@@ -1750,14 +1753,25 @@ The phase text leaves these open. The brief of the pull request repeats them.
     leg state of its socket, the empty capability set, the service syscall
     filter, and no address at all — because the agent holds the push key
     alone and needs nothing beyond its socket. The git transport
-    of a leg runs without any file of `~/.ssh`: the dispatcher starts one
-    ssh agent per spawn in its own transient unit, loads the push key into
-    it, and points `SSH_AUTH_SOCK` at it, so the leg can sign but never read
-    the key; `GIT_SSH_COMMAND` pins `-F /dev/null`, the user `git`, the port
-    of the forge container, `BatchMode`, and the committed host key pin
+    of a leg runs without any private file of `~/.ssh`: the dispatcher starts
+    one ssh agent per spawn in its own transient unit, loads the push key
+    into it, and points `SSH_AUTH_SOCK` at it, so the leg can sign but never
+    read the key; `GIT_SSH_COMMAND` pins `-F /dev/null`, the user `git`, the
+    port of the forge container, `BatchMode`, and the committed host key pin
     through `HostKeyAlias` under the bracketed host:port token of the
     committed line, because the alias replaces the lookup name alone and
-    carries no port on its own (issue 644). The connect target stays the
+    carries no port on its own (issue 644). The pin that the command names
+    through `UserKnownHostsFile` is the deployed home copy of the committed
+    line (`ssh.nix` writes it beside the ssh config of the owner), and the
+    tier binds that file read-only into every leg unit (issue 805): the
+    transport named the copy of the checkout of this repository before,
+    `ProtectHome=tmpfs` hid the checkout from every leg of a produced
+    project, and each fetch and push of those legs stopped at the host key
+    check, because no bind carried the file into the unit. The bind names
+    the file alone, and a leg unit refuses to start on a host that deploys
+    no pin: the pin is public material, the rest of `~/.ssh` stays hidden,
+    and `StrictHostKeyChecking=yes` must stop a leg that cannot read the
+    pin, never pass an unknown key. The connect target stays the
     name of the forge ssh host: the ssh port of the forge is the publish of
     its container, a publish of Podman is a DNAT rule that rewrites the
     destination of every connect to the container address, and the egress
