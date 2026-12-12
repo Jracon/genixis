@@ -900,18 +900,13 @@ in
             let
               unitEnv =
                 servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll${suffix inst}".Service.Environment;
-              entries =
-                builtins.filter
-                  (entry: lib.strings.hasPrefix "DISPATCHER_KNOWN_HOSTS=" entry)
-                  unitEnv;
+              entries = builtins.filter (entry: lib.strings.hasPrefix "DISPATCHER_KNOWN_HOSTS=" entry) unitEnv;
             in
             if entries == [ ] then
               throw "the dispatcher units of the instance ${inst.name} name no DISPATCHER_KNOWN_HOSTS"
             else
               builtins.replaceStrings [ "%h" ] [ devHome ] (
-                builtins.head (
-                  builtins.tail (lib.strings.splitString "=" (builtins.head entries))
-                )
+                builtins.head (builtins.tail (lib.strings.splitString "=" (builtins.head entries)))
               );
           pins = map pinOf dispatcherInstances;
         in
