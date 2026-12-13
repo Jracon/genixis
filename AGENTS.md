@@ -13,7 +13,7 @@ Origin of this repository is a self-hosted Forgejo server (`git+https://forgejo.
 >
 > Update README.md in the same commit if install or rebuild steps change. If the code and this file disagree, fix whichever is wrong. Do not work around the disagreement.
 >
-> **Writing rules.** Write every change to this file in Simplified Technical English (ASD-STE100). Use short sentences, active voice, and one word for one meaning. Put one instruction in each sentence. Its text must also read fluently. Do not use sentence fragments or long chains of clauses. Use the `technical-english` skill when you write or rewrite a section. Compare each rewrite with its original through the `semantic-diff` skill. Code comments follow the comment register criterion of the Documentation Law (docs/design.md).
+> **Writing rules.** Write every change to this file in Simplified Technical English (ASD-STE100). Use short sentences, active voice, and one word for one meaning. Put one instruction in each sentence. Its text must also read fluently. Do not use sentence fragments or long chains of clauses. Use the `technical-english` skill when you write or rewrite a section. Compare each rewrite with its original through the `semantic-diff` skill. Code comments follow the comment register criterion of the Documentation Law (docs/design.md). Prose that restates a machine fact follows the drift-free prose standard of the Documentation Law (docs/design.md).
 
 ---
 
@@ -108,6 +108,7 @@ One file holds one topic, and each criterion lives with the concept that it gove
 - `docs/tutorial.md` — the walkthroughs, one section per lesson; the machine rebuild walkthrough comes first.
 - `docs/adr/` — the decision records of the register, one file per record, named by a slug with no number.
 - `docs/decisions.md` — the register index, the law of the register, and the rejected list.
+- `docs/standards.md` — the standards register: one row per surface, and each row names the adopted standards of that surface and the file where each standard lives.
 
 ## COMMITS
 
