@@ -108,6 +108,7 @@ One file holds one topic, and each criterion lives with the concept that it gove
 - `docs/tutorial.md` — the walkthroughs, one section per lesson; the machine rebuild walkthrough comes first.
 - `docs/adr/` — the decision records of the register, one file per record, named by a slug with no number.
 - `docs/decisions.md` — the register index, the law of the register, and the rejected list.
+- `docs/standards.md` — the standards register: one row per surface, and each row names the adopted standards of that surface and the file where each standard lives.
 
 ## COMMITS
 
