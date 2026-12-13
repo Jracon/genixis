@@ -4055,6 +4055,25 @@ def session_resume_rows() -> None:
     )
     inflight_mod.release_entity(160)
 
+    # the refinement leg of the branch resumes the recorded session too
+    # (issue 841): the rough status edge starts the refinement on the branch
+    # of the issue, and the resume rule of the spawn path covers the
+    # refinement kind beside the worker and the nudge kinds
+    event_rules.handle_payload(
+        "issues", label_event(150, [event_rules.ROUGH_LABEL]), "res-4b"
+    )
+    spool_mod.sweep()
+    refinement = spawns()[-1]
+    check(
+        "a refinement leg of a branch with a live transcript resumes the session",
+        refinement["argv"][2] == "ai/issue-150"
+        and refinement["argv"][refinement["argv"].index("--resume") + 1]
+        == "uuid-ai-issue-150"
+        and "refinement leg of the factory loop" in refinement["argv"][-1]
+        and "resumes the recorded session" in refinement["argv"][-1],
+    )
+    inflight_mod.release_entity(150)
+
     # a reviewer leg never resumes, and the record of its own branch changes
     # nothing: the reviewer reads independently
     event_rules.handle_payload(
