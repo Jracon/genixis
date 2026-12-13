@@ -524,11 +524,23 @@ PRODUCED_WRAP_CASES = [
     ),
 ]
 
-# the wrapper envelope of the commit verdict, judged in the cs fixture
+# the wrapper envelope of the commit verdict, judged in the cs fixture. The fourth field of
+# each case pins one text of the reason in the envelope, so a script edit that silences the
+# rule line of a failing subject fails the case, and the reason keeps naming the rule
 COMMIT_WRAP_CASES = [
-    ("check-permissions -- git commit -m 'push the tea'", 7, "deny"),
-    ("check-permissions -- git commit -m 'feat: pass the walk'", 0, "allow"),
-    ("check-permissions -- git commit --no-edit", 0, None),
+    (
+        "check-permissions -- git commit -m 'push the tea'",
+        7,
+        "deny",
+        "does not follow conventional commits",
+    ),
+    (
+        "check-permissions -- git commit -m 'feat: pass the walk'",
+        0,
+        "allow",
+        "passes the script",
+    ),
+    ("check-permissions -- git commit --no-edit", 0, None, None),
 ]
 
 # (command line of the wrapper, expected exit code, expected verdict in the envelope); each case runs
@@ -761,8 +773,8 @@ def check(tmp, env, command, expected, note=""):
     return True
 
 
-def check_wrapper_envelope(tmp, env, command, expected, verdict):
-    """Run the tea wrapper once and compare the exit code and the verdict of its envelope."""
+def check_wrapper_envelope(tmp, env, command, expected, verdict, needle=None):
+    """Run the tea wrapper once and compare the exit code, the verdict, and one text of its envelope."""
     run = subprocess.run(
         [sys.executable, WRAPPER, *shlex.split(command)],
         cwd=tmp,
@@ -781,6 +793,12 @@ def check_wrapper_envelope(tmp, env, command, expected, verdict):
         print(
             f"FAIL: tea-wrapper {command}: expected {expected} {verdict}, "
             f"got {run.returncode} {got} {run.stderr.strip()}"
+        )
+        return False
+    if needle is not None and needle not in run.stdout:
+        print(
+            f"FAIL: tea-wrapper {command}: expected the envelope to hold {needle!r}, "
+            f"got {run.stdout.strip()}"
         )
         return False
     return True
@@ -946,8 +964,8 @@ def main():
         for command, expected, verdict in PRODUCED_WRAP_CASES:
             if not check_wrapper_envelope(mc, env, command, expected, verdict):
                 failures += 1
-        for command, expected, verdict in COMMIT_WRAP_CASES:
-            if not check_wrapper_envelope(cs, env, command, expected, verdict):
+        for command, expected, verdict, needle in COMMIT_WRAP_CASES:
+            if not check_wrapper_envelope(cs, env, command, expected, verdict, needle):
                 failures += 1
         other = subprocess.run(
             [sys.executable, HOOK],
