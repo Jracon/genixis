@@ -123,7 +123,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | --- | --- | --- |
 | `ping` | Always. | Ignored. |
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
-| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released, and the sessions of their legs stop. A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
+| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released: the session of a plain entry stops, and a windowed entry keeps its session, because the windowed route rules the interim comments of its leg (issue #897, see The windowed route of allowlist work). A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
 | `issue_comment` | The issue is closed. | Ignored. |
 | `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
 | `issue_comment` | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. |
@@ -373,6 +373,15 @@ rule 2 keeps this wait intact: a windowed entry releases only on `failed` and
 `stopped`, because the park wait reads `done`. The TTL keeps its role as the backstop of a
 crashed leg.
 
+A comment of the agent login on the entity of a windowed leg frees its entry and stops
+no session (issue #897). Items 5 to 7 of this route rule the interim comments of the
+leg, so a comment names no declared end of a windowed leg, and the stop of the release
+killed each watched leg at its first interim comment. The entry frees, the leg keeps
+its turn, and the branch serves the next event beside a live session, the same shape
+as the TTL release above. The standing rules still end the leg: the dead-session
+release on `failed` and `stopped`, and the TTL of a crashed leg. The plain entries of
+the entity stop as before.
+
 The probe of Readiness B of issue 470 binds the correctness claim: one ruled allowlist
 entry lands on the branch of a watched leg, and a later headless session reads the new
 rule with no denial.
@@ -599,7 +608,10 @@ a labeled entity as on any other.
 2. The in-flight map blocks a second leg on a branch that a leg already works. The
    final comment of a leg, a comment of the agent login on its entity, releases its
    entry. The release also stops the background session of the leg (see The
-   background-session machinery of a leg). Before an entry blocks a spawn, the sweep
+   background-session machinery of a leg), and a windowed entry is the exception
+   (issue #897): its comment frees the entry and stops no session, because the
+   windowed route rules the interim comments of the leg (see The windowed route of
+   allowlist work). Before an entry blocks a spawn, the sweep
    reads the state of its session from `claude agents --json --all` (issue #605): a
    plain leg whose session the listing reports `done`, `failed`, or `stopped`
    releases at once, inside the TTL, so a leg that dies with no comment holds the
@@ -1009,6 +1021,9 @@ the sandbox half: the comment of the agent login on the entity, the closed
 pull request, the dead-session release of dispatcher rule 2, the stall
 release of dispatcher rule 2 (issue #665), the release
 entry point of the owner steps, and the two-hour TTL of a crashed leg. The
+agent-comment release of a windowed entry is the one exception (issue #897):
+it frees the entry and stops no session, so the leg keeps its turn, and the
+next spawn of the branch clears its units. The
 spawn envelope records the session
 id that `claude --bg` printed, and the release stops that id, so the stop
 names one session alone: a stopped session stays listed under its name
@@ -1334,6 +1349,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
    make that comment the declared end of a leg. The release also stops the
    background session of the leg, so an agent comment that arrives before the end
    can no longer let a second leg run on a branch whose first leg still lives.
+   A windowed entry frees with its session live (issue #897): the windowed route
+   rules its interim comments, so the stop would kill a leg that follows its own
+   route, and the loop already accepts the open branch beside a live windowed
+   session through the two-hour TTL release.
    The two-hour limit stays the backstop for a leg that crashed without a
    comment. Issue #605 replaced the earlier claim that no script can read the
    liveness of a `claude --bg` session: `claude agents --json --all` answers one
@@ -1392,8 +1411,9 @@ The phase text leaves these open. The brief of the pull request repeats them.
     user namespace breaks ssh of the legs through the root-owned store symlink
     of the ssh config. The harness pins this with a negative check on the unit
     source.
-12. The dispatcher stops the session of every released leg, but it never stops
-    the supervisor daemon: the legs of other projects on this host share it.
+12. The dispatcher stops the session of every released leg — the agent-comment
+    release of a windowed entry alone stops no session (issue #897) — but it never
+    stops the supervisor daemon: the legs of other projects on this host share it.
     The daemon that predates the scopes needs one manual stop (see The
     background-session machinery of a leg).
 13. Each spawn runs in its own auto-named scope. One fixed scope name would
@@ -1474,8 +1494,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     so this leg could not add the rule itself. The owner adds it. Until then,
     a leg that changes the Go module writes in its closing comment that the
     command is denied, and CI stays the first run.
-20. The release of an in-flight entry stops the background session of its leg
-    by the recorded session id, not by a name lookup. `claude --bg` prints the
+20. A release that stops the background session of a leg stops it by the
+    recorded session id, not by a name lookup. `claude --bg` prints the
     id, the spawn envelope carries it, and the id names one session alone: a
     stopped session stays listed under its name for about an hour, so the name
     of a re-looped leg can name two sessions, and a stop that resolves the

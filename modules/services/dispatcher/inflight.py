@@ -222,7 +222,18 @@ def release_entity(
     """Free every in-flight entry whose entity matches, and return the freed
     entries as (branch, entry) pairs. A comment of the agent login on an
     entity is the declared end of its leg, so the entry no longer blocks the
-    next event of that entity. The comment and its delivery name the leg
+    next event of that entity. A windowed entry is the one exception (issue
+    #897): the windowed route rules the interim comments of its leg, the
+    provenance post of an owner answer, the readiness answers, and the owner
+    words, so a comment of the agent login names no declared end of a
+    windowed leg. The release frees the entry and stops no session of it, so
+    the leg keeps its turn and posts its work after the comment. The branch
+    then serves the next event beside a live session, the same shape as the
+    ttl release of a windowed leg that waits at its park question, and the
+    standing rules still end the leg: the dead-session release on failed and
+    stopped, and the ttl of a crashed leg. An entry with no windowed mark
+    names no kind, so it holds the exception the same way, the same read as
+    leg_is_dead and leg_is_stalled. The comment and its delivery name the leg
     that ended: a comment that frees a reviewer entry beside a plain entry
     and holds no verdict word requeues the reviewer event (issue 662, see
     requeue_stopped_reviewer). The research branches are no part of this
@@ -261,6 +272,16 @@ def release_entity(
             store_json(state_path("inflight.json"), state)
     held = take_wake_hold(entity)
     for branch, entry in free:
+        if entry.get("windowed") is None or entry.get("windowed"):
+            # a windowed leg, or an entry with no mark: the comment rules
+            # no end of it, so the session keeps its turn
+            log.info(
+                "agent comment on entity %s released branch %s, its windowed "
+                "session keeps running",
+                entity,
+                branch,
+            )
+            continue
         log.info("agent comment on entity %s released branch %s", entity, branch)
         stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
     if free:

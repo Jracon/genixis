@@ -3604,7 +3604,25 @@ def windowed_route_rows() -> None:
         and "post the park comment on the issue" in spawned["argv"][-1],
     )
 
-    inflight_mod.release_entity(130)  # the closing comment of the windowed worker
+    # the agent-comment release of a windowed entry (issue #897): the windowed
+    # route rules the interim comments of the leg, the provenance post of an
+    # owner answer and the readiness answers, so a comment of the agent login
+    # names no declared end of a windowed leg. The release frees the entry and
+    # stops no session, so the leg keeps its turn and posts its work after the
+    # comment. The final comment of the leg frees the entry the same way, and
+    # the session ends with the turn, so no stop call is due on either path
+    claude_before = len(claude_calls())
+    freed = inflight_mod.release_entity(
+        130
+    )  # the interim comment of the windowed worker
+    check(
+        "an agent comment frees a windowed entry and stops no session",
+        any(branch == "ai/issue-130" for branch, _ in freed)
+        and "ai/issue-130" not in inflight_mod.inflight()
+        and not [
+            call for call in claude_calls()[claude_before:] if call[:1] == ["stop"]
+        ],
+    )
     event_rules.handle_payload(
         "issue_comment",
         comment_event(130, "/loop window is prose now", labels=[]),
