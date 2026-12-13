@@ -2,10 +2,11 @@
 per entity pair.
 
 This module holds the wake command and its bound, the wake hold that
-parks a dead-session release for the final comment in delivery, the
-stop-failure records, and the reset that a human act carries. The routers
-of the loop call each other in cycles, so the names this module borrows
-from its siblings bind at the end of the module body, after every
+parks a released entry for the final comment of its leg, in the delivery
+race of a dead session and behind the interim comments of a windowed leg,
+the stop-failure records, and the reset that a human act carries. The
+routers of the loop call each other in cycles, so the names this module
+borrows from its siblings bind at the end of the module body, after every
 definition, and every call resolves at call time.
 """
 
@@ -52,6 +53,22 @@ WAKE_LIMIT = int(os.environ.get("DISPATCHER_WAKE_LIMIT", "2"))
 # nothing, so a late stray comment wakes no leg. Ten minutes cover the
 # delivery window and several passes of the slowest timer of the dispatcher
 WAKE_HOLD = int(os.environ.get("DISPATCHER_WAKE_HOLD", str(10 * 60)))
+# the windowed wake hold (issues #897 and #903): the seconds that the
+# agent-comment release keeps a freed windowed entry parked for the wake
+# rule. The interim comment of a windowed leg frees its entry, and the final
+# comment of the leg sits behind waits at prompts that outlast the delivery
+# window of the hold above, so the windowed cause lives the in-flight ttl,
+# the standing bound of the loop for a leg past its end (the stop-failure
+# window, the same rationale). Each comment of the leg slides the window, so
+# the record expires only after the leg went silent for the bound. The units
+# set nothing: the code default is the deployment value
+WINDOWED_WAKE_HOLD = int(os.environ.get("DISPATCHER_WINDOWED_WAKE_HOLD", str(2 * 3600)))
+# the causes of a parked record (issues #612 and #897): the delivery cause
+# serves the race of the dead-session release, and the windowed cause serves
+# the final comment of a windowed leg whose entry an interim comment freed.
+# The cause names the window and the spend rule of the record
+HOLD_DELIVERY = "delivery"
+HOLD_WINDOWED = "windowed"
 # the stop-failure window (issue #696): the seconds that a released session
 # whose stop failed stays on record. The session can finish its turn at the
 # timeout of its hung call and post its final comment, and that comment
@@ -88,37 +105,52 @@ def wakehold() -> list:
 
 
 def wake_hold_fresh(record: WakeholdRecord) -> bool:
-    """True when one parked record sits inside the wake window (issue #612).
-    A record older than the window answers no comment, so a late stray
-    comment wakes no leg.
+    """True when one parked record sits inside the window of its cause
+    (issues #612 and #897). A record of the delivery cause lives the wake
+    window, and a record of the windowed cause lives the windowed window, so
+    a late stray comment wakes no leg after its record expired.
     """
+    window = WINDOWED_WAKE_HOLD if record.get("cause") == HOLD_WINDOWED else WAKE_HOLD
     try:
-        return time.time() - float(record.get("since") or 0) < WAKE_HOLD
+        return time.time() - float(record.get("since") or 0) < window
     except (TypeError, ValueError):
         return False
 
 
-def hold_wake(entity: int, branch: str, entry: InflightEntry) -> None:
-    """Park one entry that the dead-session release freed (issue #612). The
-    final comment of the parked leg can sit in the delivery window of the
-    forge when the release runs, and a comment that frees no entry derives no
-    wake target, so the release keeps the entry for the rule: the read of
+def hold_wake(
+    entity: int, branch: str, entry: InflightEntry, cause: str = HOLD_DELIVERY
+) -> None:
+    """Park one entry that a release freed (issues #612 and #897). The final
+    comment of the parked leg can sit in the delivery window of the forge
+    when the release runs, and a comment that frees no entry derives no wake
+    target, so the release keeps the entry for the rule: the read of
     release_entity folds the parked pairs in when the in-flight map holds no
     live entry of the entity. The record answers the first comment of the
     agent login on the entity and lives no longer than the wake window, so
-    the record of one release wakes no leg that a later comment names.
+    the record of one release wakes no leg that a later comment names. The
+    windowed cause carries the same shape to the final comment of a windowed
+    leg: the entry that its interim comment freed stays parked for the wake
+    word, and the window of the cause covers the rest of the run.
     """
     with state_lock:
         records = [record for record in wakehold() if wake_hold_fresh(record)]
         records.append(
             {
-                "entity": entity,
                 "branch": branch,
+                "cause": cause,
+                "entity": entity,
                 "entry": entry,
                 "since": int(time.time()),
             }
         )
         store_json(state_path("wakehold.json"), records)
+    if cause == HOLD_WINDOWED:
+        log.info(
+            "the agent-comment release of branch %s parked its windowed entry "
+            "for the wake of its final comment",
+            branch,
+        )
+        return
     log.info(
         "the dead-session release of branch %s parked its entry for the wake "
         "of a final comment in delivery",
@@ -126,25 +158,42 @@ def hold_wake(entity: int, branch: str, entry: InflightEntry) -> None:
     )
 
 
-def take_wake_hold(entity: int) -> list[tuple[str, InflightEntry]]:
-    """Consume the parked records of one entity (issue #612) and return their
-    (branch, entry) pairs, only the records inside the wake window. The
-    consumption runs on every read of the entity: a comment of the agent
-    login that frees a live entry of the same entity spends the record too,
-    because that comment matched a live leg and the parked entry names a leg
-    that already ended. The read prunes the expired records of every entity,
-    so the file holds only the open windows.
+def take_wake_hold(
+    entity: int, spend_windowed: bool = False
+) -> list[tuple[str, InflightEntry]]:
+    """Consume the parked records of one entity (issues #612 and #897) and
+    return their (branch, entry) pairs, only the records inside the windows
+    of their causes. The consumption runs on every read of the entity for the
+    delivery cause: a comment of the agent login that frees a live entry of
+    the same entity spends the record too, because that comment matched a
+    live leg and the parked entry names a leg that already ended. A record of
+    the windowed cause survives a comment that frees no entry and holds no
+    wake word, because that comment is an interim comment of the same live
+    leg, and the read slides its window instead: the record answers the final
+    comment of the leg alone. The spend flag names the wake word, and the
+    caller sets it beside a comment that frees a live entry too. The read
+    prunes the expired records of every entity, so the file holds only the
+    open windows.
     """
     with state_lock:
         records = wakehold()
         fresh = [record for record in records if wake_hold_fresh(record)]
-        mine = [
-            record
-            for record in fresh
-            if as_int(record.get("entity")) == entity and record.get("branch")
-        ]
-        rest = [record for record in fresh if as_int(record.get("entity")) != entity]
-        if len(fresh) != len(records) or mine:
+        changed = len(fresh) != len(records)
+        mine: list[WakeholdRecord] = []
+        rest: list[WakeholdRecord] = []
+        for record in fresh:
+            if as_int(record.get("entity")) != entity or not record.get("branch"):
+                rest.append(record)
+            elif record.get("cause") == HOLD_WINDOWED and not spend_windowed:
+                # the interim comment of the parked leg: the record stays
+                # for its final comment, and the window slides past this
+                # comment
+                record["since"] = int(time.time())
+                changed = True
+                rest.append(record)
+            else:
+                mine.append(record)
+        if changed or mine:
             store_json(state_path("wakehold.json"), rest)
         return [
             (str(record.get("branch")), record.get("entry") or {}) for record in mine

@@ -3604,7 +3604,30 @@ def windowed_route_rows() -> None:
         and "post the park comment on the issue" in spawned["argv"][-1],
     )
 
-    inflight_mod.release_entity(130)  # the closing comment of the windowed worker
+    # the agent-comment release of a windowed entry (issue #897): the windowed
+    # route rules the interim comments of the leg, the provenance post of an
+    # owner answer and the readiness answers, so a comment of the agent login
+    # names no declared end of a windowed leg. The release frees the entry and
+    # stops no session, so the leg keeps its turn and posts its work after the
+    # comment. The free parks the entry for the wake of the final comment of
+    # the leg, which frees no entry of its own: the windowed handoff rows of
+    # the wake section prove that grammar
+    claude_before = len(claude_calls())
+    freed = inflight_mod.release_entity(
+        130
+    )  # the interim comment of the windowed worker
+    check(
+        "an agent comment frees a windowed entry and stops no session",
+        any(branch == "ai/issue-130" for branch, _ in freed)
+        and "ai/issue-130" not in inflight_mod.inflight()
+        and not [
+            call for call in claude_calls()[claude_before:] if call[:1] == ["stop"]
+        ],
+    )
+    # the agent-comment release of a windowed entry parks the entry for the
+    # wake of its final comment: the windowed handoff rows of the wake
+    # section below prove that grammar, and the clear at the end of this
+    # section keeps the cleanup releases of this section out of them
     event_rules.handle_payload(
         "issue_comment",
         comment_event(130, "/loop window is prose now", labels=[]),
@@ -3807,6 +3830,11 @@ def windowed_route_rows() -> None:
         and "132" in park_comments()[-1]
         and "A (reference and product)" in park_comments()[-1],
     )
+    # each cleanup release of a windowed entry of this section parked the
+    # entry for the wake of its final comment: the windowed handoff rows of
+    # the wake section below prove that grammar, so this section leaves no
+    # record behind
+    common.store_json(state / "wakehold.json", [])
 
 
 windowed_route_rows()
@@ -4470,8 +4498,91 @@ def wake_rows() -> None:
             ]
         ),
     )
+
+    # the windowed handoff of the wake hold (issues #897 and #903): the
+    # interim comment of a windowed leg frees its entry, and the final comment
+    # of the leg frees none, so the release parks the freed entry with the
+    # windowed cause and the final comment reads the parked pair. The record
+    # survives the later interim comments of the leg, and the Refs keyword of
+    # the open pull request of the branch names the target of the wake
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["101"] = {"index": 101, "body": ready_body(), "comments": []}
+    scenario["issues"]["102"] = {"index": 102, "body": ready_body(), "comments": []}
+    scenario["pulls_list"] = [{"index": 217, "head": {"ref": "ai/issue-101"}}]
+    scenario["pulls"]["217"] = {
+        "head": {"ref": "ai/issue-101"},
+        "body": "Refs #102",
+    }
+    write_scenario(scenario)
+    clear_spool()
+    inflight_mod.take_slot("ai/issue-101", "s-101", "sid-101", 101, True)
+    claude_before = len(claude_calls())
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(101, "Owner words of the windowed run.", sender=AGENT),
+        "whold-1",
+    )
+    check(
+        "the interim comment of a windowed leg frees its entry and parks it",
+        all(
+            [
+                "ai/issue-101" not in inflight_mod.inflight(),
+                not [
+                    call
+                    for call in claude_calls()[claude_before:]
+                    if call[:1] == ["stop"]
+                ],
+                [
+                    record
+                    for record in wake_mod.wakehold()
+                    if record.get("branch") == "ai/issue-101"
+                    and record.get("cause") == wake_mod.HOLD_WINDOWED
+                ],
+            ]
+        ),
+    )
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(101, "the readiness answer of the owner", sender=AGENT),
+        "whold-2",
+    )
+    check(
+        "a later interim comment of the leg wakes nothing and keeps the record",
+        all(
+            [
+                "whold-2.json" not in events(),
+                [
+                    record
+                    for record in wake_mod.wakehold()
+                    if record.get("branch") == "ai/issue-101"
+                    and record.get("cause") == wake_mod.HOLD_WINDOWED
+                ],
+            ]
+        ),
+    )
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(101, "/wake\n\nthe windowed run is complete", sender=AGENT),
+        "whold-3",
+    )
+    whold3 = queued_event("whold-3")
+    check(
+        "the final wake comment of a windowed leg queues the target of the parked pair",
+        whold3.get("kind") == "worker"
+        and whold3.get("branch") == "ai/issue-102"
+        and whold3.get("entity") == 102
+        and whold3.get("reason") == "wake of a composition handoff"
+        and wake_mod.wakegate().get("101-102", {}).get("wakes") == 1
+        and not [
+            record
+            for record in wake_mod.wakehold()
+            if record.get("branch") == "ai/issue-101"
+        ],
+    )
+    spool_mod.sweep()
     os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
     inflight_mod.release_entity(96)
+    inflight_mod.release_entity(102)
 
 
 wake_rows()

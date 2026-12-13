@@ -93,9 +93,14 @@ class BreedgateEntry(TypedDict, total=False):
 
 
 class WakeholdRecord(TypedDict, total=False):
-    """One parked entry of wakehold.json: a freed dead session kept for its comment."""
+    """One parked entry of wakehold.json: a freed entry kept for the comment
+    of its leg. The cause names the release that parked it: the delivery race
+    of a dead session, or the windowed leg whose final comment sits behind
+    its interim comments (issues #612 and #897).
+    """
 
     branch: str
+    cause: str
     entity: int
     entry: InflightEntry
     since: int
