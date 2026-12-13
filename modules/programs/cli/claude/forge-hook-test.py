@@ -9,10 +9,11 @@ PULLS, the issues in ISSUES, and the login `claude-bot` for `tea whoami`. The st
 prints: a blank line, then the login line with padding. The value of STUB_WHOAMI changes the output: `legacy` prints
 the plain login line that older tea prints, `styled` wraps the login line in ANSI colors, `nohash` prints no login
 line, and `broken` fails. The script feeds each command to the hook and compares the answer. The hook delegates each
-tea, gh, and git push command to the wrapper, so the same cases prove the identical answers through the wrapper. The
-cases in WRAP_CASES and WRAP_RUN_CASES drive the wrapper command itself: check-permissions over each verb class, the
-dry-run mode, and the enforcing mode, with the exit codes and the envelope checked. The script then unsets
-forge.humanLabels and feeds the commands in CASES_NO_KEY, which must ask. The cases in CASES_WHOAMI_FAIL run with
+plain tea, gh, git push, and git commit command to the wrapper, so the same cases prove the identical answers through
+the wrapper. The cases in WRAP_CASES and WRAP_RUN_CASES drive the wrapper command itself: check-permissions over each
+verb class, the dry-run mode, and the enforcing mode, with the exit codes and the envelope checked. The script then
+unsets forge.humanLabels and feeds the commands in CASES_NO_KEY, which must ask. The cases in CASES_WHOAMI_FAIL run
+with
 STUB_WHOAMI=broken, the cases in CASES_WHOAMI_LEGACY with STUB_WHOAMI=legacy, the cases in CASES_WHOAMI_STYLED with
 STUB_WHOAMI=styled, and the cases in CASES_WHOAMI_NOHASH with STUB_WHOAMI=nohash. The cases in SPAWN_CASES run with
 PROJECT_SPAWN_SESSION set, as `project spawn` sets it for its sessions. The cases in HEADLESS_CASES run with
