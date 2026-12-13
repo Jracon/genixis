@@ -340,6 +340,25 @@ func TestAddEmitsOneEnvelope(t *testing.T) {
 	}
 }
 
+// A claim points the repository at its tracked commit-msg hook with one
+// relative core.hooksPath entry, so the main checkout and every worktree
+// run the hook copy that their own tree tracks, and a clone of an older
+// revision heals at its next claim (issue 657)
+func TestClaimPointsTheRepositoryAtTheTrackedHook(t *testing.T) {
+	s := newScratch(t)
+	// ConfigGet answers empty for an unset key, the seam the tool itself
+	// reads through
+	if got := gitBackend.ConfigGet(s.main, "core.hooksPath"); got != "" {
+		t.Fatalf("core.hooksPath before the claim = %q, want none", got)
+	}
+	if code, _, stderr := s.run("add", s.dir, "feat/x"); spec.ExitCode(code) != spec.Success {
+		t.Fatalf("add exit = %d: %s", code, stderr)
+	}
+	if got := gitBackend.ConfigGet(s.main, "core.hooksPath"); got != ".forgejo/hooks" {
+		t.Errorf("core.hooksPath after add = %q, want .forgejo/hooks", got)
+	}
+}
+
 func TestListReadsTheFrontier(t *testing.T) {
 	s := newScratch(t)
 	s.run("add", s.dir, "feat/x")

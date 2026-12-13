@@ -38,11 +38,28 @@ func envrcStateOf(dir string) envrcState {
 	return envrcBlocked
 }
 
+// hooksPathValue points a repository at its tracked commit-msg hook: the
+// one relative entry that git resolves against the root of each working
+// tree, so the main checkout and every worktree run the hook copy that
+// their own tree tracks, and a commit with a wrong subject fails at
+// commit time (issue 657)
+const hooksPathValue = ".forgejo/hooks"
+
+// setupHooksPath writes the hooksPath entry of the repository at mainDir.
+// The write is unconditional, so a clone of an older revision heals at
+// its next worktree claim. The tracked hook of the flake of this
+// repository is the first user of the entry
+func setupHooksPath(mainDir string) {
+	_ = gitBackend.ConfigSet(mainDir, "core.hooksPath", hooksPathValue)
+}
+
 // setupWorktree finishes a new worktree the way every maker of one does: an
 // .envrc that matches main's is allowed, so the environment loads without a
-// manual `direnv allow`, and the include lists put their untracked files
-// into the tree (see includes.go).
+// manual `direnv allow`, the include lists put their untracked files
+// into the tree (see includes.go), and the repository points its hooks
+// at the tracked hook directory.
 func setupWorktree(mainDir, dir, tree string) {
+	setupHooksPath(mainDir)
 	// filesEqual already asks for both .envrc files: a worktree .envrc that
 	// matches main's can only be the same content. The allowed state of
 	// main's own .envrc carries over (a branch that edits .envrc still
