@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"genixis/project/internal/shell"
 )
 
 // The command of a delegation must export the payload variable: fish keeps
@@ -84,17 +86,19 @@ func TestTmuxHasSessionLeavesNoServer(t *testing.T) {
 
 // The tab command that puts a remote tmux session on screen runs on the
 // machine that owns the window, so it ssh's into the login of the session
-// (issue #141). Without a forward the ssh line stays the plain form that
-// issue #141 does not change. With one, the ssh carries it and the command
-// of the tab exports both socket paths.
+// (issue #141), and the pane runs the ssh in the loop of issue #882. The
+// session command rides the script as one quoted word, because it holds
+// single quotes. Without a forward the script carries no -R line. With
+// one, the ssh carries it and the command of the tab exports both socket
+// paths.
 func TestRemoteAttachCommand(t *testing.T) {
 	got := remoteAttachCommand("dev@services", "genixis", nil)
 	want := []string{
-		"ssh", "-o", "ConnectTimeout=10", "-t", "dev@services", "--",
-		"exec $SHELL -lc 'tmux source-file -q ~/.config/tmux/tmux.conf >/dev/null 2>&1; " +
-			"tmux has-session -t =genixis && tmux attach -t =genixis" +
-			" || printf \"tmux session genixis is gone\\n\"; " +
-			"exec env PROJECT_HOME_TAB=1 \"$SHELL\" -l'",
+		"sh", "-c", sshTabLoopHead + ` -t 'dev@services' -- ` +
+			shell.Quote(`exec $SHELL -lc 'tmux source-file -q ~/.config/tmux/tmux.conf >/dev/null 2>&1`+
+				`; tmux has-session -t =genixis && tmux attach -t =genixis`+
+				` || printf "tmux session genixis is gone\n"`+
+				`; exec env PROJECT_HOME_TAB=1 "$SHELL" -l'`) + sshTabLoopTail,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("attach command without a forward = %q, want %q", got, want)
@@ -102,13 +106,13 @@ func TestRemoteAttachCommand(t *testing.T) {
 	forward := &guiForward{local: "/tmp/gui-sock-4", remote: "/tmp/wezterm-fwd-7"}
 	got = remoteAttachCommand("dev@services", "genixis", forward)
 	want = []string{
-		"ssh", "-o", "ConnectTimeout=10", "-R", "/tmp/wezterm-fwd-7:/tmp/gui-sock-4",
-		"-t", "dev@services", "--",
-		"exec env WEZTERM_UNIX_SOCKET=/tmp/wezterm-fwd-7 PROJECT_GUI_SOCKET=/tmp/gui-sock-4 " +
-			"$SHELL -lc 'tmux source-file -q ~/.config/tmux/tmux.conf >/dev/null 2>&1; " +
-			"tmux has-session -t =genixis && tmux attach -t =genixis" +
-			" || printf \"tmux session genixis is gone\\n\"; " +
-			"exec env PROJECT_HOME_TAB=1 \"$SHELL\" -l'",
+		"sh", "-c", sshTabLoopHead + ` -o ExitOnForwardFailure=yes -R '/tmp/wezterm-fwd-7:/tmp/gui-sock-4'` +
+			` -t 'dev@services' -- ` +
+			shell.Quote(`exec env WEZTERM_UNIX_SOCKET=/tmp/wezterm-fwd-7 PROJECT_GUI_SOCKET=/tmp/gui-sock-4 `+
+				`$SHELL -lc 'tmux source-file -q ~/.config/tmux/tmux.conf >/dev/null 2>&1`+
+				`; tmux has-session -t =genixis && tmux attach -t =genixis`+
+				` || printf "tmux session genixis is gone\n"`+
+				`; exec env PROJECT_HOME_TAB=1 "$SHELL" -l'`) + sshTabLoopTail,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("attach command with a forward = %q, want %q", got, want)
