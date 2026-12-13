@@ -15,9 +15,8 @@ starts the refinement continuation, and a label change of the agent login starts
 leg outside the ruled list of issue 631: the cleared ask status of a final refinement
 starts the research leg and the worker leg with the ready status that the dispatcher
 writes, and the research record starts its adversarial review, each inside the bound
-of the loop. The reference
-of the dispatcher is
-`modules/services/dispatcher/README.md` of the genixis repository.
+of the loop. The reference of the dispatcher sits in the repository of the
+factory.
 
 Every leg runs unattended. No person answers a prompt. Stay inside the verbs of this
 skill. When a command is denied or stops at a permission prompt, comment on your
@@ -43,9 +42,9 @@ permission prompt does not reach the forge entity. The leg posts the answers
 word for word as a comment on its entity in the same run. The first line of the
 comment is the provenance mark, in the shape `Owner words of the windowed run of
 <date>.` A review verifies the quoted answer of the owner against that comment.
-No leg reads a transcript of the harness, in any scope. The record of the ruling
-is `docs/adr/window-session-words-ride-the-forge.md`, and the record of the unrun
-gate is `docs/adr/watched-start-runs-no-readiness-gate.md`.
+No leg reads a transcript of the harness, in any scope. The records of the ruling
+and of the unrun gate sit in the decision register of the repository of the
+factory.
 
 The final comment of a leg can wake one other leg (issue #525). The word `/wake`
 as the first word of the final comment of a leg wakes the continuation that the
@@ -263,7 +262,8 @@ the `tea` commands of your role. The reads of a reviewer immediately before its
 verdict are re-reads in every case, whatever the payload holds.
 
 A hand-spawned leg receives the same payload. The spawner prints the prompt with
-`dispatcher.py prompt <role> <entity>` of the genixis repository (issue #388). The
+`dispatcher.py prompt <role> <entity>`, the prompt command of the dispatcher in
+the repository of the factory (issue #388). The
 command renders the entity payload, names the time of the read, and starts no leg.
 The spawner passes the printed text to `project spawn`.
 
@@ -338,20 +338,16 @@ branch of the project, or the trunk that your brief names when it differs.
    commit below the head whose tree fails a gate check is the disclosure in the
    pull request body. Name the commit and the check under Machine decisions
    (pull request #688, issue #689).
-3. Gate yourself after your last commit and before the push, with the commands of the
-   project. Run the gate only on a clean worktree (`git status --short
-   --untracked-files=no` prints no row). A run on a dirty worktree tests content that
-   the push does not carry, so its outcome binds no head. In genixis:
-   `nix fmt -- --ci`, then `nix flake check --impure`, then
-   `bash .forgejo/scripts/check-commit-subjects.sh origin/main..HEAD`. The
-   range names `origin/main`, because the local `main` of the clone can
-   sit behind the merges of the forge. When the diff touches
-   the Go module, also run `go test -C modules/programs/cli/project ./...`. Quote the
-   outcome in your closing comment. When `go` is not on `PATH`, or the command is
-   denied, write that in your closing comment and leave the run to CI.
+3. Gate yourself after your last commit and before the push, with the commands of
+   the project. The AGENTS.md of the project names them. Run the gate only on a
+   clean worktree (`git status --short --untracked-files=no` prints no row). A run
+   on a dirty worktree tests content that the push does not carry, so its outcome
+   binds no head. Quote the outcome of each command in your closing comment. When
+   a gate command is not on `PATH`, or the session denies it, write that in your
+   closing comment and leave the run to the pipeline of the project.
    The gate commands of a produced project run inside the leg session. Each
-   off-tailnet fetch of a gate command rides the proxy of the sandbox tier
-   (modules/services/sandbox-tier.nix). The cargo gates need no route outside
+   off-tailnet fetch of a gate command rides the proxy of the sandbox tier.
+   The cargo gates need no route outside
    the leg. The dstdomain allowlist of the proxy carries the two hosts of the
    crate registry of the rust toolchain. `index.crates.io` answers the sparse
    index, and `static.crates.io` answers the crate files. The `CARGO_HOME` of
@@ -359,7 +355,8 @@ branch of the project, or the trunk that your brief names when it differs.
    gate command connects to a host that the allowlist does not name, the proxy
    answers 403. Name the gap in your closing comment. The owner takes each
    entry of the allowlist, because the list is the egress boundary of every
-   leg (docs/adr/spine-work-by-agents.md).
+   leg. The record of the egress rule sits in the decision register of the
+   repository of the factory.
 4. Bring your branch level with the serving trunk before the push. Run
    `git fetch origin`. Run `git merge --no-ff origin/main -m "chore: merge
    origin/main into ai/issue-N"`. Put the name of the serving trunk of your leg
@@ -377,8 +374,9 @@ branch of the project, or the trunk that your brief names when it differs.
 5. Name the structure view of each subsystem that your change touches.
    The pull request links the view. Park on the question when a subsystem
    holds no structure view, and name the missing view in the park. The
-   criterion lives in the Layering and Trust section of docs/design.md
-   (docs/adr/structure-view-per-subsystem.md).
+   criterion sits in the design criteria of the repository. The record of
+   the criterion sits in the decision register of the repository of the
+   factory.
 6. Push the branch: `git push -u origin ai/issue-N`.
 7. Open the pull request against the serving trunk with `tea pulls create`. Pass
    `--base <trunk>` when the serving trunk is not the default branch. Write
@@ -500,7 +498,8 @@ you do not fix it.
    criteria of the repository. Read each comment sentence that the diff adds
    against the deciding test of the `technical-english` skill. The test places
    the sentence in the full rule set or in the sentence-rule core. A finding
-   can cite the Necessity Tests of `docs/design.md`. Before a change that the
+   can cite the Necessity Tests of the design criteria of the repository. Before
+   a change that the
    brief does not
    name becomes a finding, confirm that the merge-base diff shows it. Name every
    claim that the diff does not support, every machine decision that the brief
@@ -509,9 +508,8 @@ you do not fix it.
    the diff ports from it. Mark each item that the new tool makes unnecessary. When
    the standards register of issue #677 has landed, name the adopted standard of
    each surface that you read. The register is the home of the standards.
-5. Run the machine gate in your worktree. In genixis: `nix fmt -- --ci`, then
-   `nix flake check --impure`. When the diff touches the forge hook, also run
-   `python3 modules/programs/cli/claude/forge-hook-test.py`. Quote the outcome of
+5. Run the machine gate of the project in your worktree, with the commands that
+   the AGENTS.md of the project names. Quote the outcome of
    each command in your verdict. When a command of the gate is not permitted to you,
    say so in the verdict instead of running it.
 6. Score the five risk signals below. Each signal scores 0, 1, 2, or 3.

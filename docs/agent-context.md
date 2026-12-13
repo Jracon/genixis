@@ -131,18 +131,18 @@ The table maps each command form that this repository names for agent work to th
 | Command form | Allowed by | Named by |
 | --- | --- | --- |
 | `nix fmt` | project rule | AGENTS.md |
-| `nix fmt -- --ci` | project rule | AGENTS.md, factory skill |
-| `nix flake check --impure` | project rule | AGENTS.md, factory skill |
+| `nix fmt -- --ci` | project rule | AGENTS.md |
+| `nix flake check --impure` | project rule | AGENTS.md |
 | `nix build .#checks.x86_64-linux.<check> --no-link` | project rule | AGENTS.md |
 | `nix build .#nixosConfigurations…` (dry build) | project rule | AGENTS.md |
 | `nix eval .#…` | project rule | AGENTS.md |
 | `nix eval --raw .#darwinConfigurations.m2pro-mbp.system.drvPath` | project rule | AGENTS.md |
 | `nix flake archive --json --dry-run` | project rule | docs/flake.md |
-| `bash .forgejo/scripts/check-commit-subjects.sh <range>` | project rule | AGENTS.md, factory skill |
-| `go test -C modules/programs/cli/project ./...` | project rule | factory skill |
+| `bash .forgejo/scripts/check-commit-subjects.sh <range>` | project rule | AGENTS.md |
+| `go test -C modules/programs/cli/project ./...` | project rule | AGENTS.md |
 | `gofmt -l modules/programs/cli/project`, `gofmt -w` on the same path | project rule | AGENTS.md |
 | `python3 --version` | project rule | AGENTS.md, docs/ci.md |
-| `python3 modules/programs/cli/claude/forge-hook-test.py` | project rule | factory skill |
+| `python3 modules/programs/cli/claude/forge-hook-test.py` | project rule | AGENTS.md |
 | `python3 modules/services/dispatcher/dispatcher-test.py` | project rule | docs/services.md |
 | `python3 modules/services/dispatcher/sandbox-probe.py` | project rule | dispatcher/README.md, docs/services.md |
 | `python3 -m py_compile <python file>` | user rule | AGENTS.md, issue 806 |

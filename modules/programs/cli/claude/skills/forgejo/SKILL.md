@@ -96,7 +96,7 @@ The hook gives one of four answers: allow, ask, deny, or no answer. A command wi
 rules, and most of these commands stop at a permission prompt.
 
 The policy of the hook lives in the tea wrapper, and the hook delegates each `tea`, `gh`, and `git push` command to
-it. A person at a terminal runs the same policy under the name `tea-wrapper` (docs/runbook.md). In a session, the
+it. A person at a terminal runs the same policy under the name `tea-wrapper`. In a session, the
 hook asks about a `tea-wrapper` command, because the wrapper runs a tea command inside it.
 
 The hook allows the read verbs of the tables above in the working repository, the write verbs `tea issues create`,
@@ -172,7 +172,7 @@ The reference file of this skill is `~/.claude/skills/forgejo/reference.md` in t
 that path. In a session that loads this skill from the skills home, the file sits beside this `SKILL.md`. A spawned
 leg loads this skill from the config directory of the leg instead. That path sits outside the working directories
 of the session of the leg. The session denies a read of the file beside the loaded copy. The skills home path
-serves the read in every session that the skills serve (docs/agent-context.md, User Settings Layer, item 6).
+serves the read in every session that the skills serve.
 
 The file holds the full lists of the allowed, asked, and denied commands and the deep rules behind them: human-only
 labels, edits of an entity that the login owns, merges into a composition branch, pipes and chains, the sessions

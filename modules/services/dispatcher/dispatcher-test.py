@@ -54,6 +54,13 @@ stubs = root / "bin"
 for directory in (state, home / "projects" / "genixis-test" / "main", stubs):
     directory.mkdir(parents=True)
 
+# the stub clone of the harness holds a flake.nix (issue 900): the commit
+# sentences of the prompts key the nix fmt run on this marker file of the
+# main clone of the instance
+(home / "projects" / "genixis-test" / "main" / "flake.nix").write_text(
+    "# the flake marker of the stub clone\n", encoding="utf-8"
+)
+
 secret_file = root / "webhook-secret"
 secret_file.write_text("test-secret\n", encoding="utf-8")
 
@@ -2405,11 +2412,13 @@ prompt_file_rows()
 def prompt_gate_rows() -> None:
     """The rows of the gate sentences of the prompts."""
     # the gate sentences of the prompts follow the served repository (issue
-    # 773): the factory skill scopes its named machine gates to genixis, so the
-    # prompts of the instance that serves this repository name them, and the
-    # prompts of every other instance name no gate command of genixis, keep the
-    # Nix flake condition of the worker sentence, and point the reviewer at the
-    # rule of the skill. The constants of the module are read at import time,
+    # 773): the prompts of the instance that serves this repository name the
+    # gate commands of genixis, and the prompts of every other instance name
+    # no gate command of genixis. The nix fmt run of the commit sentence
+    # follows the clone of the instance (issue 900): the stub clone of the
+    # harness holds a flake.nix, and the clone of the produced project holds
+    # none, so the produced prompts carry no nix fmt words at all. The
+    # constants of the module are read at import time,
     # so the harness loads the program a second time under the repository of a
     # produced project, with the same stubs and the same state directory: the
     # prompt entry point keeps the brief on stdout alone, and its stderr names
@@ -2450,9 +2459,9 @@ def prompt_gate_rows() -> None:
             code = produced.main(["dispatcher.py", "prompt", *args])
         return code, out.getvalue(), err.getvalue()
 
-    # the worker sentence of the skill (worker role, step 2), which every worker
-    # and nudge prompt carries, whatever the served repository is
-    flake_sentence = "run nix fmt before each commit when the project is a Nix flake"
+    # the run clause of the commit sentence (issue 900), which rides only the
+    # prompts of an instance whose clone holds a flake.nix
+    fmt_clause = "run nix fmt before each commit"
 
     # the naming line of the produced instance names its own repository and
     # its own clone (issue 767), the values of the env pair above
@@ -2472,15 +2481,35 @@ def prompt_gate_rows() -> None:
         and "forge-hook-test.py" not in produced_worker,
     )
     check(
-        "the worker prompt of a produced project keeps the Nix flake condition of the skill",
-        flake_sentence in produced_worker,
+        "the worker prompt of a flakeless produced project carries no nix fmt words",
+        "nix fmt" not in produced_worker,
     )
     code, produced_nudge, _ = run_produced_prompt("nudge", "410")
     check(
-        "the nudge prompt of a produced project keeps the Nix flake condition too",
+        "the nudge prompt of a flakeless produced project carries no nix fmt words too",
         code == 0
-        and flake_sentence in produced_nudge
+        and "nix fmt" not in produced_nudge
         and "nix fmt -- --ci" not in produced_nudge,
+    )
+    # the produced clone gains the flake marker (issue 900): the same produced
+    # module then carries the run clause, because the probe reads the clone at
+    # every prompt build
+    produced_clone = home / "projects" / "minecraft_recomposed" / "main"
+    produced_clone.mkdir(parents=True)
+    (produced_clone / "flake.nix").write_text(
+        "# the flake marker of the produced clone\n", encoding="utf-8"
+    )
+    code, produced_flake_worker, _ = run_produced_prompt("worker", "86")
+    check(
+        "the worker prompt of a produced flake project carries the nix fmt run",
+        code == 0
+        and fmt_clause in produced_flake_worker
+        and "when the project is a Nix flake" not in produced_flake_worker,
+    )
+    code, produced_flake_nudge, _ = run_produced_prompt("nudge", "410")
+    check(
+        "the nudge prompt of a produced flake project carries the nix fmt run too",
+        code == 0 and fmt_clause in produced_flake_nudge,
     )
     code, produced_reviewer, _ = run_produced_prompt("reviewer", "410")
     check(
@@ -2492,16 +2521,16 @@ def prompt_gate_rows() -> None:
         and "forge-hook-test.py" not in produced_reviewer,
     )
     check(
-        "the reviewer prompt of a produced project points at the rule of the factory skill",
+        "the reviewer prompt of a produced project points at the AGENTS.md of the project",
         "machine gate of this project" in produced_reviewer
-        and "commands of the project" in produced_reviewer
-        and "reviewer role of the factory skill" in produced_reviewer,
+        and "commands that the AGENTS.md of the project names" in produced_reviewer,
     )
     code, factory_worker, _ = run_prompt("worker", "86")
     check(
-        "the worker prompt of this repository carries the condition and keeps the fmt run",
+        "the worker prompt of this repository carries the nix fmt run with no condition",
         code == 0
-        and flake_sentence in factory_worker
+        and fmt_clause in factory_worker
+        and "Nix flake" not in factory_worker
         and "Conventional Commits" in factory_worker,
     )
     code, factory_reviewer, _ = run_prompt("reviewer", "410")
