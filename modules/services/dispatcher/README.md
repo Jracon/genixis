@@ -2119,11 +2119,12 @@ The phase text leaves these open. The brief of the pull request repeats them.
     leg: the stable name of the first stage let the second re-set of an
     open issue inside fourteen days land on a spent record.
 41. The gate sentences of the leg prompts follow the served repository
-    (issue 773). The factory skill scopes its named machine gates to this
-    repository: the worker role rules that `nix fmt` runs before each commit
-    only when the project is a Nix flake (step 2), the gate step of the worker
-    names the commands of the project (step 3), and the reviewer role opens
-    its gate step with the words "In genixis" (step 5). The prompt template
+    (issue 773). The factory skill scoped its named machine gates to this
+    repository before issue 900: the worker role ruled that `nix fmt` runs
+    before each commit only when the project is a Nix flake (step 2), the
+    gate step of the worker named the commands of the project (step 3), and
+    the reviewer role opened its gate step with the words "In genixis"
+    (step 5). The prompt template
     contradicted the skill for every produced project: it named `nix fmt`,
     `nix flake check`, and the forge hook test of this repository to legs
     whose session could not run them, because a produced project holds no
@@ -2132,10 +2133,11 @@ The phase text leaves these open. The brief of the pull request repeats them.
     commands, keyed on `REPO` (`FACTORY_REPO` of dispatcher.py): one instance
     serves one repository (machine decision 25), and this repository is the
     repository of the factory itself. The prompts of every other instance
-    name no gate command of genixis: the worker and nudge sentence carries
-    the Nix flake condition of the skill, and the reviewer sentence points
-    at the rule of the skill, which gates the leg with the commands of the
-    project. The template reads no gate command from the project: a produced
+    name no gate command of genixis: the worker and nudge sentence keys the
+    `nix fmt` run on the clone of the instance (decision 43), and the
+    reviewer sentence points at the AGENTS.md of the project, which names
+    the commands of the gate. The template reads no gate command from the
+    project: a produced
     project names its own gates in its AGENTS.md, the surface that the skill
     routes each leg to (worker role, step 1), so no read route sits between
     the template and the project. The lost alternative: a read route that
@@ -2144,7 +2146,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
     30) or a field of the instance entry. It lost because no produced
     project asked for a gate in its prompt: the commands of the project
     already live in its AGENTS.md, and a second surface would drift from it.
-    The read route can ride later, where a need appears.
+    The read route can ride later, where a need appears. Issue 900 moved the
+    last genixis-local facts out of the skill: its gate steps point at the
+    AGENTS.md of the project, and the AGENTS.md of this repository carries
+    the commands and the range rule that the skill named.
 42. The requeue of a stopped reviewer (issue 662) keys its eligibility on the
     freed pairs of the release and on the verdict grammar of the comment, not
     on the history of the entity or on the state of the session. A plain
@@ -2171,3 +2176,17 @@ The phase text leaves these open. The brief of the pull request repeats them.
     the word inside a sentence still requeues. A requeue that finds a
     pending event of the review branch is superseded like every delivery,
     so the strand that fires twice before a pass spawns one reviewer.
+43. The nix fmt fact of the commit sentence follows the clone of the
+    instance (issue 900). The universal condition of the worker sentence
+    made every leg of every produced project read a condition that names a
+    file, and legs answered the condition by naming a `flake.nix` that
+    their project does not hold. The commit sentences probe the main clone
+    of the instance for a `flake.nix`: the prompt of an instance whose
+    clone holds the marker carries "run nix fmt before each commit", and
+    the prompt of every other instance carries no nix fmt words, so no
+    prompt of the loop names the condition or the file. The factory skill
+    keeps the condition for the legs that a person starts by hand (worker
+    role, step 2). The lost alternative: a knob of the unit, in the shape
+    of `DISPATCHER_REPO`. It lost because the clone is the source of the
+    fact: a knob can drift from the tree that it claims to describe, and
+    the probe reads the tree at every prompt build.

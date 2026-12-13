@@ -560,28 +560,35 @@ def trunk_sentences(trunk: tuple[str, bool]) -> str:
 
 
 def commit_sentences() -> str:
-    """The commit rule sentence of the worker and the nudge prompt. The
-    factory skill rules that nix fmt runs before each commit only when the
-    project is a Nix flake (worker role, step 2), so the prompt carries the
-    condition for every project (issue 773): a produced project that holds
-    no flake runs no nix fmt, and this repository keeps the run, because it
-    is a Nix flake.
+    """The commit rule sentences of the worker and the nudge prompt (issue
+    900). The nix fmt run follows the clone of the instance, in the shape
+    of the reviewer gate sentences (issue 773): the prompt of an instance
+    whose main clone holds a flake.nix carries the run before each commit,
+    and the prompt of every other instance carries no nix fmt sentence,
+    because a project that holds no flake runs no nix fmt. The factory
+    skill keeps its condition for the legs that a person starts by hand
+    (worker role, step 2), and the prompt of the loop carries the resolved
+    fact, so a leg of the loop reads no condition and names no file of a
+    flake that its project does not hold.
     """
-    return (
-        "Make one topic per commit, run nix fmt before each commit when the "
-        "project is a Nix flake, and follow Conventional Commits. "
-    )
+    if (main_clone() / "flake.nix").exists():
+        return (
+            "Make one topic per commit, run nix fmt before each commit, "
+            "and follow Conventional Commits. "
+        )
+    return "Make one topic per commit, and follow Conventional Commits. "
 
 
 def reviewer_gate_sentences() -> str:
     """The machine gate sentences of the reviewer prompt (issue 773). The
-    factory skill scopes its named gate commands to this repository
-    (reviewer role, step 5), so the prompt of the instance that serves this
-    repository names them, and the prompt of every other instance names no
-    gate command of genixis: it points at the rule of the skill, and the
-    leg gates itself with the commands of the project that it reviews. The
-    forge hook test path applies to this repository alone, because no trunk
-    of a produced project carries the file.
+    prompt of the instance that serves this repository names the gate
+    commands of this repository, keyed on REPO (FACTORY_REPO): one instance
+    serves one repository (machine decision 25), and this repository is
+    the repository of the factory itself. The prompt of every other
+    instance names no gate command of genixis: it points at the AGENTS.md
+    of the project, which names the commands of the gate of the project
+    (issue 900). The forge hook test path applies to this repository
+    alone, because no trunk of a produced project carries the file.
     """
     if FACTORY_REPO:
         return (
@@ -591,7 +598,7 @@ def reviewer_gate_sentences() -> str:
         )
     return (
         "Run the machine gate of this project in your worktree, with the "
-        "commands of the project that the reviewer role of the factory skill names. "
+        "commands that the AGENTS.md of the project names. "
     )
 
 
