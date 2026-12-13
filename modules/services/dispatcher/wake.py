@@ -327,8 +327,10 @@ def wake_verdict(pr: int, delivery: str) -> None:
     if not wake_allowed(pr, pr):
         return
     cause = (
-        f"The reviewer verdict on pull request {pr} holds blocking findings, and its "
-        "final comment woke this leg. Address each blocking finding by name."
+        f"The reviewer verdict on pull request {pr} holds blocking findings or "
+        "absorbed findings, and its final comment woke this leg. Address each "
+        "blocking finding by name, and land the fix of each absorbed finding as "
+        "its own commit."
     )
     if enqueue(
         delivery,
