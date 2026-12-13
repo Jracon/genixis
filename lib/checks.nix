@@ -1964,14 +1964,20 @@ in
   # through the real age with a generated key pair: it lands the archive
   # of the day under its final name, leaves no .part, and decrypts into
   # the member list. The fixture derives the dispatcher members from
-  # lib/dispatcher-instances.nix with the same derivation as the backup
-  # module (issue 761), so a drift of either side fails the gate: a
-  # member that the module drops fails the archive listing, and a path
-  # that the fixture drops stays deployed in the copy and fails the
-  # rewrite guard. The check landed with the streaming shape of the
-  # two units, so no gate run held the plaintext leak (issue 528)
+  # lib/dispatcher-instances.nix, so the members of a new instance join
+  # the set with no edit of the check (issue 761). Each dispatcher-state
+  # path comes from the evaluated environment of the poll unit of its
+  # instance, so no copy of the state directory scheme lives here
+  # (issue 878). A member that the module drops fails the archive
+  # listing. A drift of the scheme in the dispatcher module leaves a
+  # deployed path in the copy and fails the rewrite guard. A drift of
+  # the member paths in the backup module fails the same guard. The
+  # check landed with the streaming shape of the two units, so no gate
+  # run held the plaintext leak (issue 528)
   backup-scripts-fixture =
     let
+      inherit (pkgs) lib;
+
       # the script text of one unit of the services host, as a file the
       # fixture rewrites: the read of the evaluated tree gives the exact
       # text that a rebuild deploys
@@ -1984,27 +1990,52 @@ in
 
       # the one list of the dispatcher instances
       # (lib/dispatcher-instances.nix): the backup module derives the
-      # state directory and the leg state root of each entry from it, and
-      # the fixture derives the same members here
+      # state directory and the leg state root of each entry from it.
+      # The fixture derives the dispatcher-state member names and the
+      # leg-state members here
       instances = import ./dispatcher-instances.nix;
 
       # the archive-name suffix of the members of one entry: the entry
       # with legacy true keeps the unsuffixed member names of the first
-      # deployment, and every other entry takes its name
+      # deployment, and every other entry takes its name. The lookup of
+      # the poll unit below takes the same suffix, because the unit
+      # names of the dispatcher carry it too
       memberSuffix = inst: if inst.legacy then "" else "-${inst.name}";
 
-      # the members of the backup set, in the archive order of the unit,
-      # with the same derivation as modules/services/backup/default.nix
+      # the members of the backup set, in the archive order of the unit
+      # (modules/services/backup/default.nix). The dispatcher-state
+      # members take no copy of the state directory scheme. Each path
+      # comes from the DISPATCHER_STATE_DIR entry of the evaluated poll
+      # unit of its instance, the read of the known-hosts pin of the
+      # leg-units gate (issue 878). The fixture rewrites the paths that
+      # the units deploy, so a drift of the scheme fails the rewrite
+      # guard
       backupMembers = [
         {
           name = "transcripts";
           path = "/home/dev/.claude/projects";
         }
       ]
-      ++ (map (inst: {
-        name = "dispatcher-state${memberSuffix inst}";
-        path = "/home/dev/.local/state/dispatcher${memberSuffix inst}";
-      }) instances)
+      ++ (map (
+        inst:
+        let
+          servicesHost = self.nixosConfigurations.services.config;
+          devHome = servicesHost.home-manager.users.dev.home.homeDirectory;
+          unitEnv =
+            servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll${memberSuffix inst}".Service.Environment;
+          entries = builtins.filter (entry: lib.strings.hasPrefix "DISPATCHER_STATE_DIR=" entry) unitEnv;
+        in
+        {
+          name = "dispatcher-state${memberSuffix inst}";
+          path =
+            if entries == [ ] then
+              throw "the dispatcher units of the instance ${inst.name} name no DISPATCHER_STATE_DIR"
+            else
+              builtins.replaceStrings [ "%h" ] [ devHome ] (
+                builtins.head (builtins.tail (lib.strings.splitString "=" (builtins.head entries)))
+              );
+        }
+      ) instances)
       ++ [
         {
           name = "memory";
