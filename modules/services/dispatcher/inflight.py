@@ -364,7 +364,12 @@ def release_research(entity: int) -> list[tuple[str, InflightEntry]]:
     plain entries of the entity stay, so the worker leg of the same issue
     keeps its slot and its session whatever the research side posts. The
     wake hold answers nothing here: a parked pair of a dead research session
-    belongs to the wake rule, and the mark starts no wake.
+    belongs to the wake rule, and the mark starts no wake. The marked comment
+    that frees an entry may also come from a session that a release freed and
+    could not stop (issues #696 and 709): no rule tells the late marked
+    comment of a released session from the genuine record or verdict of the
+    leg that holds the entry, so the release keeps its shape and the entity
+    names the exception (name_stop_fail_release).
     """
     with state_lock:
         state = inflight()
@@ -381,6 +386,8 @@ def release_research(entity: int) -> list[tuple[str, InflightEntry]]:
     for branch, entry in free:
         log.info("marked comment on entity %s released branch %s", entity, branch)
         stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
+    if free:
+        name_stop_fail_release(entity, free)
     return free
 
 

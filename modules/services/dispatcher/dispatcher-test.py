@@ -6170,6 +6170,78 @@ def stop_failure_rows() -> None:
 
 stop_failure_rows()
 
+# ------------------ the failed stop of a marked research release (issue 709)
+
+
+def research_stop_failure_rows() -> None:
+    """The rows of the failed stop of a marked research release."""
+    # a stop that fails inside the marked release leaves the research session
+    # live: the mark names the session, the branch, and the entity in the same
+    # pass, and the record holds the session for the exception that a later
+    # release names
+    os.environ["DISPATCHER_TEST_CLAUDE_STOP_FAIL"] = "sid-191"
+    inflight_mod.take_slot("ai/research-191", "s-191", "sid-191", 191)
+    comments_before = len(posted_comments())
+    claude_before = len(claude_calls())
+    inflight_mod.release_research(191)
+    mark_body = posted_comments()[-1]
+    recorded = wake_mod.stopfail().get("191", [])
+    check(
+        "a stop that fails inside the marked release marks the entity in the same pass",
+        all(
+            [
+                "ai/research-191" not in inflight_mod.inflight(),
+                ["stop", "sid-191"] in claude_calls()[claude_before:],
+                len(posted_comments()) == comments_before + 1,
+                mark_body.startswith("dispatcher: the stop of a leg session "),
+                "sid-191" in mark_body,
+                "ai/research-191" in mark_body,
+                "entity 191" in mark_body,
+                len(recorded) == 1,
+                recorded[0].get("session_id") == "sid-191",
+                recorded[0].get("branch") == "ai/research-191",
+            ]
+        ),
+    )
+
+    # the review leg of the entity holds the research slot, and the late marked
+    # comment of the released session arrives: the marked release still frees
+    # the review entry, and the entity names the exception in the pass that
+    # freed it, so the exception waits for no plain release of the entity
+    os.environ["DISPATCHER_TEST_CLAUDE_STOP_FAIL"] = ""
+    inflight_mod.take_slot(
+        "ai/research-191", "s-191b", "sid-191b", 191, kind="research-review"
+    )
+    comments_before = len(posted_comments())
+    claude_before = len(claude_calls())
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            191,
+            f"{event_rules.RESEARCH_MARK} the late verdict of the released session",
+            sender=AGENT,
+        ),
+        "stopfail-r2",
+    )
+    naming_body = posted_comments()[-1]
+    check(
+        "the late marked comment of a released session names the marked release",
+        all(
+            [
+                "ai/research-191" not in inflight_mod.inflight(),
+                ["stop", "sid-191b"] in claude_calls()[claude_before:],
+                len(posted_comments()) == comments_before + 1,
+                naming_body.startswith("dispatcher: the stop of a leg session "),
+                "sid-191" in naming_body,
+                "ai/research-191" in naming_body,
+                "entity 191" in naming_body,
+            ]
+        ),
+    )
+
+
+research_stop_failure_rows()
+
 # ---------------------------------------------------------- the sandbox tier
 # (issue 607): with the tier knob set, each spawn starts a leg-unit template
 # instance on the system manager through systemctl, the state of the branch
