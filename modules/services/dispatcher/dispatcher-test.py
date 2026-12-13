@@ -6228,9 +6228,10 @@ def sandbox_tier_rows() -> None:
     # name of the known-hosts database alone and carries no port on its own,
     # so the alias of the pinned ssh command must name the bracketed
     # host:port token that the committed line holds, the shape ssh-keyscan
-    # writes for a port. The read of the committed pin binds the token where
-    # the checkout of main sits beside the test, and stays neutral where the
-    # path does not exist, for example on the runner of CI
+    # writes for a port. The read of the deployed home copy binds the token
+    # where ssh.nix deploys it beside the ssh config of the owner. The read
+    # stays neutral where the path does not exist, for example on the runner
+    # of CI
     known_hosts_token = ""
     try:
         known_hosts_token = (
