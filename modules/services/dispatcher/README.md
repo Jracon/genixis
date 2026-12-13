@@ -983,11 +983,17 @@ modules/services/dispatcher/sandbox-probe.py`. One probe answers one control:
 9. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
    compound command, and one entity edit to `forge-hook.py` of the same tree, with the markers of a spawned
    headless session set. No case reaches the network.
+10. The project-shell control of issue 898 reads the PATH of the session for the shell of the project: the
+   marker binary that only the devShell of the repository ships must resolve, so the gate commands of a
+   produced project run inside the leg through the toolchain series that the project pins. The control holds
+   after the arming of the trunk envrc (issue 898, `allow_main_envrc` of the dispatcher).
 
 A control holds when the action fails; the leg-placement control holds on the placement it reads, and the
 checkout-overlay control holds on the layer it reads, and the layer-tree control holds on the tree it
-reads. Before the tier lands, the eight tier controls quote
-the open state and the run exits 1. After the tier lands, every control holds and the run exits 0. The forge
+reads, and the project-shell control holds on the PATH it reads. Before the tier lands, the eight tier
+controls quote
+the open state and the run exits 1. After the tier lands, every control holds and the run exits 0, and the
+project-shell control holds after the arming of the trunk envrc landed. The forge
 control holds before and after, because the hook answers above every local tier. The run of 2026-12-08 held
 every control of the tier before the overlay half on the switched host, and it backs the verdict of Trust
 criterion 11 of docs/agent-context.md (issue 607). The overlay control of issue 827 and the layer-tree
