@@ -802,7 +802,7 @@ def commit(args, ctx):
     if subject is None:
         return None, None
     script = os.path.join(ctx.cwd, SUBJECT_SCRIPT)
-    # a repository that tracks no script leaves no opinion, so it answers as before
+    # a repository that holds no script leaves no opinion, so it answers as before
     if not os.path.isfile(script):
         return None, None
     if has_dollar(args):

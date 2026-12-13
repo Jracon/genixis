@@ -18,10 +18,10 @@ STUB_WHOAMI=broken, the cases in CASES_WHOAMI_LEGACY with STUB_WHOAMI=legacy, th
 STUB_WHOAMI=styled, and the cases in CASES_WHOAMI_NOHASH with STUB_WHOAMI=nohash. The cases in SPAWN_CASES run with
 PROJECT_SPAWN_SESSION set, as `project spawn` sets it for its sessions. The cases in HEADLESS_CASES run with
 PROJECT_HEADLESS_SESSION set, as `project spawn --headless` sets it beside the first marker. A second fixture,
-the directory cs, tracks the commit subject script of this repository, and the cases in COMMIT_CASES,
+the directory cs, holds the commit subject script of this repository, and the cases in COMMIT_CASES,
 COMMIT_HEADLESS_CASES, and COMMIT_WRAP_CASES prove the git commit verdict of issue 659 in it: the deny of a
 subject that breaks a rule, the allow of a conforming subject, and the standing answers of the forms with no
-message flag. The fixture of the plain cases tracks no script, and its git commit case there proves the
+message flag. The fixture of the plain cases holds no script, and its git commit case there proves the
 no-opinion answer of a repository without one.
 """
 
@@ -475,9 +475,9 @@ PRODUCED_HEADLESS_CASES = [
     ("tea comments add 777 'report' --repo other/repo", "deny"),
 ]
 
-# (command, expected answer), each in the cs fixture, which tracks the commit subject script: the git
+# (command, expected answer), each in the cs fixture, which holds the commit subject script: the git
 # commit verdict of issue 659. The wrapper reads the first message value as the subject and runs the
-# script in its single-subject mode. The fixture of the plain cases tracks no script, and its standing
+# script in its single-subject mode. The fixture of the plain cases holds no script, and its standing
 # git commit case there proves the no-opinion answer of a repository without one
 COMMIT_CASES = [
     # a subject that breaks a rule: deny, and the reason names the rule
@@ -857,7 +857,7 @@ def main():
             "https://forgejo.example/jracon/Minecraft_Recomposed.git",
         )
         git(mc, "config", "project.defaultBranch", "main")
-        # the fixture of the git commit verdict: the repository tracks the commit
+        # the fixture of the git commit verdict: the fixture holds the commit
         # subject script, so the wrapper runs it in its single-subject mode (issue 659)
         cs = os.path.join(os.path.dirname(tmp), "cs")
         os.mkdir(cs)
@@ -936,7 +936,7 @@ def main():
                 failures += 1
         env.pop(SPAWN_ENV, None)
         env.pop(HEADLESS_ENV, None)
-        # the git commit verdict of issue 659, judged in the fixture that tracks the
+        # the git commit verdict of issue 659, judged in the fixture that holds the
         # subject script
         for command, expected in COMMIT_CASES:
             if not check(cs, env, command, expected, " (commit subjects)"):
