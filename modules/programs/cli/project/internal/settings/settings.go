@@ -131,6 +131,12 @@ type Permissions struct {
 	// lost exactly the working-directory layer (issue 627).
 	Allow []string
 	Deny  []string
+	// Extra holds every other key of the permissions object of the project
+	// layer, in file order, with the value that the file holds. The copy
+	// carries the whole object, so every key rides. The copy needs no ruling
+	// on which key the harness honors in a settings file. A session that
+	// lost its working-directory layer keeps them all (issue 648).
+	Extra []RawKey
 	// Reads are the paths the session may read: the git metadata of its own
 	// worktree first, then every entry of main/.git except worktrees, in
 	// list order.
@@ -139,31 +145,112 @@ type Permissions struct {
 	GitDir string
 }
 
+// RawKey is one key of a permissions object beyond the allow and deny rule
+// lists, with the compact JSON value that the file holds.
+type RawKey struct {
+	Key   string
+	Value json.RawMessage
+}
+
+// ProjectRules is the permissions object of the tracked project layer of one
+// worktree: the rule strings, and every other key in file order.
+type ProjectRules struct {
+	Allow []string
+	Deny  []string
+	Extra []RawKey
+}
+
 // LoadProjectRules reads the tracked project layer of one worktree, the
-// .claude/settings.json beside its root, and returns its allow and deny rule
-// strings. A missing file gives empty with no error: a repository carries
-// no duty to hold one, and the session then holds the spawn rules alone. A
-// file that exists but holds no readable rule set is an error, so the caller
-// can warn. The session then holds the spawn rules alone, and the rules of
-// the project layer ride the working-directory layer only.
-func LoadProjectRules(tree string) (allow, deny []string, err error) {
-	raw, err := os.ReadFile(filepath.Join(tree, ".claude", "settings.json"))
+// .claude/settings.json beside its root, and returns its permissions object:
+// the allow and deny rule strings, and every other key with the value that
+// the file holds, in file order. A missing file gives empty with no error: a
+// repository carries no duty to hold one, and the session then holds the
+// spawn rules alone. A file that exists but holds no readable permissions
+// object is an error, so the caller can warn. The session then holds the
+// spawn rules alone, and the keys of the project layer ride the
+// working-directory layer only.
+func LoadProjectRules(tree string) (ProjectRules, error) {
+	path := filepath.Join(tree, ".claude", "settings.json")
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil, nil
+			return ProjectRules{}, nil
 		}
-		return nil, nil, err
+		return ProjectRules{}, err
 	}
-	var file struct {
-		Permissions struct {
-			Allow []string
-			Deny  []string
-		} `json:"permissions"`
+	var top struct {
+		Permissions json.RawMessage `json:"permissions"`
 	}
-	if err := json.Unmarshal(raw, &file); err != nil {
-		return nil, nil, err
+	if err := json.Unmarshal(raw, &top); err != nil {
+		return ProjectRules{}, err
 	}
-	return file.Permissions.Allow, file.Permissions.Deny, nil
+	if len(top.Permissions) == 0 {
+		return ProjectRules{}, nil
+	}
+	var rules ProjectRules
+	dec := json.NewDecoder(bytes.NewReader(top.Permissions))
+	tok, err := dec.Token()
+	if err != nil {
+		return ProjectRules{}, fmt.Errorf("%s: permissions: %w", path, err)
+	}
+	if tok == nil { // permissions: null reads as an object with no key
+		return ProjectRules{}, nil
+	}
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		return ProjectRules{}, fmt.Errorf("%s: permissions is not a JSON object", path)
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return ProjectRules{}, fmt.Errorf("%s: permissions: %w", path, err)
+		}
+		key, _ := tok.(string)
+		switch key {
+		case "allow":
+			if err := dec.Decode(&rules.Allow); err != nil {
+				return ProjectRules{}, fmt.Errorf("%s: permissions.allow: %w", path, err)
+			}
+		case "deny":
+			if err := dec.Decode(&rules.Deny); err != nil {
+				return ProjectRules{}, fmt.Errorf("%s: permissions.deny: %w", path, err)
+			}
+		default:
+			var value json.RawMessage
+			if err := dec.Decode(&value); err != nil {
+				return ProjectRules{}, fmt.Errorf("%s: permissions.%s: %w", path, key, err)
+			}
+			rules.Extra = putKey(rules.Extra, key, compactValue(value))
+		}
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace of permissions
+		return ProjectRules{}, fmt.Errorf("%s: permissions: %w", path, err)
+	}
+	return rules, nil
+}
+
+// putKey sets one key of the extra keys. A repeated key keeps its first
+// position and takes the later value, the last-wins order that a struct
+// unmarshal gives a repeated field.
+func putKey(keys []RawKey, key string, value json.RawMessage) []RawKey {
+	for i := range keys {
+		if keys[i].Key == key {
+			keys[i].Value = value
+			return keys
+		}
+	}
+	return append(keys, RawKey{Key: key, Value: value})
+}
+
+// compactValue strips the insignificant whitespace of one raw JSON value.
+// The copy then emits the value in one shape, whatever whitespace the file
+// holds. The value came from a decoder of valid JSON, so the compaction
+// cannot fail. The raw bytes answer only in that unreachable case.
+func compactValue(value json.RawMessage) json.RawMessage {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, value); err != nil {
+		return value
+	}
+	return json.RawMessage(buf.Bytes())
 }
 
 // followHook is the hooks object that every settings file carries since issue
@@ -241,7 +328,19 @@ func Build(s Settings) []byte {
 		writeEscaped(&b, s.Permissions.GitDir)
 		b.WriteString(`)","Edit(/`)
 		writeEscaped(&b, s.Permissions.GitDir)
-		b.WriteString(`/**)"]}`)
+		b.WriteString(`/**)"`)
+		b.WriteByte(']')
+		// every other key of the project layer rides after the rule lists,
+		// in file order, with the value compact. The rule lists come first
+		// because the spawn rules join them above. A project file that
+		// holds no other key keeps the frozen bytes (issue 648)
+		for _, extra := range s.Permissions.Extra {
+			b.WriteString(`,"`)
+			writeEscaped(&b, extra.Key)
+			b.WriteString(`":`)
+			b.Write(extra.Value)
+		}
+		b.WriteByte('}')
 	}
 	// env: the plan's keys first (file order), then the markers, then
 	// PROJECT_PLAN last. A repeated key keeps its first position and takes

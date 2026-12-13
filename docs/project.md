@@ -70,7 +70,7 @@ Seven packages under `internal/` hold the seams:
 | `spec` | the exit-code table and the JSON envelope (spec.go, ExitCode, Envelope, Build, Write) | main.go run, every `cmd_*.go`, helpers.go emitEnvelope |
 | `backend` | the worktree and branch layer behind role interfaces (backend.go, Backend), with git as the only implementation (git.go, Git) | every command file, identity.go Resolve and Apply |
 | `coord` | the claim, merge-slot, and frontier vocabulary (coord.go, Claim, MergeSlot, FrontierEntry) | session_run.go runSession, cmd_list.go frontierOf, cmd_close.go mergeSlotOf, cmd_clean.go cmdClean |
-| `settings` | the frozen settings bytes, the plan loader, the read discovery, and the spawn markers (settings.go, Build, LoadPlanFile, DiscoverReads, SpawnMarkers) | session_run.go runSession, session_settings.go sessionSettings, windows.go replan |
+| `settings` | the frozen settings bytes, the copy of the permissions object of the tracked project layer, the plan loader, the read discovery, and the spawn markers (settings.go, Build, LoadProjectRules, LoadPlanFile, DiscoverReads, SpawnMarkers) | session_run.go runSession, session_settings.go sessionSettings, windows.go replan |
 | `ide` | the pure parts of the window builder: the socket path, the layout sizes, the fish escape, the start script, and the option writes (ide.go) | cmd_ide.go ideBuild, cmd_ide_scripts.go viewerCommand, ide_verbs.go, ide_pane.go, windows.go ideOpen |
 | `identity` | the per-worktree git identity and its profiles (identity.go, Resolve, Apply) | session_run.go runSession |
 | `shell` | the POSIX single-quote of a command-line word (shell.go, Quote) | settings.go Build, cmd_ide_scripts.go viewerCommand |

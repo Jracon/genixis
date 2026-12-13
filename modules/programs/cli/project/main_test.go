@@ -883,10 +883,12 @@ func TestPromptFileRefusesTheOtherForms(t *testing.T) {
 	}
 }
 
-// A spawn carries the rules of the tracked project layer of its worktree in
-// the settings file, beside the spawn rules (issue 627): the settings file
-// is the one layer that every session kind on record loaded, so the gate
-// commands of a leg must not depend on the working-directory layer alone.
+// A spawn carries the permissions object of the tracked project layer of
+// its worktree in the settings file, beside the spawn rules (issues 627
+// and 648). The settings file is the one layer that every session kind on
+// record loaded, so the gate commands of a leg must not depend on the
+// working-directory layer alone. A key beside the rule lists rides the copy
+// too.
 func TestHeadlessSpawnCarriesTheProjectRules(t *testing.T) {
 	s := newScratch(t)
 	log := filepath.Join(s.t.TempDir(), "claude.log")
@@ -899,7 +901,7 @@ func TestHeadlessSpawnCarriesTheProjectRules(t *testing.T) {
 	layerDir := filepath.Join(s.dir, "feat-x", ".claude")
 	must(t, os.MkdirAll(layerDir, 0o755))
 	must(t, os.WriteFile(filepath.Join(layerDir, "settings.json"),
-		[]byte(`{"permissions":{"allow":["Bash(nix fmt -- --ci)","Write"],"deny":["Bash(rm *)"]}}`), 0o644))
+		[]byte(`{"permissions":{"allow":["Bash(nix fmt -- --ci)","Write"],"defaultMode":"acceptEdits","deny":["Bash(rm *)"]}}`), 0o644))
 	code, _, stderr := s.run("spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk", "work")
 	if spec.ExitCode(code) != spec.Success {
 		t.Fatalf("spawn exit = %d: %s", code, stderr)
@@ -938,6 +940,10 @@ func TestHeadlessSpawnCarriesTheProjectRules(t *testing.T) {
 	}
 	if !edits {
 		t.Errorf("deny = %v, want the spawn deny rules beside the project rule", deny)
+	}
+	// a key of the project layer beside the rule lists rides the copy too
+	if permissions["defaultMode"] != "acceptEdits" {
+		t.Errorf("defaultMode = %v, want the project key beside the rule lists", permissions["defaultMode"])
 	}
 }
 
