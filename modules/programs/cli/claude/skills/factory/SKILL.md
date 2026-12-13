@@ -537,7 +537,7 @@ A blocking finding carries one disposition before the owner merges: fixed on the
 branch, rejected with a reason, or a tracker issue that exists and is open. A
 blocking finding with no disposition keeps the verdict at `CHANGES`. A
 non-blocking finding needs no disposition, with one exception. A rejection is
-valid only when no defect survives the merge: the finding is a misread, a
+valid only when no defect survives the fixed branch: the finding is a misread, a
 duplicate, or a declined preference. The verdict states which one holds.
 
 A trivial non-blocking finding takes the fix-on-branch disposition (issue 891).
@@ -562,7 +562,8 @@ each absorbed finding as its own commit. The blocking decoration and the
 fix-on-branch disposition drive the nudge path. The final comment of the
 continuation names each absorbed finding.
 
-`APPROVED` means: the gate is green, the brief holds, and no finding blocks the merge.
+`APPROVED` means: the gate is green, the brief holds, no finding blocks the merge, and
+the verdict holds no absorbed finding.
 `CHANGES` means: anything else. The owner merges into the protected branches. A reviewer
 leg never merges.
 
