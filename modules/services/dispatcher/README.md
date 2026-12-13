@@ -108,7 +108,7 @@ the first instance to the backup set.
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
 | `breedgate.json` | The bound of the agent-chained starts (issue 631, stage 2): per entity, how many ruled transitions fired, and whether the dispatcher already told the owner. |
-| `wakehold.json` | The parked entries of the dead-session release (issue #612): one record per freed entry, with its entity, its branch, the entry itself, and the time of the release. The record answers the wake rule of a final comment that the forge delivers after the release, and it lives no longer than `DISPATCHER_WAKE_HOLD` (default 10 minutes). |
+| `wakehold.json` | The parked entries of a release (issues #612 and #897): one record per freed entry, with its entity, its branch, the cause of the park, the entry itself, and the time of the release. The record answers the wake rule of a final comment that the forge delivers after the release. A record of the delivery cause lives no longer than `DISPATCHER_WAKE_HOLD` (default 10 minutes). A record of the windowed cause, the interim free of a windowed leg, survives the later interim comments of the leg and lives `DISPATCHER_WINDOWED_WAKE_HOLD` (default 2 hours) past its last comment. |
 | `stopfail.json` | The released sessions whose stop failed (issue #696): per entity, one record per session, with the session id, the branch, the reason of the failed stop, and the time of it. A comment of the agent login that releases in-flight entries of the entity inside the window posts one comment that names the exception, and a record older than `DISPATCHER_STOPFAIL_HOLD` (default 2 hours) answers nothing. |
 | `pace.json` | The pace of the spawns: the time of the last spawn attempt. One sweep pass starts one leg at most, and a pass inside the spacing of the last start starts none. |
 | `sweep.lock` | The lock that keeps one sweep at a time. |
@@ -382,6 +382,13 @@ as the TTL release above. The standing rules still end the leg: the dead-session
 release on `failed` and `stopped`, and the TTL of a crashed leg. The plain entries of
 the entity stop as before.
 
+The release parks the freed entry for the wake (issues #897 and #903): the final
+comment of the leg frees no entry, because its interim comment freed it, so the parked
+record carries the pair and the final comment that begins with `/wake` reads it. The
+record survives every interim comment of the leg, and it lives
+`DISPATCHER_WINDOWED_WAKE_HOLD` (default 2 hours, the in-flight TTL) past the last
+comment of the leg (see The wake rule and its bound).
+
 The probe of Readiness B of issue 470 binds the correctness claim: one ruled allowlist
 entry lands on the branch of a watched leg, and a later headless session reads the new
 rule with no denial.
@@ -452,6 +459,16 @@ leg cannot summon work while it runs. The command takes no arguments and
 names no target: the entity thread carries the routing, and the woken leg
 reads its entity fresh.
 
+A windowed leg is the exception on both ends of that rule (issues #897 and
+#903): its interim comment frees its entry, and its final comment frees none.
+The release parks the freed windowed entry with the windowed cause, the
+record survives every later interim comment of the leg, and the final comment
+that begins with `/wake` reads the parked pair, so the chain of a watched leg
+still starts its next leg. The record lives `DISPATCHER_WINDOWED_WAKE_HOLD`
+(default 2 hours, the in-flight TTL) past the last comment of the leg, each
+comment of the leg slides the window, and a comment that frees a live entry
+of the entity spends the record.
+
 One comment of the waker carries the context of the handoff (issue #581).
 Before the `/wake` final comment, the worker or nudge leg posts one comment
 on the target issue of the `Refs` keyword. The comment names the blocking
@@ -476,7 +493,8 @@ map holds no live entry of the entity, so the wake of that comment still
 lands. The parked record answers the first comment of the agent login on the
 entity, whatever that comment frees, and it lives no longer than
 `DISPATCHER_WAKE_HOLD` (default 10 minutes), so a spent or a late record
-wakes nothing.
+wakes nothing. A record of the windowed cause follows the longer window and
+the narrower spend rule of the paragraph above.
 
 1. The target derives from the released entry. A released reviewer branch
    (`ai/review-N`) wakes the worker nudge of the same pull request: the
@@ -609,9 +627,10 @@ a labeled entity as on any other.
    final comment of a leg, a comment of the agent login on its entity, releases its
    entry. The release also stops the background session of the leg (see The
    background-session machinery of a leg), and a windowed entry is the exception
-   (issue #897): its comment frees the entry and stops no session, because the
-   windowed route rules the interim comments of the leg (see The windowed route of
-   allowlist work). Before an entry blocks a spawn, the sweep
+   (issue #897): its comment frees the entry, stops no session, and parks the entry
+   for the wake of its final comment, because the windowed route rules the interim
+   comments of the leg (see The windowed route of allowlist work). Before an entry
+   blocks a spawn, the sweep
    reads the state of its session from `claude agents --json --all` (issue #605): a
    plain leg whose session the listing reports `done`, `failed`, or `stopped`
    releases at once, inside the TTL, so a leg that dies with no comment holds the
@@ -1629,7 +1648,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
     the target — the verdict continuation through the pull request of the
     verdict, the composition handoff through the `Refs` keyword of the pull
     request body — so the signal carries no payload and a creative leg
-    cannot name an arbitrary target. The bound keys on the entity pair, not
+    cannot name an arbitrary target. A windowed leg releases its entry at
+    its first interim comment, so the parked record of that free carries the
+    routing of its final comment (issues #897 and #903, see The wake rule
+    and its bound). The bound keys on the entity pair, not
     on the entity, so a forward chain of fresh pairs runs while a closed
     cycle stops at its second revisit: chains are the wanted shape, cycles
     are the storm shape (issue #267). The `needs-owner` label is the only

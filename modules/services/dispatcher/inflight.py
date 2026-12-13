@@ -223,17 +223,18 @@ def release_entity(
     entries as (branch, entry) pairs. A comment of the agent login on an
     entity is the declared end of its leg, so the entry no longer blocks the
     next event of that entity. A windowed entry is the one exception (issue
-    #897): the windowed route rules the interim comments of its leg, the
-    provenance post of an owner answer, the readiness answers, and the owner
-    words, so a comment of the agent login names no declared end of a
-    windowed leg. The release frees the entry and stops no session of it, so
-    the leg keeps its turn and posts its work after the comment. The branch
-    then serves the next event beside a live session, the same shape as the
-    ttl release of a windowed leg that waits at its park question, and the
-    standing rules still end the leg: the dead-session release on failed and
-    stopped, and the ttl of a crashed leg. An entry with no windowed mark
-    names no kind, so it holds the exception the same way, the same read as
-    leg_is_dead and leg_is_stalled. The comment and its delivery name the leg
+    #897). The windowed route rules the interim comments of its leg, so a
+    comment of the agent login names no declared end of a windowed leg. The
+    interim comments are the provenance post of an owner answer, the
+    readiness answers, and the owner words. The release frees the entry and
+    stops no session of it, so the leg keeps its turn and posts its work
+    after the comment. The branch then serves the next event beside a live
+    session, the same shape as the ttl release of a windowed leg that waits
+    at its park question. The standing rules still end the leg: the
+    dead-session release on failed and stopped, and the ttl of a crashed
+    leg. An entry with no windowed mark names no kind, so it holds the
+    exception the same way, the same read as leg_is_dead and leg_is_stalled.
+    The comment and its delivery name the leg
     that ended: a comment that frees a reviewer entry beside a plain entry
     and holds no verdict word requeues the reviewer event (issue 662, see
     requeue_stopped_reviewer). The research branches are no part of this
@@ -245,13 +246,21 @@ def release_entity(
     stays the backstop for a leg that crashed without a comment. The caller
     reads the freed entries for the wake rule (issue #525): only the comment
     that releases an entry is the final comment of a leg, so only that
-    comment may wake the next leg. The dead-session release of a sweep can
+    comment may wake the next leg. The windowed park keeps that grammar on
+    the leg that comments mid-run (issues #897 and #903): each interim
+    comment that frees the entry parks it again with the windowed cause, the
+    record survives every later interim comment of the leg, and the final
+    comment reads the parked pair and wakes its target. The dead-session
+    release of a sweep can
     free the entry of a plain leg inside the delivery window of its final
     comment (issue #612): the release parks the entry in the wake hold, and
     this read answers the parked pairs when the map holds no live entry of
     the entity, so the wake of that comment still lands. The read consumes
-    the parked records of the entity in every case, and it stops no session
-    of a parked pair: the release that parked the entry stopped it already.
+    the parked records of the delivery cause in every case, and a record of
+    the windowed cause survives the interim comments of its leg (see
+    take_wake_hold). The read stops no session of a parked pair: the release
+    that parked a delivery record stopped it already, and a windowed record
+    names a session that keeps its turn.
     The comment that frees a live entry may also come from a session that a
     release freed and could not stop (issue #696): the comment is the
     declared end of the successor legs of the entity as much as of the leg
@@ -270,17 +279,19 @@ def release_entity(
             state.pop(branch)
         if free:
             store_json(state_path("inflight.json"), state)
-    held = take_wake_hold(entity)
+    held = take_wake_hold(entity, bool(free) or is_wake_command(comment))
     for branch, entry in free:
         if entry.get("windowed") is None or entry.get("windowed"):
             # a windowed leg, or an entry with no mark: the comment rules
-            # no end of it, so the session keeps its turn
+            # no end of it, so the session keeps its turn, and the entry
+            # parks for the wake of the final comment of the leg
             log.info(
                 "agent comment on entity %s released branch %s, its windowed "
                 "session keeps running",
                 entity,
                 branch,
             )
+            hold_wake(entity, branch, entry, HOLD_WINDOWED)
             continue
         log.info("agent comment on entity %s released branch %s", entity, branch)
         stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
@@ -676,9 +687,11 @@ from events import (  # noqa: E402
     breed_count,
     enqueue,
     is_verdict_comment,
+    is_wake_command,
     post_comment,
 )
 from wake import (  # noqa: E402
+    HOLD_WINDOWED,
     STOPFAIL_MARK,
     STOPFAIL_HOLD,
     hold_wake,
