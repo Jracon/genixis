@@ -2321,6 +2321,31 @@ def prompt_command_rows() -> None:
         "git pull --ff-only only when" in prompt,
     )
 
+    code, prompt, _ = run_prompt("research", "86")
+    check(
+        "the prompt command prints the research prompt on the research branch",
+        code == 0
+        and "research leg of the factory loop on branch ai/research-86" in prompt
+        and "Work issue 86" in prompt
+        and "Post one record comment on the issue" in prompt
+        and "Entity payload, read at 2" in prompt
+        and "hand spawn this" in prompt
+        and "first entity read of this leg" in prompt,
+    )
+
+    code, prompt, _ = run_prompt("research-review", "86")
+    check(
+        "the prompt command prints the adversarial review prompt on the research branch",
+        code == 0
+        and "adversarial review leg of the factory loop on branch ai/research-86"
+        in prompt
+        and "Work issue 86" in prompt
+        and "Post one verdict comment on the issue" in prompt
+        and "Entity payload, read at 2" in prompt
+        and "hand spawn this" in prompt
+        and "first entity read of this leg" in prompt,
+    )
+
     check(
         "the prompt command starts no leg and comments on nothing",
         len(spawns()) == spawns_before
@@ -2336,7 +2361,8 @@ def prompt_command_rows() -> None:
         code == 2
         and prompt == ""
         and "serve|run|poll" in err
-        and "prompt worker <issue>" in err,
+        and "prompt worker <issue>" in err
+        and "research|research-review <issue>" in err,
     )
     code, prompt, err = run_prompt("worker", "abc")
     check(
