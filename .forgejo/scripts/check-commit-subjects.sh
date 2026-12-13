@@ -12,14 +12,9 @@ pattern='^(feat|fix|refactor|style|chore|ci|docs|revert)(\([a-z0-9][a-z0-9-]*\))
 
 # check_subject applies the three rules of the COMMITS section to one
 # subject: the length bar, the pattern, and the period rule. Both modes
-# below share this function, so no second copy of the rules can drift. A
-# subject that starts with the word Merge passes, because git writes the
-# subject of a merge commit itself, and no author does (issue 657)
+# below share this function, so no second copy of the rules can drift
 check_subject() {
 	local subject="$1"
-	if [[ $subject == Merge || $subject == Merge\ * ]]; then
-		return 0
-	fi
 	local status=0
 	# at most 72 characters in the subject
 	if [[ ${#subject} -gt 72 ]]; then
@@ -39,11 +34,20 @@ check_subject() {
 }
 
 # the subject mode of the commit-time layer: one subject as the argument
-# of --subject (issue 657). The commit-msg hook of a checkout calls it
+# of --subject (issue 657). The commit-msg hook of a checkout calls it.
+# The merge-word pass belongs to this mode alone: git writes the subject
+# of a merge commit itself, and the commit-time walk reads every commit,
+# so a subject that starts with the word Merge passes. The range mode
+# below reads no merge commit through its --no-merges read, so the pass
+# cannot reach it, and a subject that only starts with the letters of
+# Merge passes nowhere
 if [[ ${1:-} == --subject ]]; then
 	if [[ $# -ne 2 ]]; then
 		echo "usage: check-commit-subjects.sh --subject <subject>" >&2
 		exit 2
+	fi
+	if [[ $2 == Merge || $2 == Merge\ * ]]; then
+		exit 0
 	fi
 	if ! check_subject "$2"; then
 		exit 1

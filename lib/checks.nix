@@ -2240,8 +2240,11 @@ in
   # pattern at the head of the range and on the base side of a range with
   # several commits, and a range with no commit passes (issues 442 and
   # 445). The subject mode of the commit-time layer holds the same teeth:
-  # one case per rule and the merge-word pass, and one end-to-end case
-  # runs the tracked hook itself through a real commit (issue 657)
+  # one case per rule and the merge-word pass, one end-to-end case runs
+  # the tracked hook itself through a real commit, and one range-mode
+  # guard proves that the merge-word pass reaches no range walk: a
+  # one-parent commit whose subject starts with the word Merge fails the
+  # pattern (issue 657)
   commit-subjects-fixture =
     check "commit-subjects-fixture"
       [
@@ -2301,6 +2304,16 @@ in
         subject="fix: this subject ends with a period."
         git commit -q --allow-empty -m "$subject"
         fails_with "trailing period" "subject ends with a period: $subject"
+
+        # the merge word in the range mode: a one-parent commit whose
+        # subject starts with the word Merge follows no rule of the walk,
+        # and the range walk holds no merge-word pass, because its
+        # --no-merges read skips each merge commit (issue 657, acceptance
+        # criterion 3)
+        fixture
+        subject="Merge the two config trees by hand"
+        git commit -q --allow-empty -m "$subject"
+        fails_with "the merge word in the range mode" "subject does not follow conventional commits (see AGENTS.md, section COMMITS): $subject"
 
         # the empty subject at the head of the range: the walk reads the
         # one empty line and fails the pattern on it (issue 442,
