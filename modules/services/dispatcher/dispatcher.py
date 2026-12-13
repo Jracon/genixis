@@ -102,6 +102,8 @@ def main(argv: list[str]) -> int:
             "nudge",
             "reviewer",
             "refinement",
+            "research",
+            "research-review",
         )
     ):
         entity = as_int(argv[3])
@@ -129,6 +131,7 @@ def main(argv: list[str]) -> int:
         "       dispatcher.py release <branch>\n"
         f"       dispatcher.py prompt worker <issue> [{WATCH_WORD}] [--file <path>]\n"
         "       dispatcher.py prompt refinement <issue> [--file <path>]\n"
+        "       dispatcher.py prompt research|research-review <issue> [--file <path>]\n"
         "       dispatcher.py prompt nudge|reviewer <pull request> [--file <path>]",
         file=sys.stderr,
     )
