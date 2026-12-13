@@ -20,16 +20,15 @@ let
   # differs (see README.md in this directory)
   bridgeGateway = "10.88.0.1";
 
-  # the state directory root of the instances. The legacy entry takes the
-  # plain root, so the live loop keeps its queue, its in-flight map, and its
-  # backup member (modules/services/backup/default.nix). Every other entry
-  # takes its name as the suffix
+  # the state directory root of the instances. Every entry takes its name
+  # as the suffix of its state directory
+  # (modules/services/backup/default.nix derives the dispatcher-state
+  # member of the backup set from the same shape)
   stateDir = "%h/.local/state/dispatcher";
-  instanceStateDir = inst: if inst.legacy then stateDir else "${stateDir}-${inst.name}";
+  instanceStateDir = inst: "${stateDir}-${inst.name}";
 
-  # the unit-name suffix of one instance. The legacy entry keeps today's
-  # names, so its journal keeps its name, and every other entry takes its name
-  instanceSuffix = inst: if inst.legacy then "" else "-${inst.name}";
+  # the unit-name suffix of one instance: the name of the entry
+  instanceSuffix = inst: "-${inst.name}";
 
   # the user manager of a lingering user starts with no login environment,
   # so the units name the two profiles that hold project, tea, git, claude.
@@ -123,12 +122,11 @@ let
     "DISPATCHER_FORGE_SSH_PORT=222"
   ];
 
-  # the env entries of one instance. The legacy entry sets the state
-  # directory of the first deployment, the repository of this flake, and the
-  # project dir of this flake, so the generated config holds no default that
-  # the code of the program could drift away from. The trunk set of the
-  # project is no env entry: it lives in the git config of the clone
-  # (machine decision 30 of the README of this directory)
+  # the env entries of one instance. Every entry sets its state directory,
+  # its repository, and its project dir, so the generated config holds no
+  # default that the code of the program could drift away from. The trunk
+  # set of the project is no env entry: it lives in the git config of the
+  # clone (machine decision 30 of the README of this directory)
   instanceEnvironment = inst: [
     "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
     "DISPATCHER_REPO=${inst.repository}"
