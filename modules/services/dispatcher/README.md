@@ -2172,7 +2172,7 @@ The phase text leaves these open. The brief of the pull request repeats them.
     whose session could not run them, because a produced project holds no
     flake and no trunk of it carries the file of the forge hook test. The
     prompts of the instance that serves this repository keep the named
-    commands, keyed on `REPO` (`FACTORY_REPO` of dispatcher.py): one instance
+    commands, keyed on `REPO` (`FACTORY_REPO` of common.py): one instance
     serves one repository (machine decision 25), and this repository is the
     repository of the factory itself. The prompts of every other instance
     name no gate command of genixis: the worker and nudge sentence keys the
