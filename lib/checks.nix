@@ -906,7 +906,7 @@ in
       knownHostsPin =
         let
           devHome = servicesHost.home-manager.users.dev.home.homeDirectory;
-          suffix = inst: if inst.legacy then "" else "-${inst.name}";
+          suffix = inst: "-${inst.name}";
           pinOf =
             inst:
             let
@@ -1245,8 +1245,10 @@ in
   # port binds two receivers on one address (the port axis sits in this row
   # because the port-claims check reads the evaluated container and service
   # ports alone, and the receiver binds the podman bridge behind an
-  # interface-scoped rule); one legacy entry, because two legacy entries
-  # share the unsuffixed unit names of the first deployment; and the charset
+  # interface-scoped rule); no legacy field on an entry, because no consumer
+  # reads the field since the migration of issue 762, so an entry that
+  # carries it claims the unsuffixed unit names of the first deployment that
+  # no generated unit holds; and the charset
   # of projectDir, letters, digits, and underscore, because dispatcher.py
   # computes the project segment of the leg template names over that
   # charset while the fold of the tier names the template with the raw
@@ -1277,6 +1279,14 @@ in
       def findings(instances):
           out = []
           for inst in instances:
+              if "legacy" in inst:
+                  out.append(
+                      "the instance " + inst["name"]
+                      + " carries the legacy field: the field named the"
+                      " unsuffixed unit names of the first deployment, and"
+                      " no consumer reads it since the migration of issue"
+                      " 762"
+                  )
               if re.fullmatch(r"[A-Za-z0-9_]+", inst["projectDir"]) is None:
                   out.append(
                       "the projectDir " + inst["projectDir"] + " of the instance "
@@ -1300,18 +1310,11 @@ in
                       )
                   else:
                       seen[inst[field]] = inst["name"]
-          legacy = [inst["name"] for inst in instances if inst["legacy"]]
-          if len(legacy) > 1:
-              out.append(
-                  "the instances " + " and ".join(legacy)
-                  + " keep the unsuffixed unit names: the names of the first"
-                  " deployment belong to one entry"
-              )
           return out
 
       # the teeth of the probe, the drift fixture pattern of the format
       # rows: one fixture per rule, each built from the first entry of the
-      # list beside a second entry that breaks that rule alone, and each
+      # list, beside a second entry for a rule of two entries, and each
       # assert requires the finding of its rule
       def tooth(fixture, expected):
           found = findings(fixture)
@@ -1333,7 +1336,6 @@ in
               "repository": first["repository"] + "fixture",
               "projectDir": first["projectDir"] + "fixture",
               "port": first["port"] + 1,
-              "legacy": False,
           }
           second.update(changes)
           return [first, second]
@@ -1358,9 +1360,8 @@ in
           " share one port",
       )
       tooth(
-          [dict(entry, legacy=True) for entry in beside({})],
-          "the instances " + first["name"] + " and " + first["name"] + "fixture"
-          " keep the unsuffixed unit names",
+          [dict(first, legacy=True)],
+          "the instance " + first["name"] + " carries the legacy field",
       )
       tooth(
           beside({"projectDir": first["projectDir"] + "-project"}),
@@ -2000,12 +2001,10 @@ in
       # leg-state members here
       instances = import ./dispatcher-instances.nix;
 
-      # the archive-name suffix of the members of one entry: the entry
-      # with legacy true keeps the unsuffixed member names of the first
-      # deployment, and every other entry takes its name. The lookup of
-      # the poll unit below takes the same suffix, because the unit
-      # names of the dispatcher carry it too
-      memberSuffix = inst: if inst.legacy then "" else "-${inst.name}";
+      # the archive-name suffix of the members of one entry: the name of
+      # the entry. The lookup of the poll unit below takes the same
+      # suffix, because the unit names of the dispatcher carry it too
+      memberSuffix = inst: "-${inst.name}";
 
       # the members of the backup set, in the archive order of the unit
       # (modules/services/backup/default.nix). The dispatcher-state
@@ -2060,9 +2059,8 @@ in
 
       # the rewrite of each member path of the backups copy: the source
       # resolves to the fixture tree of its member name. The pattern ends
-      # at the space before the stage target, so the plain state
-      # directory of the legacy entry matches no suffixed directory of
-      # another entry
+      # at the space before the stage target, so a member path rewrites
+      # its own stage line alone
       memberRewrites = map (
         m: "-e \"s|${builtins.replaceStrings [ "." ] [ "\\." ] m.path} |$members/${m.name} |g\""
       ) backupMembers;

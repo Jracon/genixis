@@ -13,11 +13,10 @@ let
   # instance joins the backup with no edit here (issue 761).
   instances = import ../../../lib/dispatcher-instances.nix;
 
-  # The archive-name suffix of the members of one entry: the entry with
-  # legacy true keeps the unsuffixed member names of the first deployment,
-  # and every other entry takes its name, the suffix of its state
-  # directory (modules/services/dispatcher/dispatcher.nix).
-  memberSuffix = inst: if inst.legacy then "" else "-${inst.name}";
+  # The archive-name suffix of the members of one entry: the name of the
+  # entry, the suffix of its state directory
+  # (modules/services/dispatcher/dispatcher.nix).
+  memberSuffix = inst: "-${inst.name}";
 
   # The members of the backup set: the archive entry name and the source
   # path of each member (docs/backups.md). The dispatcher members hold the

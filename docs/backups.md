@@ -7,14 +7,14 @@ The backup set of the agent-generated state and the forge data, and the check th
 The backup set covers seven members. Each member states its archive name and its source on the host `services`:
 
 1. `transcripts`: `/home/dev/.claude/projects`, the transcripts of the interactive sessions.
-2. `dispatcher-state`: `/home/dev/.local/state/dispatcher`, the queue and the in-flight map of the loop of the genixis instance.
+2. `dispatcher-state-genixis`: `/home/dev/.local/state/dispatcher-genixis`, the queue and the in-flight map of the loop of the genixis instance.
 3. `dispatcher-state-minecraft-recomposed`: `/home/dev/.local/state/dispatcher-minecraft-recomposed`, the queue and the in-flight map of the loop of the Minecraft_Recomposed instance.
 4. `memory`: `/home/dev/projects/genixis/.claude/memory`, the memory files of the genixis project.
-5. `leg-state`: `/home/dev/projects/genixis/.claude-legs`, the per-leg harness instances of the loop of the genixis instance, each with the transcripts of its legs (the sandbox tier, dispatcher/README.md).
+5. `leg-state-genixis`: `/home/dev/projects/genixis/.claude-legs`, the per-leg harness instances of the loop of the genixis instance, each with the transcripts of its legs (the sandbox tier, dispatcher/README.md).
 6. `leg-state-minecraft-recomposed`: `/home/dev/projects/minecraft_recomposed/.claude-legs`, the per-leg harness instances of the loop of the Minecraft_Recomposed instance.
 7. `forgejo-data`: `/mnt/forgejo/data`, the repositories, the issues, and the database of the forge.
 
-The dispatcher members derive from the instance list (lib/dispatcher-instances.nix): each entry adds its state directory and its leg state root to the set, and the entry with legacy true keeps the unsuffixed member names of the first deployment, so a new instance joins the set with no edit of the module (issue 761). The dispatcher-state member paths tie to the state directories that the dispatcher units deploy. The backup-scripts-fixture check reads each state directory from the evaluated poll unit of its instance (docs/ci.md holds the check). A drift of the state directory scheme fails the flake gate, not the daily run (issue 878). The memory member covers the genixis project alone.
+The dispatcher members derive from the instance list (lib/dispatcher-instances.nix): each entry adds its state directory and its leg state root to the set, so a new instance joins the set with no edit of the module (issue 761). The dispatcher-state member paths tie to the state directories that the dispatcher units deploy. The backup-scripts-fixture check reads each state directory from the evaluated poll unit of its instance (docs/ci.md holds the check). A drift of the state directory scheme fails the flake gate, not the daily run (issue 878). The memory member covers the genixis project alone.
 
 Measured at the design date, 2026-11-18: transcripts 730 MB, dispatcher state 1.7 MB, memory 11 KB, forge data 156 MB. One full archive holds about 0.9 GB.
 
