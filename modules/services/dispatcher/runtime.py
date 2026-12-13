@@ -112,6 +112,11 @@ FORGE_KNOWN_HOSTS = Path(
 )
 SSH_ADD_BIN = os.environ.get("DISPATCHER_SSH_ADD", "ssh-add")
 SYSTEMCTL_BIN = os.environ.get("DISPATCHER_SYSTEMCTL", "systemctl")
+# the direnv binary of the host side of a spawn: the arming of the trunk
+# .envrc runs in the dispatcher unit, outside the sandbox, where the profile
+# of dev carries direnv, so the plain name serves every host that installs
+# the home of dev through this flake
+DIRENV_BIN = os.environ.get("DISPATCHER_DIRENV", "direnv")
 
 
 def leg_slug(branch: str) -> str:
@@ -365,6 +370,53 @@ def layer_evidence_note(branch: str) -> str:
     if quotes:
         note = f" {' and '.join(quotes)}.{note}"
     return note
+
+
+def allow_main_envrc() -> None:
+    """Allow the .envrc of the main clone of the project on this host, before
+    each spawn (issue 898). The session of a leg loads the environment of the
+    project through the direnv wrap of the spawn: the project tool wraps the
+    session in direnv exec when direnv holds the .envrc of the worktree
+    allowed, and the claim of the worktree allows an .envrc that matches the
+    .envrc of main when main itself holds the allowed state
+    (session_spawn.go and worktree_setup.go of the project tool). That chain
+    starts at the allow state of main, and no unattended step on a host ever
+    wrote it: a person allows one .envrc per host by hand, a host that no
+    person opened holds none allowed, and every leg of the project started
+    with no environment, so the gate commands of the produced project
+    answered command not found. The allow here writes the record of the
+    shared direnv state of the home, which the tier binds into every leg
+    unit, so the in-unit chain of the claim finds main allowed and allows
+    the worktree of the leg. The trunk content is the reviewed side of a
+    project, the trust the claim chain of the tool already builds on, and a
+    worktree .envrc that differs from the one of main keeps its blocked
+    state, because the claim compares the two files before it allows. The
+    toolchain of the gates stays the pinned series of the project shell,
+    with no second series from the lock of this repository. A project that
+    carries no .envrc arms nothing, and a failure logs one warning instead
+    of stopping the spawn: the session then prints its own diagnostic of the
+    environment that did not load, and the leg reports the gap.
+    """
+    main = Path.home() / "projects" / PROJECT_DIR / "main"
+    if not (main / ".envrc").is_file():
+        return
+    try:
+        result = subprocess.run(
+            [DIRENV_BIN, "allow", str(main)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("direnv allow of %s failed: %s", main, err)
+        return
+    if result.returncode != 0:
+        log.warning(
+            "direnv allow of %s answered %s: %s",
+            main,
+            result.returncode,
+            (result.stderr or "").strip()[:200],
+        )
 
 
 def prepare_leg_runtime(branch: str) -> LegRuntime | None:

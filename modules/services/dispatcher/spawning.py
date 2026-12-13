@@ -39,6 +39,7 @@ from records import (
     SpawnRequest,
 )
 from runtime import (
+    allow_main_envrc,
     layer_evidence_note,
     leg_slug,
     prepare_leg_layer,
@@ -1631,6 +1632,13 @@ def spawn_leg(
     spawn_args = build_spawn_args(
         kind, branch, plan, prompt, windowed, resume, selection
     )
+    # the trunk envrc of the project goes allowed before every spawn (issue
+    # 898): the direnv wrap of the session loads the environment of the
+    # project only when the allow chain of the project tool starts at an
+    # allowed main, and the arming here is the one unattended step that
+    # writes that state, host side, for the tier path and the plain path
+    # alike
+    allow_main_envrc()
     runtime = prepare_leg_runtime(branch)
     if runtime is None:
         return spawn_plain_scope(spawn_args, branch)

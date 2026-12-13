@@ -847,7 +847,17 @@ the only place that can give the leg the machine gate (issue #96):
    the project tool run inside a leg. The devShell of a worktree holds go too,
    but only when the direnv environment of that worktree loaded, and the spawn
    starts a leg outside that environment when the load fails: the run of issue
-   #110 proved it, so the unit PATH is the source that always holds.
+   #110 proved it, so the unit PATH is the source that always holds. The spawn
+   also arms the trunk envrc of the project before each session (issue 898,
+   runtime.py, allow_main_envrc): the allow record starts the chain of the
+   worktree claim, which allows an envrc that matches the trunk, so the direnv
+   environment of the worktree loads into the leg and carries the toolchain of
+   the project shell, the pinned series of each project. The reviewer leg of
+   pull request 239 of jracon/Minecraft_Recomposed ran the cargo gates of that
+   project with no toolchain, because no unattended step on the host had ever
+   allowed the trunk envrc (issue 898). The unit PATH stays the floor: a project
+   that carries no envrc, and a load that fails, still run the harness commands
+   and the go gate.
 2. The sandbox tier (issue 607, section S of issue 393) bounds each leg: the
    spawn starts an instance of the leg-unit template of the tier module
    (modules/services/sandbox-tier.nix) on the system manager, whose
