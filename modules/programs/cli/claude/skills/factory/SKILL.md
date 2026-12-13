@@ -76,6 +76,11 @@ of `project spawn`, and each deny costs one round trip.
 A probe prompt names an output path under `.scratch/`, so no probe output lands in the
 tracked tree.
 
+A scratch path of a leg ends at the next spawn of its branch. The dispatcher reconciles
+the shared tree of the branch at each spawn, so the worktree goes, and each artifact
+under `.scratch/` goes with it. A comment that hands a scratch artifact to a later
+consumer names the durable forge copy beside the path.
+
 A skill can hold a file beside its `SKILL.md`, for example a reference file. A spawned leg loads each skill from
 the config directory of the leg. That path sits outside the working directories of the session of the leg. The
 session denies a read of a file beside the loaded copy of a skill. Read the file at its skills home path:
