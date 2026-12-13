@@ -4854,6 +4854,73 @@ def reviewer_requeue_rows() -> None:
         and "ai/review-656" not in inflight_mod.inflight(),
     )
 
+    # the mirror of the strand (issue 880): this time the reviewer ends
+    # first. The blocked report of the reviewer lands while a plain leg of
+    # the same entity runs, and the release frees the reviewer entry and
+    # the plain entry together. No rule of the release names the commenter
+    # (issue #612), so the eligibility reads the pair, the comment holds
+    # no verdict word, and the requeue fires on the final comment of the
+    # reviewer itself: the accepted duplicate that the reference records
+    # (Dispatcher rules 2, machine decision 42)
+    inflight_mod.take_slot("ai/review-656", "s-656d", "sid-656d", 656)
+    inflight_mod.take_slot("ai/issue-655", "s-655d", "sid-655d", 656)
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            656,
+            "blocked: a gate command stopped at a permission prompt, "
+            "the review cannot continue",
+            sender=AGENT,
+            is_pr=True,
+        ),
+        "rq-beside",
+    )
+    check(
+        "the blocked report beside a plain leg requeues the reviewer event, "
+        "the accepted duplicate",
+        (events().get("rq-beside-requeue.json") or {}).get("kind") == "reviewer"
+        and events()["rq-beside-requeue.json"]["branch"] == "ai/review-656"
+        and events()["rq-beside-requeue.json"]["entity"] == 656
+        and events()["rq-beside-requeue.json"]["head_branch"] == "ai/issue-655"
+        and "ai/review-656" not in inflight_mod.inflight()
+        and "ai/issue-655" not in inflight_mod.inflight(),
+    )
+    check(
+        "the release of the blocked report stops both sessions, the plain leg included",
+        ["stop", "sid-656d"] in claude_calls()
+        and ["stop", "sid-655d"] in claude_calls(),
+    )
+
+    # the bound of the accepted duplicate: the requeued reviewer runs the
+    # same review again, hits the same denial, and posts its second blocked
+    # report. That report frees the reviewer entry alone, because the plain
+    # entry ended with the first report, so the eligibility reads no plain
+    # entry and no further requeue runs. The strand ends at one duplicate
+    # reviewer session per plain-leg overlap
+    spool_mod.sweep()
+    check(
+        "the requeued reviewer of the blocked report spawns again on the review branch",
+        spawns()[-1]["argv"][2] == "ai/review-656"
+        and "Review pull request 656" in spawns()[-1]["argv"][-1]
+        and queued_event("rq-beside-requeue").get("kind") == "reviewer",
+    )
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(
+            656,
+            "blocked: the same gate command stopped at the same permission "
+            "prompt again",
+            sender=AGENT,
+            is_pr=True,
+        ),
+        "rq-beside2",
+    )
+    check(
+        "the second blocked report frees the reviewer entry alone and requeues nothing",
+        "rq-beside2-requeue.json" not in events()
+        and "ai/review-656" not in inflight_mod.inflight(),
+    )
+
     # the verdict word inside prose names no verdict: the word must sit alone
     # on its own line, so a closing comment that quotes the word inside a
     # sentence still requeues the stopped reviewer

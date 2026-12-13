@@ -123,7 +123,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | --- | --- | --- |
 | `ping` | Always. | Ignored. |
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
-| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released: the session of a plain entry stops, and a windowed entry keeps its session, because the windowed route rules the interim comments of its leg (issue #897, see The windowed route of allowlist work). A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
+| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released: the session of a plain entry stops, and a windowed entry keeps its session, because the windowed route rules the interim comments of its leg (issue #897, see The windowed route of allowlist work). A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). The blocked report of the reviewer itself beside a plain entry takes the same requeue: the strand runs one accepted duplicate (issue 880, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
 | `issue_comment` | The issue is closed. | Ignored. |
 | `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
 | `issue_comment` | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. |
@@ -690,7 +690,16 @@ a labeled entity as on any other.
    again and the next sweep pass spawns the reviewer. A comment that frees
    the reviewer entry alone is the final comment of the reviewer itself, a
    verdict or a blocked report, and it requeues nothing, so a blocked
-   reviewer waits for a person as before. A verdict comment requeues nothing
+   reviewer waits for a person as before. The mirror of the strand is the
+   one accepted duplicate (issue 880). The blocked report of the reviewer
+   itself lands while a plain leg of the entity runs, and the release frees
+   both entries together. No rule of the release names the commenter
+   (issue #612). The eligibility reads the pair, and the requeue fires on
+   the final comment of the reviewer itself. The requeued reviewer runs the
+   same review again, hits the same denial, and posts a second blocked
+   report. That report frees the reviewer entry alone, so it requeues
+   nothing and the strand ends at one duplicate reviewer session per
+   plain-leg overlap. A verdict comment requeues nothing
    whatever it frees, so the verdict wake of a `/wake` comment keeps its
    grammar. The requeue counts toward no bound of its own: the red-gate count
    and the wake count read no reviewer event, and every plain leg that can
@@ -1224,10 +1233,9 @@ same exceptions as the webhook path (issues #665 and #696). The poll
 also reads the comments of each open `ai/` pull request: an agent comment
 releases the slots of the legs of that pull request, a final comment with
 `/wake` wakes, a comment that holds no verdict word and stops a reviewer
-beside a plain leg of the same entity requeues its event (issue 662), a
-command comment of a
-person continues the work, and plain
-prose continues a thread under the `needs-owner` label. That continuation
+beside a plain leg of the same entity requeues its event (issues 662 and
+880), a command comment of a person continues the work, and plain prose
+continues a thread under the `needs-owner` label. That continuation
 reads the label before the same comment resets the bound and removes the
 label, the state that the payload of a webhook delivery carries. The fallback
 does not
@@ -2233,7 +2241,21 @@ The phase text leaves these open. The brief of the pull request repeats them.
     the form that the factory skill rules, so a closing comment that quotes
     the word inside a sentence still requeues. A requeue that finds a
     pending event of the review branch is superseded like every delivery,
-    so the strand that fires twice before a pass spawns one reviewer.
+    so the strand that fires twice before a pass spawns one reviewer. The
+    beside-plain blocked report (issue 880) is the accepted duplicate of the
+    requeue. The blocked report of the reviewer lands while a plain leg of
+    the entity runs, and the release frees both entries together. The
+    eligibility reads the same pair as the collateral case, because no rule
+    of the release names the commenter (issue #612). The rerun posts its own
+    blocked report. That report frees the reviewer entry alone and requeues
+    nothing, so the strand ends at one duplicate reviewer session per
+    plain-leg overlap. The suppression choice that lost: a mark on the
+    blocked report that the eligibility excludes, the shape of the stall
+    report and of the stop-failure report. The reviewer prompt and the
+    factory skill rule the text of the blocked report, so the mark changes
+    the reviewer contract. That surface sits outside the scope of issue 880.
+    The acceptance reopens when a change owns the reviewer contract, for
+    example a mark that every leg writes on its blocked report.
 43. The nix fmt fact of the commit sentence follows the clone of the
     instance (issue 900). The universal condition of the worker sentence
     made every leg of every produced project read a condition that names a

@@ -321,9 +321,18 @@ def requeue_stopped_reviewer(
     is collateral damage and its event queues again for the next sweep
     pass. A comment that frees the reviewer entry alone is the final
     comment of the reviewer itself, a verdict or a blocked report, and it
-    requeues nothing: the eligibility needs the plain entry. A comment that
-    holds the verdict word is the verdict whatever it frees, so a verdict
-    that lands while a plain leg runs requeues nothing. The requeue counts
+    requeues nothing: the eligibility needs the plain entry. The mirror case
+    is the accepted duplicate of issue 880. The blocked report of the
+    reviewer itself lands while a plain leg of the entity runs, and the
+    release frees both entries together. No rule of the release names the
+    commenter (issue #612), so the requeue fires on the final comment of
+    the reviewer itself. The rerun hits the same denial, and it ends the
+    strand: its own report frees the reviewer entry alone, so no
+    further requeue runs. One duplicate reviewer session per plain-leg
+    overlap is the bound, and the reference records the acceptance. A
+    comment that holds the verdict word is the verdict whatever it frees,
+    so a verdict that lands while a plain leg runs requeues nothing. The
+    requeue counts
     toward no bound of its own: it queues the reviewer kind, which no
     red-gate count and no wake count reads, and every plain leg that can
     start the strand traces to a human act or to a bound, so the requeue
