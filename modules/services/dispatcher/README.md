@@ -90,11 +90,12 @@ resolves at call time.
 ## State
 
 The state of one instance lives in the state directory of that instance:
-`~/.local/state/dispatcher` of `dev` for the entry of this repository, and
-`~/.local/state/dispatcher-<name>` of `dev` for every other entry, where
-`<name>` is the name of the entry in `lib/dispatcher-instances.nix` (machine
-decision 25). Standing principle 6 of issue #74 adds the state directory of
-the first instance to the backup set.
+`~/.local/state/dispatcher-<name>` of `dev`, where `<name>` is the name of
+the entry in `lib/dispatcher-instances.nix` (machine decision 25). The
+genixis entry took the suffixed path with the migration of issue 762, and
+the journal of its receiver split at the rename: the entries of the first
+deployment stay under the unsuffixed unit name. Standing principle 6 of
+issue #74 adds the state directory of the first instance to the backup set.
 
 | File | Content |
 | --- | --- |
@@ -1197,8 +1198,8 @@ subnet is `10.88.0.0/16`, and its gateway is `10.88.0.1`. Confirm it with
 as `dev` on `services`:
 
 ```fish
-systemctl --user disable --now dispatcher-receiver.service
-systemctl --user enable --now dispatcher-poll.timer
+systemctl --user disable --now dispatcher-receiver-genixis.service
+systemctl --user enable --now dispatcher-poll-genixis.timer
 ```
 
 The fallback polls the open issues with `tea` every two minutes and queues the same
@@ -1291,11 +1292,13 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
    tmux session of the project, named after the branch (see The view window of
    a leg). `project open dev@services:genixis` shows that session, and its
    status bar lists the window of each leg.
-6. See the state of the loop: `cat ~/.local/state/dispatcher/inflight.json` and
-   `project list genixis`. Another instance holds its file at
-   `~/.local/state/dispatcher-<name>/inflight.json`, as the State section names.
+6. See the state of the loop: `cat
+   ~/.local/state/dispatcher-genixis/inflight.json` and
+   `project list genixis`. An instance holds its file at
+   `~/.local/state/dispatcher-<name>/inflight.json`, as the State section
+   names.
 7. Release a held entry: `python3 modules/services/dispatcher/dispatcher.py release
-   ai/issue-N`, run from a checkout of this repository. For another instance, set
+   ai/issue-N`, run from a checkout of this repository. Set
    `DISPATCHER_STATE_DIR` to `$HOME/.local/state/dispatcher-<name>`, the state
    directory that the State section names. Each answer of
    the command names the state directory that it read (issue 767). A run of the
@@ -1309,7 +1312,11 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
 
 Each step above that reads the state of the loop acts on one instance
 (issue 767). A command that names no instance acts on the first one, because the
-code defaults of the program equal the values of the first entry. Name the
+code defaults of the program equal the repository and the project of the first
+entry. The state directory is the exception: its code default is the plain path
+of the first deployment, and the migration of issue 762 moved the live tree of
+the first entry to the suffixed path, so a hand run of every instance sets
+`DISPATCHER_STATE_DIR`. Name the
 instance of a program step through the env entries of its units. The values come
 from the entry of the instance in `lib/dispatcher-instances.nix`. The answer or
 the stderr line of the command names the state directory or the repository that
@@ -1626,9 +1633,13 @@ The phase text leaves these open. The brief of the pull request repeats them.
       generates one unit set per entry, the sandbox tier generates one leg
       template pair per entry, the leg-units check of `lib/checks.nix`
       gates every pair, and the dispatcher-instances check of the same file
-      gates the fields of each entry (issue 765). The entry of this repository keeps the unsuffixed
-      unit names and the state directory of the first deployment, so the
-      live loop migrates with no state loss and its journal keeps its name.
+      gates the fields of each entry (issue 765). Every entry takes its
+      name as the suffix of its unit names and its state directory. The
+      entry of this repository kept the unsuffixed names of the first
+      deployment until the migration of issue 762 moved the live state
+      tree to the suffixed path with the loop stopped; the journal of its
+      receiver split at the rename, and the entries of the first
+      deployment stay under the unsuffixed unit name.
       One queue holds one repository,
       because the in-flight map, the pace, and the sweep timer of one
       instance would otherwise let a burst of one project stall the legs of

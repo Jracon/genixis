@@ -17,7 +17,7 @@ Five host services run on the NixOS hosts:
 Dispatcher rules, at their realization in modules/services/dispatcher/dispatcher.nix:
 
 1. A module activates only when the encrypted webhook secret is committed, and the user `dev` lingers.
-2. One dispatcher instance serves one repository, with its own units and its own state directory (machine decision 25 of dispatcher/README.md). The instance list `lib/dispatcher-instances.nix` holds the entries, and the generator in dispatcher.nix produces one unit set per entry. The units of one instance are three systemd user services of `dev`: the receiver service, and the oneshots `dispatcher-run` and `dispatcher-poll`. Each unit name carries the suffix of the instance, and the unit names of the genixis entry carry no suffix.
+2. One dispatcher instance serves one repository, with its own units and its own state directory (machine decision 25 of dispatcher/README.md). The instance list `lib/dispatcher-instances.nix` holds the entries, and the generator in dispatcher.nix produces one unit set per entry. The units of one instance are three systemd user services of `dev`: the receiver service, and the oneshots `dispatcher-run` and `dispatcher-poll`. Each unit name carries the suffix of the instance.
 3. A sweep timer runs every minute from boot. A poll timer is the fallback path and stays off by default.
 4. A receiver binds the podman bridge gateway `10.88.0.1` on the port of its entry, and the firewall opens the port of every entry on the podman interface only.
 5. A unit environment sets `TMUX_TMPDIR` to the runtime directory of the user, so the view windows of the legs join the tmux server of the login.
