@@ -564,7 +564,12 @@ the issue, word for word: `yes`, `dispatcher writes the label`, `confirm`,
    research kind, the eligibility rule of the wake: a marked comment that
    frees no research entry starts nothing, and the marked verdict of the
    review frees its own entry and chains nothing, so the person reads
-   record and verdict as the last words of the thread.
+   record and verdict as the last words of the thread. The marked release
+   stops the session of each freed research entry and carries the same
+   stop-failure duty as the plain release (issue 709): a stop that fails
+   marks the entity in the same pass, and a marked comment that frees
+   research entries inside the window of a stop-failure record names the
+   exception, so the exception waits for no plain release of the entity.
 4. The mid-run park of a worker leg writes the ask status beside its park
    comment, so a plain answer of a person resumes the park through the
    refinement continuation with no command: the answer edge of machine
