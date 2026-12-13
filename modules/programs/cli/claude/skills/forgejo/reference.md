@@ -80,8 +80,9 @@ that the session can read, so the hook keeps the upload inside the scratch direc
     below.
 14. A `--description-file` path outside `.scratch/` of the worktree, also `-` for stdin, in `tea issues create`,
     `tea pulls create`, or the edit of an owned entity.
-15. A `git commit` with a message flag that holds a `$` in any argument, in a working directory that holds the
-    script. See "`git commit`" below.
+15. A `git commit` with a message flag and a `$` in one of the words after the word commit, in a working
+    directory that holds the script. The words before the subcommand, for example the value of a `-c` pair,
+    stay outside the ask. See "`git commit`" below.
 
 ## Commands that the hook denies
 
