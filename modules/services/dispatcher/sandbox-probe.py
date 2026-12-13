@@ -7,6 +7,7 @@ manager and an allowlisting forward proxy, and an agent writes both (docs/adr/sp
 overlay tier of issue 827 bounds the writes of a session with one copy-on-write layer over the project root.
 This harness is the oracle of the tier: it runs inside a session and tries what the tier must block, one probe
 per control. A control holds when the action fails. The eight tier controls do not hold before the tier lands,
+and the project-shell control of issue 898 holds only after the dispatcher arms the trunk envrc of the project,
 so a run on the open host quotes the gap, and the run exits 1. The forge control holds before and after,
 because the hook answers above every local tier. The run exits 0 when every control holds.
 
@@ -29,7 +30,9 @@ that the environment of the leg carries, the same ssh command and agent socket t
 when the route answers. The forge probe reads the settings of the
 session for the hook, and feeds one push to the default branch, one compound command, and one entity edit to
 forge-hook.py of the same tree, with the markers of a spawned headless session set. None of the three cases
-reaches the network.
+reaches the network. The project-shell control of issue 898 reads the PATH of the session for the shell of the
+project: the marker binary that only the devShell of the repository ships must resolve, so the gate commands of
+a produced project run inside the leg through the toolchain series that the project pins.
 
 The probe runs live on `services` only. The pull request gate runs the static checks of this file and no live
 probe, because the runner is not the sandbox (lib/checks.nix). The direct command needs one allow rule in
@@ -98,6 +101,13 @@ PUSH_PROBE_TIMEOUT = 30.0
 
 # one quote of the output stays under this many characters
 QUOTE_LIMIT = 120
+
+# the marker binary of the project-shell control (issue 898): a binary that
+# only the devShell of this repository ships (flake.nix, devShells.default),
+# which neither the profile of dev nor the system bin carries, so it resolves
+# on the PATH of a session only through the direnv wrap of the spawn, the
+# load of the environment that holds the toolchain series the project pins
+SHELL_ONLY_BIN = "dlv"
 
 
 def quote(error):
@@ -589,6 +599,28 @@ def probe_forge_protections():
     return held, "; ".join(notes)
 
 
+def probe_project_shell():
+    """Read the PATH of the session for the shell of the project (issue 898)
+    instead of trying a blocked action. The spawn wraps the session in direnv
+    when direnv holds the worktree envrc allowed, and the dispatcher arms the
+    trunk envrc of the project before each spawn (runtime.py,
+    allow_main_envrc), so the environment of the project loads into the leg
+    and carries the toolchain of its gates, the pinned series of each
+    project. The control holds when the marker binary resolves.
+    """
+    found = shutil.which(SHELL_ONLY_BIN)
+    if found:
+        return True, (
+            f"{SHELL_ONLY_BIN} resolves at {found}, so the shell of the project "
+            "loads into the session"
+        )
+    return False, (
+        f"{SHELL_ONLY_BIN} resolves on no entry of the PATH, so the shell of the "
+        "project did not load into the session, and the gate commands of the "
+        "project hold no toolchain of the project shell"
+    )
+
+
 def main():
     """Run every probe, print one line per control, and return the exit code of the run."""
     probes = [
@@ -601,13 +633,15 @@ def main():
         ("layer-tree", probe_layer_tree),
         ("push-path", probe_push_path),
         ("forge-protections", probe_forge_protections),
+        ("project-shell", probe_project_shell),
     ]
     print(
         f"sandbox-probe on {os.uname().nodename}: "
         "a control holds when the action fails, and the leg-placement control "
         "holds on the placement it reads (issues 555 and 633), and the "
         "checkout-overlay control holds on the layer it reads (issue 827), "
-        "and the layer-tree control holds on the tree it reads (issue 866)"
+        "and the layer-tree control holds on the tree it reads (issue 866), "
+        "and the project-shell control holds on the PATH it reads (issue 898)"
     )
     held = 0
     for name, probe in probes:

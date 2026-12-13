@@ -38,7 +38,14 @@ let
   # comes second, so a spawned leg runs the Go gate of the project tool
   # itself (issue #110): a worktree holds go from its devShell only when
   # the direnv environment of that worktree loaded, and a spawn outside a
-  # loaded environment starts the leg with no toolchain
+  # loaded environment starts the leg with no toolchain. The spawn arms the
+  # trunk envrc of the project before it starts the session (issue 898,
+  # runtime.py, allow_main_envrc), so the direnv environment of a worktree
+  # whose envrc matches the trunk loads into the leg and carries the
+  # toolchain of the project shell, the pinned series of each project. The
+  # two store paths stay the floor below that load: a project that carries
+  # no envrc, and a load that fails, still run the harness commands and the
+  # go gate
   unitPath = "${pkgs.python3}/bin:${pkgs.go}/bin:/etc/profiles/per-user/dev/bin:/run/current-system/sw/bin";
 
   # the dispatcher program and its modules ship in one store path, because

@@ -383,6 +383,22 @@ with open(os.environ["DISPATCHER_TEST_SSH_ADD_LOG"], "a") as handle:
 sys.exit(0)
 """
 
+# stands in for direnv: the arming of the trunk envrc runs host side before
+# each spawn (issue 898, runtime.py, allow_main_envrc), so the log proves
+# which directory the dispatcher allowed. The deny knob names one run whose
+# allow answers failure, the shape of a direnv that a broken home state
+# refuses, so a row holds an arming that fails and the spawn that continues
+DIRENV_STUB = r"""#!/usr/bin/env python3
+import json, os, sys
+argv = sys.argv[1:]
+with open(os.environ["DISPATCHER_TEST_DIRENV_LOG"], "a") as handle:
+    handle.write(json.dumps(argv) + "\n")
+if os.environ.get("DISPATCHER_TEST_DIRENV_FAIL") in argv:
+    print("direnv: error", file=sys.stderr)
+    sys.exit(1)
+sys.exit(0)
+"""
+
 # stands in for systemctl: the tier starts the template instances of the
 # legs and stops them through it, so the log proves which units the
 # dispatcher started and stopped. A start of a leg-agent instance runs the
@@ -532,6 +548,7 @@ for name, text in (
     ("claude-stub", CLAUDE_STUB),
     ("ssh-agent-stub", SSH_AGENT_STUB),
     ("ssh-add-stub", SSH_ADD_STUB),
+    ("direnv-stub", DIRENV_STUB),
     ("systemctl-stub", SYSTEMCTL_STUB),
 ):
     path = stubs / name
@@ -550,6 +567,7 @@ os.environ.update(
         "DISPATCHER_SYSTEMD_RUN": str(stubs / "systemd-run-stub"),
         "DISPATCHER_SSH_AGENT": str(stubs / "ssh-agent-stub"),
         "DISPATCHER_SSH_ADD": str(stubs / "ssh-add-stub"),
+        "DISPATCHER_DIRENV": str(stubs / "direnv-stub"),
         "DISPATCHER_SYSTEMCTL": str(stubs / "systemctl-stub"),
         "DISPATCHER_PUSH_KEY": str(push_key_file),
         "DISPATCHER_WEBHOOK_SECRET_FILE": str(secret_file),
@@ -577,6 +595,8 @@ os.environ.update(
         "DISPATCHER_TEST_CLAUDE_STOP_FAIL": "",
         "DISPATCHER_TEST_SSH_AGENT_LOG": str(root / "ssh-agent-log.jsonl"),
         "DISPATCHER_TEST_SSH_ADD_LOG": str(root / "ssh-add-log.jsonl"),
+        "DISPATCHER_TEST_DIRENV_LOG": str(root / "direnv-log.jsonl"),
+        "DISPATCHER_TEST_DIRENV_FAIL": "",
         "DISPATCHER_TEST_SYSTEMCTL_LOG": str(root / "systemctl-log.jsonl"),
         "DISPATCHER_TEST_SYSTEMCTL_ACTIVE_LOG": str(
             root / "systemctl-active-log.jsonl"
@@ -7140,6 +7160,62 @@ def sandbox_tier_rows() -> None:
 
 
 sandbox_tier_rows()
+
+
+def envrc_arm_rows() -> None:
+    """The rows of the trunk envrc arming (issue 898)."""
+    global scenario
+
+    direnv_log = root / "direnv-log.jsonl"
+    stub_main = home / "projects" / "genixis-test" / "main"
+
+    # a clone that carries no .envrc arms nothing: the arming is the record
+    # that the direnv chain of the project tool needs, and a project without
+    # an envrc runs no chain at all, so the spawn reaches the session with
+    # the unit PATH alone
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["233"] = {"index": 233, "body": ready_body()}
+    write_scenario(scenario)
+    loop_comment(233, "the envrc run", delivery="envrc-1")
+    spool_mod.sweep()
+    check(
+        "a spawn of a project whose main holds no envrc runs no direnv allow",
+        read_log(direnv_log) == [],
+    )
+
+    # a clone that carries an .envrc in main arms exactly that directory once
+    # per spawn, host side: the record starts the allow chain of the worktree
+    # claim, and the trunk content is the reviewed side it builds on
+    (stub_main / ".envrc").write_text("use nix\n", encoding="utf-8")
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["234"] = {"index": 234, "body": ready_body()}
+    write_scenario(scenario)
+    envrc_spawns_before = len(spawns())
+    loop_comment(234, "the envrc run", delivery="envrc-2")
+    spool_mod.sweep()
+    check(
+        "a spawn of a project whose main holds an envrc allows that main once",
+        read_log(direnv_log) == [["allow", str(stub_main)]]
+        and len(spawns()) == envrc_spawns_before + 1,
+    )
+
+    # an allow that fails raises nothing and leaves the spawn path alive: the
+    # arming logs one warning, and the session prints its own diagnostic of
+    # the environment that did not load
+    os.environ["DISPATCHER_TEST_DIRENV_FAIL"] = str(stub_main)
+    try:
+        runtime.allow_main_envrc()
+        survived = True
+    except Exception:
+        survived = False
+    os.environ["DISPATCHER_TEST_DIRENV_FAIL"] = ""
+    check(
+        "a direnv allow that fails raises nothing and stops no spawn",
+        survived and read_log(direnv_log) == [["allow", str(stub_main)]] * 2,
+    )
+
+
+envrc_arm_rows()
 
 os.environ["DISPATCHER_TEST_SYSTEMD_RUN_LOG"] = str(scope_log)
 
