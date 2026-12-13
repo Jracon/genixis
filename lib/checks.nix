@@ -702,8 +702,9 @@ in
   # that lacks its cp line reaches no store path, and the other checks of
   # this file read the source tree, so the deployed units alone break, at
   # import time, on the host that rebuilds. The check reads the deployed
-  # command of the dispatcher-poll unit of the evaluated services host, the
-  # evaluated-tree read of leg-units, and the command names dispatcher.py
+  # command of the dispatcher-poll unit of the first entry of the list, an
+  # evaluated-tree read of the services host in the shape of leg-units, and
+  # the command names dispatcher.py
   # inside the built dispatcherSources path, so the build of the check
   # realizes the path that the units run. The expected file set is the
   # import closure of dispatcher.py over the source directory: dispatcher.py
@@ -728,12 +729,17 @@ in
   dispatcher-sources =
     let
       servicesHost = self.nixosConfigurations.services.config;
-      # the deployed command of the dispatcher-poll unit: the option of
-      # the unit holds a list, and the string inside it carries the store
-      # paths of the python3 of the units and of the dispatcher package
+      # the deployed command of the dispatcher-poll unit of the first
+      # entry of the list, because every entry runs the same command: the
+      # option of the unit holds a list, and the string inside it carries
+      # the store paths of the python3 of the units and of the dispatcher
+      # package
       execStart =
+        let
+          first = builtins.head (import ./dispatcher-instances.nix);
+        in
         builtins.head
-          servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll".Service.ExecStart;
+          servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll-${first.name}".Service.ExecStart;
     in
     check "dispatcher-sources" [ pkgs.python3 ] ''
       set -eu
