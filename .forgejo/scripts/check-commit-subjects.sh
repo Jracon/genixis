@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # the one home of the commit subject walk: the subjects workflow of the
-# forge and the worker gate of the factory skill call this file, so the
-# forge layer and the local layer cannot drift (issue 439)
+# forge and the worker gate of a leg call this file. The forge layer and
+# the local layer thus cannot drift (issue 439). The AGENTS.md of the
+# project routes the worker gate of a leg to this file
 # fail on any error
 set -euo pipefail
 
