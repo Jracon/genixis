@@ -2675,6 +2675,23 @@ def readiness_gate_rows() -> None:
                         "Readiness F: seeded\n"
                     ),
                 },
+                # the C line of the body of issue 883 (issue #884): the answer
+                # prose states its own lack, the gate counted it as an answer,
+                # and a worker leg started on an issue whose brief held an
+                # open class. The D line holds the not-applicable form with
+                # its answerer, which keeps its answered state beside the new
+                # rule
+                "116": {
+                    "index": 116,
+                    "body": (
+                        "Readiness A: the reference is main.\n"
+                        "Readiness B: the gate of the repository is the oracle.\n"
+                        "Readiness C: no answer yet: the owner has not ruled on the accepted switch behavior for a running leg\n"
+                        "Readiness D: not applicable by jracon\n"
+                        "Readiness E: the build rules of the repository hold.\n"
+                        "Readiness F: the factory skill holds the loop contract.\n"
+                    ),
+                },
             },
             "pulls_list": [],
             "pulls": {},
@@ -2791,6 +2808,34 @@ def readiness_gate_rows() -> None:
         missing == ["a", "b", "d", "e", "f"] and anonymous == [],
     )
 
+    # an answer that states its own lack (issue #884): the Readiness C line
+    # of issue 883 held prose that starts with the words no answer, the gate
+    # counted it as an answer, and a worker leg started on an open class.
+    # The words at the start of the answer read as no answer, like the
+    # seeded word of issue #566, and the words inside a longer answer keep
+    # the class answered. The D line proves that the not-applicable form
+    # with its answerer keeps its answered state beside the new rule
+    no_answer_body = (
+        "Readiness A: the reference is main.\n"
+        "Readiness B: the gate of the repository is the oracle.\n"
+        "Readiness C: no answer yet: the owner has not ruled\n"
+        "Readiness D: not applicable by jracon\n"
+        "Readiness E: the build rules of the repository hold.\n"
+        "Readiness F: the factory skill holds the loop contract.\n"
+    )
+    missing, anonymous = event_rules.readiness_report(no_answer_body)
+    check(
+        "an answer that starts with the words no answer counts as its own unanswered class",
+        missing == ["c"] and anonymous == [],
+    )
+    missing, anonymous = event_rules.readiness_report(
+        "Readiness B: the oracle is the test file, which needs no answer key\n"
+    )
+    check(
+        "the words no answer inside a longer answer keep the class answered",
+        missing == ["a", "c", "d", "e", "f"] and anonymous == [],
+    )
+
     parks = len(park_comments())
     loop_comment(113, "work it", delivery="rdy-5")
     check(
@@ -2828,6 +2873,19 @@ def readiness_gate_rows() -> None:
         and "115" in park_comments()[-1]
         and "C (basis)" in park_comments()[-1]
         and "F (loop contract)" in park_comments()[-1],
+    )
+
+    # the answer that states its own lack (issue #884) on the gate path: the
+    # leg does not start, the park names the class that holds the prose, and
+    # the not-applicable class with its answerer stays answered
+    loop_comment(116, "work it", delivery="rdy-8")
+    check(
+        "a park on an answer that states its own lack names the class",
+        events().get("rdy-8.json") is None
+        and len(park_comments()) == parks + 4
+        and "116" in park_comments()[-1]
+        and "C (basis)" in park_comments()[-1]
+        and "D (materials)" not in park_comments()[-1],
     )
 
     # the Refs keyword of a composition flow records the link the same way as a

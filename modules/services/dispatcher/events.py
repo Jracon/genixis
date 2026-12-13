@@ -149,6 +149,14 @@ READINESS_LINE = re.compile(
 # word names the seeded empty line of the protocol, so the gate reads the
 # form of that one word and no other content of an answer
 SEEDED_ANSWER = re.compile(r"^seeded$", re.IGNORECASE)
+# An answer that starts with the words no answer counts as no answer
+# (issue #884): the Readiness C line of issue 883 read "no answer yet: the
+# owner has not ruled", that prose states its own lack, and the gate counted
+# it as an answer, so a worker leg started on an issue whose brief held an
+# open class. The rule reads the start of the answer and no other place of
+# it, so prose that holds the words in another place keeps the class
+# answered
+NO_ANSWER = re.compile(r"^no[\s-]+answer\b", re.IGNORECASE)
 NOT_APPLICABLE = re.compile(r"^not[\s-]+applicable\b", re.IGNORECASE)
 ANSWERER = re.compile(r"\bby\s+(\S+)", re.IGNORECASE)
 READINESS_CLASSES = {
@@ -781,16 +789,18 @@ def readiness_report(body: str) -> tuple[list[str], list[str]]:
     """The unanswered classes of a brief, as (missing, anonymous). A class
     counts as answered when one line of the body names it with a non-empty
     answer. A whole answer of the word seeded counts as no answer, because
-    the word names the seeded empty line of the protocol (issue #566). The
-    first answered line of a class counts. An empty Readiness line holds no
-    match, so it counts as its own unanswered class, and it captures no
-    text of the line below it (issue #409). A not-applicable that names no
-    answerer counts as anonymous, because the record must hold who
-    dismissed the class (issue #356, L12).
+    the word names the seeded empty line of the protocol (issue #566). An
+    answer that starts with the words no answer counts as no answer,
+    because the prose states its own lack (issue #884). The first answered
+    line of a class counts. An empty Readiness line holds no match, so it
+    counts as its own unanswered class, and it captures no text of the line
+    below it (issue #409). A not-applicable that names no answerer counts
+    as anonymous, because the record must hold who dismissed the class
+    (issue #356, L12).
     """
     answered = {}
     for letter, value in READINESS_LINE.findall(body or ""):
-        if SEEDED_ANSWER.match(value):
+        if SEEDED_ANSWER.match(value) or NO_ANSWER.match(value):
             continue
         answered.setdefault(letter.lower(), value)
     missing = []
