@@ -79,6 +79,12 @@ The check of a restore reads the data as available and well-formed (docs/backups
 5. Set the git config key `forge.humanLabels` of the clone by hand. No step of a repository writes it, and the hook asks on every label edit without it (tea-wrapper.py).
 6. Commit the public key of the host under `.ssh/agenix/hosts/<host>.pub` when the host consumes system secrets (docs/secrets.md).
 
+## Point a Standalone Clone at the Commit Hook
+
+1. A clone of this repository that no project directory holds runs the commit-time subject check after one line: `git config core.hooksPath .forgejo/hooks`.
+2. The value is relative, so git resolves it against the root of each working tree: the clone and every worktree that you add beside it run the hook copy that their own tree tracks.
+3. The project tool writes the entry where the tree of the main checkout tracks the hook directory, at the clone, at the move of convert, and at every worktree claim, so a repository that tracks no hook of this forge keeps its own hooks (docs/project.md).
+
 ## Run a Produced Project
 
 1. A produced project, for example Minecraft_Recomposed, owns its git allow rules. A move of the rules needs its own issue in that repository; this repository holds no tracking entity for it (the audit record on issue 218, part 2, entry 8).

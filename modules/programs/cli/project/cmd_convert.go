@@ -68,6 +68,9 @@ func cmdConvert(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 		}
 	}
 	_ = gitBackend.ConfigUnset(mainDir, "project.convert")
+	// the repository now sits in a project directory, so its tracked hook
+	// belongs to the commit-time layer (issue 657)
+	setupHooksPath(mainDir)
 
 	// the caller's shell stays where it was, now inside main: the fish stub
 	// changes directory through the cd file

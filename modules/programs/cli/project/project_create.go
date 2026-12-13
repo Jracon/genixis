@@ -32,6 +32,7 @@ func createProject(dir string, stderr io.Writer) *toolError {
 				return wrapGeneral(fmt.Errorf("git %v: %v: %s", args, err, out))
 			}
 		}
+		setupHooksPath(mainDir)
 		return nil
 	case "", "n", "no":
 		return errNotFound("no project %s", dir)
@@ -46,6 +47,7 @@ func createProject(dir string, stderr io.Writer) *toolError {
 		_ = os.Remove(dir)
 		return wrapGeneral(err)
 	}
+	setupHooksPath(mainDir)
 	return nil
 }
 

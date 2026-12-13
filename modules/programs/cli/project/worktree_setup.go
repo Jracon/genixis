@@ -38,11 +38,44 @@ func envrcStateOf(dir string) envrcState {
 	return envrcBlocked
 }
 
+// hooksPathValue points a repository at its tracked commit-msg hook: the
+// one relative entry that git resolves against the root of each working
+// tree, so the main checkout and every worktree run the hook copy that
+// their own tree tracks, and a commit with a wrong subject fails at
+// commit time (issue 657)
+const hooksPathValue = ".forgejo/hooks"
+
+// treeTracksHook reports whether the tree at dir tracks the hook
+// directory. A repository that tracks no hook directory keeps the entry
+// unwritten, because the entry would silence the default hooks of that
+// repository in every worktree: git resolves core.hooksPath once per
+// repository, and a directory that no tree holds answers no hook. A
+// produced project owns its git rules and tracks no hook of this
+// repository (docs/runbook.md, Run a Produced Project)
+func treeTracksHook(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, hooksPathValue))
+	return err == nil && info.IsDir()
+}
+
+// setupHooksPath writes the hooksPath entry of the repository at mainDir,
+// only where the tree of the main checkout tracks the hook directory, so
+// the entry reaches no repository that owns its own git rules. A clone of
+// an older revision heals at its next worktree claim, after the tree
+// carries the directory
+func setupHooksPath(mainDir string) {
+	if !treeTracksHook(mainDir) {
+		return
+	}
+	_ = gitBackend.ConfigSet(mainDir, "core.hooksPath", hooksPathValue)
+}
+
 // setupWorktree finishes a new worktree the way every maker of one does: an
 // .envrc that matches main's is allowed, so the environment loads without a
-// manual `direnv allow`, and the include lists put their untracked files
-// into the tree (see includes.go).
+// manual `direnv allow`, the include lists put their untracked files
+// into the tree (see includes.go), and the repository points its hooks
+// at the tracked hook directory.
 func setupWorktree(mainDir, dir, tree string) {
+	setupHooksPath(mainDir)
 	// filesEqual already asks for both .envrc files: a worktree .envrc that
 	// matches main's can only be the same content. The allowed state of
 	// main's own .envrc carries over (a branch that edits .envrc still
