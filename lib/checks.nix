@@ -2234,7 +2234,8 @@ in
   # cases prove the range check: a commit with no subject fails the
   # pattern at the head of the range and on the base side of a range with
   # several commits, and a range with no commit passes (issues 442 and
-  # 445)
+  # 445). The subject mode of the commit-time layer holds the same teeth:
+  # one case per rule and the merge-word pass (issue 657)
   commit-subjects-fixture =
     check "commit-subjects-fixture"
       [
@@ -2319,6 +2320,40 @@ in
         # acceptance criterion 2)
         fixture
         bash "$script" main..HEAD
+
+        # the subject mode of the commit-time layer: one failing case
+        # asserts the message of its rule, the shape the range cases give
+        # the same rules (issue 657, plan item 1)
+        fails_subject_with() {
+          if bash "$script" --subject "$1" >"$TMPDIR/out" 2>&1; then
+            echo "FAIL the subject passed: $1" >&2
+            exit 1
+          fi
+          grep -qF "$2" "$TMPDIR/out"
+        }
+
+        # the length bar, fail edge: a subject of 73 characters
+        subject="fix: $(printf 'a%.0s' {1..68})"
+        test "''${#subject}" -eq 73
+        fails_subject_with "$subject" "subject is longer than 72 characters: $subject"
+
+        # the pattern: a subject outside the conventional form
+        fails_subject_with "no type and no colon in this subject" "subject does not follow conventional commits (see AGENTS.md, section COMMITS): no type and no colon in this subject"
+
+        # the period: a subject that ends with one
+        fails_subject_with "fix: this subject ends with a period." "subject ends with a period: fix: this subject ends with a period."
+
+        # the merge word: git writes the subject of a merge commit
+        # itself, so the commit-time layer exempts it (issue 657, plan
+        # item 1)
+        bash "$script" --subject "Merge branch 'side' into main"
+
+        # the merge-word guard: a subject that only starts with the
+        # letters of Merge stays a normal subject
+        fails_subject_with "merger of two branches stays a normal word" "subject does not follow conventional commits (see AGENTS.md, section COMMITS): merger of two branches stays a normal word"
+
+        # a valid subject passes
+        bash "$script" --subject "fix: a valid subject"
       '';
 
   # the scan set of the CVE report: a pinned image carries a digest or a
