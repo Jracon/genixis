@@ -16,12 +16,18 @@ forge.humanLabels and feeds the commands in CASES_NO_KEY, which must ask. The ca
 STUB_WHOAMI=broken, the cases in CASES_WHOAMI_LEGACY with STUB_WHOAMI=legacy, the cases in CASES_WHOAMI_STYLED with
 STUB_WHOAMI=styled, and the cases in CASES_WHOAMI_NOHASH with STUB_WHOAMI=nohash. The cases in SPAWN_CASES run with
 PROJECT_SPAWN_SESSION set, as `project spawn` sets it for its sessions. The cases in HEADLESS_CASES run with
-PROJECT_HEADLESS_SESSION set, as `project spawn --headless` sets it beside the first marker.
+PROJECT_HEADLESS_SESSION set, as `project spawn --headless` sets it beside the first marker. A second fixture,
+the directory cs, tracks the commit subject script of this repository, and the cases in COMMIT_CASES,
+COMMIT_HEADLESS_CASES, and COMMIT_WRAP_CASES prove the git commit verdict of issue 659 in it: the deny of a
+subject that breaks a rule, the allow of a conforming subject, and the standing answers of the forms with no
+message flag. The fixture of the plain cases tracks no script, and its git commit case there proves the
+no-opinion answer of a repository without one.
 """
 
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,6 +35,20 @@ import tempfile
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forge-hook.py")
 
 WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tea-wrapper.py")
+
+# the tracked script of the commit subject walk, copied into the cs fixture (issue 659)
+SCRIPT = os.path.normpath(
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "..",
+        "..",
+        "..",
+        "..",
+        ".forgejo",
+        "scripts",
+        "check-commit-subjects.sh",
+    )
+)
 
 # project spawn sets this in the settings env of its sessions (see project.nix)
 SPAWN_ENV = "PROJECT_SPAWN_SESSION"
@@ -454,6 +474,36 @@ PRODUCED_HEADLESS_CASES = [
     ("tea comments add 777 'report' --repo other/repo", "deny"),
 ]
 
+# (command, expected answer), each in the cs fixture, which tracks the commit subject script: the git
+# commit verdict of issue 659. The wrapper reads the first message value as the subject and runs the
+# script in its single-subject mode. The fixture of the plain cases tracks no script, and its standing
+# git commit case there proves the no-opinion answer of a repository without one
+COMMIT_CASES = [
+    # a subject that breaks a rule: deny, and the reason names the rule
+    ("git commit -m 'push the tea'", "deny"),
+    ("git commit -m 'feat: end the subject with a period.'", "deny"),
+    ("git commit -m '" + "feat: " + "a" * 67 + "'", "deny"),
+    # a subject that passes the walk: allow
+    ("git commit -m 'feat: add the git commit verdict'", "allow"),
+    ("git commit --message='fix: read the first message value'", "allow"),
+    ("git commit -am 'docs: name the new answers'", "allow"),
+    ("git commit --amend -m 'refactor: keep one walk'", "allow"),
+    # a form with no message flag: no answer, so the merge conclusion of the factory skill and an
+    # amend with no edit keep their standing path
+    ("git commit --no-edit", None),
+    ("git commit --amend --no-edit", None),
+    ("git commit", None),
+    # a shell variable in the call: ask, because the wrapper cannot read the subject
+    ("git commit -m '$MSG'", "ask"),
+    # a redirected commit keeps its standing answer, because the script sits in the working directory
+    ("git -C /elsewhere commit -m 'feat: x'", None),
+]
+
+# the ask of the commit verdict becomes a deny under the headless marker, like every ask
+COMMIT_HEADLESS_CASES = [
+    ("git commit -m '$MSG'", "deny"),
+]
+
 # the wrapper envelope of the route, judged in the produced-project fixture
 PRODUCED_WRAP_CASES = [
     (
@@ -471,6 +521,13 @@ PRODUCED_WRAP_CASES = [
         0,
         "allow",
     ),
+]
+
+# the wrapper envelope of the commit verdict, judged in the cs fixture
+COMMIT_WRAP_CASES = [
+    ("check-permissions -- git commit -m 'push the tea'", 7, "deny"),
+    ("check-permissions -- git commit -m 'feat: pass the walk'", 0, "allow"),
+    ("check-permissions -- git commit --no-edit", 0, None),
 ]
 
 # (command line of the wrapper, expected exit code, expected verdict in the envelope); each case runs
@@ -781,6 +838,15 @@ def main():
             "https://forgejo.example/jracon/Minecraft_Recomposed.git",
         )
         git(mc, "config", "project.defaultBranch", "main")
+        # the fixture of the git commit verdict: the repository tracks the commit
+        # subject script, so the wrapper runs it in its single-subject mode (issue 659)
+        cs = os.path.join(os.path.dirname(tmp), "cs")
+        os.mkdir(cs)
+        git(cs, "init", "-q", "-b", "main")
+        git(cs, "commit", "-q", "--allow-empty", "-m", "first")
+        scripts = os.path.join(cs, ".forgejo", "scripts")
+        os.makedirs(scripts)
+        shutil.copy(SCRIPT, os.path.join(scripts, "check-commit-subjects.sh"))
         git(tmp, "branch", "feat/x")
         git(tmp, "branch", "ui/nav")
         git(tmp, "config", "branch.ui/nav.projectBase", "ui/trunk")
@@ -851,6 +917,18 @@ def main():
                 failures += 1
         env.pop(SPAWN_ENV, None)
         env.pop(HEADLESS_ENV, None)
+        # the git commit verdict of issue 659, judged in the fixture that tracks the
+        # subject script
+        for command, expected in COMMIT_CASES:
+            if not check(cs, env, command, expected, " (commit subjects)"):
+                failures += 1
+        env[SPAWN_ENV] = "1"
+        env[HEADLESS_ENV] = "1"
+        for command, expected in COMMIT_HEADLESS_CASES:
+            if not check(cs, env, command, expected, " (commit subjects, headless)"):
+                failures += 1
+        env.pop(SPAWN_ENV, None)
+        env.pop(HEADLESS_ENV, None)
         # the wrapper cases need the labels key and the branch of the plain cases again
         git(tmp, "switch", "-q", "feat/x")
         git(tmp, "config", "forge.humanLabels", "status/verified")
@@ -866,6 +944,9 @@ def main():
                 failures += 1
         for command, expected, verdict in PRODUCED_WRAP_CASES:
             if not check_wrapper_envelope(mc, env, command, expected, verdict):
+                failures += 1
+        for command, expected, verdict in COMMIT_WRAP_CASES:
+            if not check_wrapper_envelope(cs, env, command, expected, verdict):
                 failures += 1
         other = subprocess.run(
             [sys.executable, HOOK],
@@ -890,9 +971,12 @@ def main():
         + len(HEADLESS_CASES)
         + len(PRODUCED_CASES)
         + len(PRODUCED_HEADLESS_CASES)
+        + len(COMMIT_CASES)
+        + len(COMMIT_HEADLESS_CASES)
         + len(WRAP_CASES)
         + len(WRAP_RUN_CASES)
         + len(PRODUCED_WRAP_CASES)
+        + len(COMMIT_WRAP_CASES)
         + 1
     )
     print(f"{total - failures} of {total} cases pass")
