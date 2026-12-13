@@ -341,21 +341,33 @@ func TestAddEmitsOneEnvelope(t *testing.T) {
 }
 
 // A claim points the repository at its tracked commit-msg hook with one
-// relative core.hooksPath entry, so the main checkout and every worktree
-// run the hook copy that their own tree tracks, and a clone of an older
-// revision heals at its next claim (issue 657)
+// relative core.hooksPath entry, but only where the tree of the main
+// checkout tracks the hook directory: a repository that tracks no hook
+// keeps its own hooks, and a produced project owns its git rules
+// (issue 657)
 func TestClaimPointsTheRepositoryAtTheTrackedHook(t *testing.T) {
 	s := newScratch(t)
 	// ConfigGet answers empty for an unset key, the seam the tool itself
 	// reads through
-	if got := gitBackend.ConfigGet(s.main, "core.hooksPath"); got != "" {
-		t.Fatalf("core.hooksPath before the claim = %q, want none", got)
-	}
+	// the scratch tracks no hook directory, so the claim writes no entry
 	if code, _, stderr := s.run("add", s.dir, "feat/x"); spec.ExitCode(code) != spec.Success {
 		t.Fatalf("add exit = %d: %s", code, stderr)
 	}
-	if got := gitBackend.ConfigGet(s.main, "core.hooksPath"); got != ".forgejo/hooks" {
-		t.Errorf("core.hooksPath after add = %q, want .forgejo/hooks", got)
+	if got := gitBackend.ConfigGet(s.main, "core.hooksPath"); got != "" {
+		t.Fatalf("core.hooksPath of a repository without the tracked directory = %q, want none", got)
+	}
+	// the tree of main now tracks the hook directory, so the claim of
+	// another branch writes the relative entry, and the worktree of
+	// feat/x resolves it against its own root
+	must(t, os.MkdirAll(filepath.Join(s.main, hooksPathValue), 0o755))
+	must(t, os.WriteFile(filepath.Join(s.main, hooksPathValue, "commit-msg"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	git(t, s.main, "add", ".forgejo/hooks/commit-msg")
+	git(t, s.main, "commit", "--quiet", "--message", "feat: track the commit hook")
+	if code, _, stderr := s.run("add", s.dir, "feat/y"); spec.ExitCode(code) != spec.Success {
+		t.Fatalf("second add exit = %d: %s", code, stderr)
+	}
+	if got2 := gitBackend.ConfigGet(s.main, "core.hooksPath"); got2 != ".forgejo/hooks" {
+		t.Errorf("core.hooksPath after the claim of a tree that tracks the hook = %q, want .forgejo/hooks", got2)
 	}
 }
 

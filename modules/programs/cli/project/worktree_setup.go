@@ -45,11 +45,27 @@ func envrcStateOf(dir string) envrcState {
 // commit time (issue 657)
 const hooksPathValue = ".forgejo/hooks"
 
-// setupHooksPath writes the hooksPath entry of the repository at mainDir.
-// The write is unconditional, so a clone of an older revision heals at
-// its next worktree claim. The tracked hook of the flake of this
-// repository is the first user of the entry
+// treeTracksHook reports whether the tree at dir tracks the hook
+// directory. A repository that tracks no hook directory keeps the entry
+// unwritten, because the entry would silence the default hooks of that
+// repository in every worktree: git resolves core.hooksPath once per
+// repository, and a directory that no tree holds answers no hook. A
+// produced project owns its git rules and tracks no hook of this
+// repository (docs/runbook.md, Run a Produced Project)
+func treeTracksHook(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, hooksPathValue))
+	return err == nil && info.IsDir()
+}
+
+// setupHooksPath writes the hooksPath entry of the repository at mainDir,
+// only where the tree of the main checkout tracks the hook directory, so
+// the entry reaches no repository that owns its own git rules. A clone of
+// an older revision heals at its next worktree claim, after the tree
+// carries the directory
 func setupHooksPath(mainDir string) {
+	if !treeTracksHook(mainDir) {
+		return
+	}
 	_ = gitBackend.ConfigSet(mainDir, "core.hooksPath", hooksPathValue)
 }
 

@@ -83,7 +83,7 @@ The check of a restore reads the data as available and well-formed (docs/backups
 
 1. A clone of this repository that no project directory holds runs the commit-time subject check after one line: `git config core.hooksPath .forgejo/hooks`.
 2. The value is relative, so git resolves it against the root of each working tree: the clone and every worktree that you add beside it run the hook copy that their own tree tracks.
-3. The project tool writes the line for every checkout and worktree that it manages, and `convert` writes it at the move (docs/project.md).
+3. The project tool writes the entry where the tree of the main checkout tracks the hook directory, at the clone, at the move of convert, and at every worktree claim, so a repository that tracks no hook of this forge keeps its own hooks (docs/project.md).
 
 ## Run a Produced Project
 
