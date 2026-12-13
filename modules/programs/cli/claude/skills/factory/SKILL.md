@@ -50,7 +50,7 @@ gate is `docs/adr/watched-start-runs-no-readiness-gate.md`.
 The final comment of a leg can wake one other leg (issue #525). The word `/wake`
 as the first word of the final comment of a leg wakes the continuation that the
 dispatcher derives from the entity. Write the word only in two shapes: a reviewer
-verdict with blocking findings wakes the worker continuation of that pull
+verdict in `CHANGES` wakes the worker continuation of that pull
 request, and the final comment of a worker or nudge leg wakes the issue that a
 `Refs` keyword of the pull request of its branch names. The wake carries no
 payload and names no target. The loop bounds the agent wakes of one entity pair,
@@ -456,7 +456,8 @@ the issue of its branch, a plain comment of a person on an entity that holds the
 verdict on the pull request. A plain comment starts nothing else. Your branch is
 the branch
 of that pull request. Your entity is the pull request. Address the blocking
-findings by name, or address the red gate. Bring the branch of the pull request
+findings by name, or address the red gate. Land the fix of each absorbed
+finding as its own commit. Bring the branch of the pull request
 level with the serving trunk, with step 4 of the worker role. A catch-up merge
 that a closing comment names as a blocked step is a blocking finding: address it by
 name. Push the branch. Never open a second pull request for the branch. Write the
@@ -464,7 +465,8 @@ report label `status/needs-review` on the issue of the branch with
 `tea issues edit <n> --add-labels status/needs-review`. Before
 a final comment that begins with `/wake`, post the context comment of step 8
 of the worker role. Comment on
-the pull request. Begin the final comment with `/wake` only when the pull request
+the pull request, and name each absorbed finding in the final comment. Begin
+the final comment with `/wake` only when the pull request
 names the next issue of the flow with a `Refs` keyword and that issue must run
 next. Stop after this comment.
 
@@ -534,19 +536,31 @@ decoration in parentheses, a colon, and the finding. One example line is:
 A blocking finding carries one disposition before the owner merges: fixed on the
 branch, rejected with a reason, or a tracker issue that exists and is open. A
 blocking finding with no disposition keeps the verdict at `CHANGES`. A
-non-blocking finding needs no disposition. A rejection is valid only when no
-defect survives the merge: the finding is a misread, a duplicate, or a declined
-preference. The verdict states which one holds.
+non-blocking finding needs no disposition, with one exception. A rejection is
+valid only when no defect survives the merge: the finding is a misread, a
+duplicate, or a declined preference. The verdict states which one holds.
+
+A trivial non-blocking finding takes the fix-on-branch disposition (issue 891).
+Trivial names its bound: the fix is a bounded comment-only or docs-only edit.
+The verdict names this disposition on the line of the finding. The verdict goes
+out as `CHANGES`. The reviewer opens no tracker issue for the finding. The
+worker continuation of the verdict lands the fix on the branch as its own
+commit. A finding with this disposition is an absorbed finding.
 
 Open one tracker issue for each finding that names a defect which survives the
-merge. The decoration of the finding, blocking or non-blocking, does not change
-this duty. Open each issue in the same verdict pass. Write the six lines into
-the body of each issue that you open, filled or seeded (see The readiness
-protocol and The quotes of a filed issue). The issue body names the source pull
-request, the finding, and the acceptance criteria. The verdict cites each issue number.
+fixed branch. The fixed branch is the branch after each fix-on-branch
+disposition lands. The decoration of the finding, blocking or non-blocking,
+does not change this duty. Open each issue in the same verdict pass.
 
-A nudge leg addresses the blocking findings by name, so the blocking decoration
-also drives the nudge path.
+Write the six lines into the body of each issue that you open, filled or seeded
+(see The readiness protocol and The quotes of a filed issue). The issue body
+names the source pull request, the finding, and the acceptance criteria. The
+verdict cites each issue number.
+
+A nudge leg addresses the blocking findings by name, and it lands the fix of
+each absorbed finding as its own commit. The blocking decoration and the
+fix-on-branch disposition drive the nudge path. The final comment of the
+continuation names each absorbed finding.
 
 `APPROVED` means: the gate is green, the brief holds, and no finding blocks the merge.
 `CHANGES` means: anything else. The owner merges into the protected branches. A reviewer
