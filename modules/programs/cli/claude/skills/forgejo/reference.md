@@ -8,8 +8,8 @@ names your command before you run it.
 
 The hook is `forge-hook.py`. The policy lives in `tea-wrapper.py`, and the hook delegates each plain `tea`, `gh`, and
 `git push` command to the wrapper under a 60-second bound. When the wrapper crashes or times out, the hook gives no
-answer, and the permission rules decide. A person at a terminal runs the same policy under the name `tea-wrapper`
-(docs/runbook.md). The hook gives one of four answers:
+answer, and the permission rules decide. A person at a terminal runs the same policy under the name `tea-wrapper`.
+The hook gives one of four answers:
 
 1. Allow: the command runs with no prompt.
 2. Ask: the command stops at a permission prompt.
