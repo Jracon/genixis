@@ -83,7 +83,7 @@ The settings bytes are a frozen consumer contract. `settings.Build` renders them
 
 ### Outside ties
 
-1. The fish stub: `programs.fish.functions.project` wraps `command project` with the cd stub (modules/programs/cli/project.nix). The stub reads the path from `PROJECT_CD_FILE` after the binary ends (lib/project-cd.nix). `writeCDFile` writes that file, and `close` and `convert` reach it (helpers.go, writeCDFile; cmd_close.go, cmdClose; cmd_convert.go, cmdConvert).
+1. The fish stub: `programs.fish.functions.project` wraps `command project` with the cd stub (modules/programs/cli/project.nix). The stub reads the path from `PROJECT_CD_FILE` after the binary ends (lib/project-cd.nix). `writeCDFile` writes that file, and `close`, `convert`, and the `ide` build reach it (helpers.go, writeCDFile; cmd_close.go, cmdClose; cmd_convert.go, cmdConvert; cmd_ide.go, ideBuild, in the lone-pane case).
 2. The completion file: `fish/completions/project.fish` names the subcommands and forwards the command line to the binary (modules/programs/cli/project.nix). The hidden word `__complete` answers with the completion lines (cmd_complete.go, cmdComplete).
 3. The forge hook reads the session markers that `settings.SpawnMarkers` writes: `PROJECT_SPAWN_SESSION` keeps a spawned session to one plain command per call, and `PROJECT_HEADLESS_SESSION` turns each ask into a deny (modules/programs/cli/claude/forge-hook.py, SPAWN_ENV and HEADLESS_ENV).
 4. The dispatcher reads the envelope of a spawn, its exit code, and the session id (modules/services/dispatcher/README.md). Exit codes 11 and 12 tell the caller to retry (spec.go, Retryable). The end-to-end view of the loop lives in docs/services.md.
