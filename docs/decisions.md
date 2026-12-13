@@ -64,6 +64,7 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-12-11 - overlay-tier-per-leg: The overlay tier bounds the writes of each leg
 - 2026-12-11 - layer-tree-outside-the-cache-carve-out: The layer tree sits outside the cache carve-out
 - 2026-12-11 - known-hosts-pin-of-the-transport: The known-hosts pin of the leg transport rides a read-only bind
+- 2026-12-12 - trivial-finding-fixes-on-branch: A trivial non-blocking finding takes the fix-on-branch disposition
 
 ## Rejected
 

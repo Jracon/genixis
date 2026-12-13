@@ -908,6 +908,8 @@ def nudge_prompt(
         + source
         + resumed
         + "Follow the factory skill, role worker. Address the blocking findings by name. "
+        "Land the fix of each absorbed finding as its own commit. "
+        "Name each absorbed finding in the final comment. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         + commit_sentences()
