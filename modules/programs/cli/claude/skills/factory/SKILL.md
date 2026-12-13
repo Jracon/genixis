@@ -335,8 +335,14 @@ branch of the project, or the trunk that your brief names when it differs.
 1. Read the entity: the payload of your prompt when it carries one, else the issue
    and every comment with `tea issues N --comments`. Read the `AGENTS.md`
    of the project before you change anything.
-2. Work the issue on your branch. Make one topic per commit. Follow Conventional
-   Commits. Run `nix fmt` before each commit, when the project is a Nix flake.
+2. Work the issue on your branch. Before you write code in a surface, name
+   the adopted standard of that surface. The standards register of the
+   repository holds the adopted standards. The docs tree of the repository
+   names the register. When a surface holds no adopted standard, park on the
+   question. Name the surface and the missing standard in the park. Point the
+   park at the candidate list of issue #676. Make one topic per commit. Follow
+   Conventional Commits. Run `nix fmt` before each commit, when the project is
+   a Nix flake.
    When the formatter reshapes lines that a commit adds, its tree fails a gate
    check, and the reshaped lines land in a later commit. No allowed command
    rewrites a commit below the head of a pushed branch. The repair for a pushed
