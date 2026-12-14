@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"genixis/project/internal/shell"
 )
 
 // The windows of issue #101, one per user and host: the pure finders read
@@ -192,6 +194,10 @@ func TestRemoteHomeCommand(t *testing.T) {
 // as the form of no forward, or a new tab drifts from its home tab. The
 // loop pieces of the pane script ride the same rule (issue #882): a tab of
 // the key and a tab of the tool must offer the same re-establish state.
+// The quoted words of the script ride the same rule too (issue #929): the
+// marker check of the config admits a window title that holds a quote
+// byte, and the config must quote the target and the command the way the
+// tool quotes them, or the local sh reads a broken or an injected line.
 // The Nix build of this check ships the Go module alone, so the probe skips
 // where the file is not beside it. A run from a checkout holds both halves.
 func TestRemoteHomeCommandAgreesWithWeztermConfig(t *testing.T) {
@@ -207,6 +213,37 @@ func TestRemoteHomeCommandAgreesWithWeztermConfig(t *testing.T) {
 	}
 	if !strings.Contains(string(src), sshTabLoopTail) {
 		t.Errorf("wezterm.nix does not hold the tail of the ssh tab loop word for word: %s", sshTabLoopTail)
+	}
+	// the gsub of the copy substitutes the escaped form of one quote byte:
+	// the close-escape-open idiom that shell.Quote writes for an embedded
+	// quote byte, without the wrapping quotes of the whole word. The nix
+	// string of the config escapes the closing pair of that idiom with one
+	// more quote byte, so the file holds the pair as three.
+	quoteEscape := strings.TrimSuffix(strings.TrimPrefix(shell.Quote(`'`), `'`), `'`)
+	if !strings.Contains(string(src), `.. [[ -t ]] .. shQuote(target) ..`) {
+		t.Errorf("wezterm.nix does not quote the target of the new-tab key: %s", quoteEscape)
+	}
+	if !strings.Contains(string(src), `.. shQuote(remoteHomeCommand) .. sshTabLoopTail`) {
+		t.Errorf("wezterm.nix does not quote the remote home command of the new-tab key")
+	}
+	if !strings.Contains(string(src), `string.gsub(word, [[']], [[`+quoteEscape+`']])`) {
+		t.Errorf("wezterm.nix does not escape a quote byte the way shell.Quote does: %s", quoteEscape)
+	}
+	// a window title with a quote byte: the pane script of the key holds the
+	// title as one word. The probe builds the script from the pinned pieces
+	// the way the config builds it, and sh -n reads the script and runs none
+	// of it.
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skipf("sh is not on PATH: %v", err)
+	}
+	target := `dev'@services`
+	script := sshTabLoopHead + ` -t ` + shell.Quote(target) + ` -- ` + shell.Quote(remoteHomeCommand(nil)) + sshTabLoopTail
+	path := filepath.Join(t.TempDir(), "pane-script")
+	if err := os.WriteFile(path, []byte(script+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("sh", "-n", path).CombinedOutput(); err != nil {
+		t.Errorf("sh -n rejects the pane script of a title with a quote byte %q: %v: %s", script, err, out)
 	}
 }
 
