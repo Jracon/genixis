@@ -378,8 +378,15 @@ in
   # loads it behind the machine-local read of lib/read-local.nix, so the
   # darwin tree is the deterministic source. The materialized copy of the
   # string carries the bytes that the GUI reads, and the probe is the
-  # luajit loadfile call, the parser of the GUI process: it compiles the
-  # chunk and runs nothing, so the row gates the parse alone. The drift
+  # luajit loadfile call: it compiles the chunk and runs nothing, so the
+  # row gates the parse alone. The probe is not the parser that the GUI
+  # runs: the GUI process of wezterm embeds Lua 5.4, and luajit holds the
+  # 5.1 dialect. The binary of the wezterm package of nixpkgs carries the
+  # evidence: a byte scan answers Lua 5.4 and no LuaJIT row. The grammar
+  # of the config sits in the core that the two dialects share, and a
+  # construct of the 5.4 dialect that luajit rejects reddens the gate in
+  # the fail-safe direction: the gate refuses a config that the GUI
+  # would run. The drift
   # fixture proves the teeth, the pattern of the format rows: a copy of
   # the materialized lua that lost one closing bracket of the long
   # string separator of the pane script of the new-tab key fails the
