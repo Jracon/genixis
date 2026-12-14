@@ -102,9 +102,10 @@ Use `project add` only to make a worktree without a session, for example in a sc
 
 ## Scratch directory
 
-Every worktree has a directory `.scratch/` at its root. The global git ignore file of this machine lists the name, so
-no commit sees the directory. Use it for files that no commit must see: a body file for `tea` with
-`--description-file <path>`, the output of a test, or a throwaway script.
+Every worktree has a directory `.scratch/` at its root. The commands `project add`, `project open`, and `project
+spawn` create the directory with its `.gitignore` when they make or open a checkout, `main/` included. The global git
+ignore file of this machine lists the name, so no commit sees the directory. Use it for files that no commit must
+see: a body file for `tea` with `--description-file <path>`, the output of a test, or a throwaway script.
 
 Two limits apply:
 
