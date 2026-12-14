@@ -168,8 +168,8 @@ in
   # type-checks the same corpus as the ruff rows, with the checking
   # level and the python version pinned in lib/pyrightconfig.json, the
   # pattern of lib/statix.toml. The level is standard, the ruling of
-  # the owner on issue 676, and the corpus carries the annotations
-  # that hold the level at zero errors (issue 711). The devShell and
+  # the owner on issue 676, and the checker answers zero errors on
+  # the corpus (issue 711). The devShell and
   # the nvim language server carry the same checker, so the editor
   # and the gate use one tool and a finding shows in both
   basedpyright = check "basedpyright" [ pkgs.basedpyright ] ''
