@@ -364,6 +364,52 @@ in
         done < <(find "${luaTree}" -name '*.lua')
       '';
 
+  # the parse gate of the evaluated lua of the wezterm config (issue 942):
+  # the lua of the module rides inside a nix indented string, so the file
+  # holds nix-escaped bytes where the evaluated lua reads other bytes, and
+  # every other row reads the raw file: the copy test of the project tool
+  # pins substrings of the nix source, and the luacheck and stylua rows
+  # cover the lua tree of the editor alone. A syntax error inside the
+  # embedded lua that changes no pinned substring passed every automated
+  # check of the repository and surfaced only in the live GUI at reload.
+  # The check reads the evaluated extraConfig of the wezterm module from
+  # the darwin configuration, because the darwin host loads the gui module
+  # set on every machine and each NixOS host and each standalone home
+  # loads it behind the machine-local read of lib/read-local.nix, so the
+  # darwin tree is the deterministic source. The materialized copy of the
+  # string carries the bytes that the GUI reads, and the probe is the
+  # luajit loadfile call, the parser of the GUI process: it compiles the
+  # chunk and runs nothing, so the row gates the parse alone. The drift
+  # fixture proves the teeth, the pattern of the format rows: a copy of
+  # the materialized lua that lost one closing bracket of the long
+  # string separator of the pane script of the new-tab key fails the
+  # probe, because that bracket is the last long-string closer of the
+  # file, so the broken copy ends inside an unfinished long string. The
+  # break changes no pinned substring of the copy test
+  wezterm-lua =
+    let
+      extraConfig =
+        self.darwinConfigurations.m2pro-mbp.config.home-manager.users.jademeskill.programs.wezterm.extraConfig;
+      luaConfig = pkgs.writeText "wezterm.lua" extraConfig;
+    in
+    check "wezterm-lua"
+      [
+        pkgs.gnused
+        pkgs.luajit
+      ]
+      ''
+        set -eu
+        if ! luajit -e "local chunk, err = loadfile([[${luaConfig}]]); if not chunk then error(err, 0) end"; then
+          echo "FAIL the evaluated lua of the wezterm config does not parse" >&2
+          exit 1
+        fi
+        sed -e 's/\[\[ -- \]\]/[[ -- ]/' ${luaConfig} >"$TMPDIR/broken.lua"
+        if luajit -e "local chunk, err = loadfile([[$TMPDIR/broken.lua]]); if not chunk then error(err, 0) end"; then
+          echo "FAIL self-test: the load probe passed a broken copy of the lua" >&2
+          exit 1
+        fi
+      '';
+
   # the documentation sweep of the gate: cited paths must resolve, the
   # files must be listed in AGENTS.md, every record file must sit in the
   # register index, and the two writing rules hold
