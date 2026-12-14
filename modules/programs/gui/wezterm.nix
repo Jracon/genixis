@@ -107,10 +107,22 @@ in
             -- this machine ends at a prompt that one Enter re-establishes. The
             -- two fixed pieces are the same bytes the tool builds
             -- (sshTabLoopHead and sshTabLoopTail, wezterm.go), the target and
-            -- the command ride them in single quotes the way the tool quotes
-            -- its words, and a test of the tool holds the copies together.
+            -- the command ride them as one word of shQuote each, in the
+            -- quoting of the tool (shell.Quote, wezterm.go), and a test of
+            -- the tool holds the copies together.
             local sshTabLoopHead = [[while :; do ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3]]
             local sshTabLoopTail = [[ && exit; printf '\nssh ended; press Enter to reconnect, or Ctrl+D to close.\n'; read -r x || exit; done]]
+            -- shQuote writes one word of the pane script the way shell.Quote
+            -- of the tool writes it (wezterm.go): single quotes around the
+            -- word, and a quote byte of the word closed, escaped, and opened
+            -- again. The marker check admits a window title that holds a
+            -- quote byte (issue #929), and the sh of the pane reads the
+            -- quoted word of such a title as one literal word. The nix string
+            -- around this lua escapes the closing pair of the escaped form
+            -- with a third quote byte, so the lua reads the pair as two.
+            local function shQuote(word)
+              return [[']] .. string.gsub(word, [[']], [['\''']]) .. [[']]
+            end
             local function newTabAction()
               return wezterm.action_callback(function(window, pane)
                 -- the title of the window is computed and written back (issue
@@ -126,7 +138,7 @@ in
                     args = {
                       "sh",
                       "-c",
-                      sshTabLoopHead .. [[ -t ']] .. target .. [[' -- ']] .. remoteHomeCommand .. [[']] .. sshTabLoopTail,
+                      sshTabLoopHead .. [[ -t ]] .. shQuote(target) .. [[ -- ]] .. shQuote(remoteHomeCommand) .. sshTabLoopTail,
                     },
                   },
                   pane
