@@ -884,10 +884,11 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the fifteen fixtures over every
-  # generated pair, and the attribute lookup of the unit files fails the
-  # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Fifteen fixtures prove the teeth: a symbolic
+  # regex. The gate runs the guards and every fixture of the pairGate block
+  # over every generated pair, and the attribute lookup of the unit files
+  # fails the evaluation when the tier drops a pair of the list, so the
+  # coverage of the list is by construction. The fixtures of the pairGate
+  # block prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
   # bound, a leg unit with MemoryMax at infinity (the live state of the
@@ -896,7 +897,8 @@ in
   # that binds the whole layer tree instead of the layer of its own leg,
   # a leg unit that binds the whole cache tree again, a leg unit without
   # one named cache of the carve-out, a leg unit that binds no model
-  # cache of qmd, a leg unit that binds no known-hosts pin, a leg unit
+  # cache of qmd, a leg unit that drops one named cache from ReadWritePaths
+  # alone (issue 938), a leg unit that binds no known-hosts pin, a leg unit
   # that carries
   # the Service-section X- lines back after the bisection of issue 886,
   # and a leg unit without its start sitter (issue 893)
@@ -1044,6 +1046,15 @@ in
             echo "FAIL self-test: the probe passed a leg unit that binds no model cache of qmd (${inst.name})" >&2
             exit 1
           fi
+          # the fixture of the per-set cache bound of issue 938: the
+          # go build cache gone from ReadWritePaths alone, so the
+          # cache stays read-only inside the leg although BindPaths
+          # still names it, and the probe must fail on the rewrite
+          sed -e '/^ReadWritePaths=/s|[^ ]*/\.cache/go-build||' ${units.legUnit} >"$TMPDIR/${inst.name}-rwcacheless.service"
+          if probe "$TMPDIR/${inst.name}-rwcacheless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that drops the go build cache from ReadWritePaths alone (${inst.name})" >&2
+            exit 1
+          fi
           # the fixture of the known-hosts pin (issue 805): the read-only
           # binds of the unit name a path that the dispatcher names no
           # more, so the probe must fail on the rewrite
@@ -1162,14 +1173,21 @@ in
                   )
           # the cache bound of issue 867: the whole-tree bind carried every
           # cache of every leg into every unit, and the carve-out names each
-          # cache that a tool of a leg writes instead. The suffix set and
-          # the list of the tier (modules/services/sandbox-tier.nix,
-          # legCacheCarveOut) agree exactly in both directions, so a cache
-          # added to the tier without the gate, a cache dropped from either
-          # side, and the whole tree back in a writable set each redden the
-          # gate before a rebuild ships them. The read-only set names the
-          # model cache of qmd alone, the one cache below the tree that a
-          # tool of a leg reads and no tool of a leg writes
+          # cache that a tool of a leg writes instead. The guard reads each
+          # writable set alone, the pattern of the layer bind above. The
+          # tier splices one list into both directives. An edit that drops
+          # a cache from one directive alone leaves the cache read-only
+          # inside the leg under ProtectSystem=strict. The gate commands
+          # of the next leg then fail at use (issue 938). The
+          # suffix set and the list of the tier
+          # (modules/services/sandbox-tier.nix, legCacheCarveOut) agree
+          # exactly in both directions, so a cache added to the tier
+          # without the gate, a cache dropped from either side, a cache
+          # dropped from one writable set alone, and the whole tree back in
+          # a writable set each redden the gate before a rebuild ships
+          # them. The read-only set names the model cache of qmd alone, the
+          # one cache below the tree that a tool of a leg reads and no tool
+          # of a leg writes
           cache_suffixes = (
               "/.cache/go",
               "/.cache/go-build",
@@ -1178,30 +1196,32 @@ in
               "/.cache/treefmt",
               "/.cache/claude-cli-nodejs",
           )
-          writable = [
-              token
-              for name in ("BindPaths=", "ReadWritePaths=")
-              for line in unit.splitlines()
-              if line.startswith(name)
-              for token in line.partition("=")[2].split()
-          ]
-          cache_tokens = [
-              token.lstrip("-") for token in writable if "/.cache" in token
-          ]
-          for token in cache_tokens:
-              if token.endswith("/.cache") or not any(
-                  token.endswith(suffix) for suffix in cache_suffixes
-              ):
-                  sys.exit(
-                      "the leg unit names the cache path "
-                      + token
-                      + " outside the enumeration of issue 867"
-                  )
-          for suffix in cache_suffixes:
-              if not any(token.endswith(suffix) for token in cache_tokens):
-                  sys.exit(
-                      "the leg unit names no cache " + suffix + " of the carve-out"
-                  )
+          for name in ("BindPaths=", "ReadWritePaths="):
+              cache_tokens = [
+                  token.lstrip("-")
+                  for line in unit.splitlines()
+                  if line.startswith(name)
+                  for token in line.partition("=")[2].split()
+                  if "/.cache" in token
+              ]
+              for token in cache_tokens:
+                  if token.endswith("/.cache") or not any(
+                      token.endswith(suffix) for suffix in cache_suffixes
+                  ):
+                      sys.exit(
+                          "the leg unit names the cache path "
+                          + token
+                          + " outside the enumeration of issue 867 in "
+                          + name
+                      )
+              for suffix in cache_suffixes:
+                  if not any(token.endswith(suffix) for token in cache_tokens):
+                      sys.exit(
+                          "the leg unit names no cache "
+                          + suffix
+                          + " of the carve-out in "
+                          + name
+                      )
           read_only = [
               token.lstrip("-")
               for line in unit.splitlines()
