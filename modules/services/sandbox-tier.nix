@@ -209,7 +209,8 @@ let
   # answer through the proxy only (the raw egress is closed by the IP
   # firewall of the system manager), and GOPATH and CARGO_HOME, which move
   # the module cache of the go gate and the home of cargo into the writable
-  # cache tree, because the home of dev is read-only inside a leg and both
+  # binds of the cache carve-out (legCacheCarveOut below), because the home
+  # of dev is read-only inside a leg and both
   # toolchains write their caches under it by default, so the per-leg state
   # of a branch holds its harness data alone and the backup member of the
   # leg state stays small (docs/backups.md). The variables carry both cases,
@@ -306,6 +307,46 @@ let
     MemoryMax = "128M";
   };
 
+  # the cache carve-out of the leg template (issue 867): one entry per
+  # cache below the cache tree of the home that a tool of a leg writes,
+  # bound one directory each in the place of the bind of the whole tree,
+  # which carried every cache of every leg into every unit read-write. The
+  # enumeration named each entry with a probe run inside a leg and quoted
+  # it on the issue: the eval, fetcher, and binary caches of the nix CLI
+  # below nix, the eval cache of the treefmt formatter behind nix fmt below
+  # treefmt (the formatter of the flake is nixfmt-tree, flake.nix), the go
+  # build cache below go-build, the go module cache below go (the GOPATH of
+  # proxyEnvironment, bound from the first directory that a session outside
+  # the tier creates), the cargo home below cargo (the CARGO_HOME of
+  # proxyEnvironment, which the cargo gates of the produced project fill
+  # through the two registry hosts of the proxy allowlist), and the
+  # per-worktree caches of the harness below claude-cli-nodejs. Every entry
+  # carries the minus prefix, because a host holds none of the directories
+  # before its first tool run outside the tier, and a hard bind would stop
+  # every leg unit at its start. The bound caches stay shared between the
+  # legs of every project by design, one copy per host, and the record of
+  # the register names the residual channel and the caches that no tool of
+  # a leg writes (docs/adr/cache-carve-out-names-tool-caches.md). The
+  # leg-units gate and the cache-bound control of the probe harness guard
+  # the names (lib/checks.nix,
+  # modules/services/dispatcher/sandbox-probe.py)
+  legCacheCarveOut = [
+    "-${devHome}/.cache/go"
+    "-${devHome}/.cache/go-build"
+    "-${devHome}/.cache/cargo"
+    "-${devHome}/.cache/nix"
+    "-${devHome}/.cache/treefmt"
+    "-${devHome}/.cache/claude-cli-nodejs"
+  ];
+
+  # the read side of the cache tree (issue 867): qmd keeps its three ggml
+  # models below qmd/models, and the query commands of the search tools of
+  # a leg read them, so the read-only bind keeps that tool working while
+  # no leg writes the tree. The minus prefix keeps a host startable before
+  # the owner installs the models, and the cache-bound control of the probe
+  # harness quotes the bind
+  legCacheReadBind = [ "-${devHome}/.cache/qmd" ];
+
   # the writable and read-only file-system entries of the leg template of
   # one instance. The per-leg daemon socket entry mounts the socket
   # directory of the leg state over the hardcoded daemon root of the
@@ -315,15 +356,16 @@ let
   # the rest of /tmp stays private (issue 633). The per-leg layer entry
   # (issue 866) binds the layer directory of the unit's own leg alone, so
   # the overlay mount lines resolve their upperdir and workdir and no leg
-  # reaches the layer of another leg: the cache carve-out beside it stays
-  # whole, because it serves the toolchain caches of every leg
-  # (docs/services.md), and the layer tree no longer sits inside it. The
-  # layer entry of ReadWritePaths carries the minus prefix, because the
-  # bind alone names the writable surface, the dispatcher prepares the
-  # directory before the unit starts, and a start that names no layer
-  # fails closed at the mount lines. systemd applies the bind entries
-  # after the private tmp is set up, the way the plan token bind lands
-  # over the home that ProtectHome=tmpfs hides
+  # reaches the layer of another leg: the layer tree sits outside the
+  # cache carve-out, and the carve-out names the caches that the tools of
+  # the leg write instead of the whole cache tree (issue 867,
+  # legCacheCarveOut and legCacheReadBind above). The layer entry of
+  # ReadWritePaths carries the minus prefix, because the bind alone names
+  # the writable surface, the dispatcher prepares the directory before the
+  # unit starts, and a start that names no layer fails closed at the mount
+  # lines. systemd applies the bind entries after the private tmp is set
+  # up, the way the plan token bind lands over the home that
+  # ProtectHome=tmpfs hides
   legBinds =
     inst:
     let
@@ -332,7 +374,9 @@ let
     {
       BindPaths = [
         root
-        "${devHome}/.cache"
+      ]
+      ++ legCacheCarveOut
+      ++ [
         "${devHome}/.local/share/direnv"
         "-${tmuxSocketDir}"
         nixDaemonSocket
@@ -341,7 +385,9 @@ let
       ];
       ReadWritePaths = [
         root
-        "${devHome}/.cache"
+      ]
+      ++ legCacheCarveOut
+      ++ [
         "${devHome}/.local/share/direnv"
         "-${tmuxSocketDir}"
         nixDaemonSocket
@@ -353,7 +399,8 @@ let
         "-${planToken}"
         "${devHome}/.config/tea"
         forgeKnownHosts
-      ];
+      ]
+      ++ legCacheReadBind;
     };
 
   # the start sitter of the leg template (issue 893): one plain control

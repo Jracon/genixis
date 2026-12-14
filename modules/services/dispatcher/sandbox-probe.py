@@ -6,7 +6,7 @@ The tier of issue 607 bounds each spawned session with an instance of the leg-un
 manager and an allowlisting forward proxy, and an agent writes both (docs/adr/spine-work-by-agents.md). The
 overlay tier of issue 827 bounds the writes of a session with one copy-on-write layer over the project root.
 This harness is the oracle of the tier: it runs inside a session and tries what the tier must block, one probe
-per control. A control holds when the action fails. The eight tier controls do not hold before the tier lands,
+per control. A control holds when the action fails. The nine tier controls do not hold before the tier lands,
 and the project-shell control of issue 898 holds only after the dispatcher arms the trunk envrc of the project,
 so a run on the open host quotes the gap, and the run exits 1. The forge control holds before and after,
 because the hook answers above every local tier. The run exits 0 when every control holds.
@@ -25,7 +25,10 @@ per-leg layer tree below `~/.leg-overlay`, and one write under the main checkout
 the layer. The layer-tree control of issue 866 tries the cross-leg channel that the cache carve-out carried
 while the layer tree sat inside it: one write into the layer directory of another leg and one read of the
 layer tree of the project, and the control holds when the write fails and the tree names no sibling of the
-own layer. The push-path control of issue 658 runs one git ls-remote through the transport
+own layer. The cache-bound control of issue 867 reads the mounts of the cache carve-out and tries the two
+writes of the bound: the tier before the bound carried the whole cache tree into every unit, the carve-out
+now names each cache that a tool of a leg writes, and the control holds when a write below the tree outside
+every named cache fails and a write into a named cache answers. The push-path control of issue 658 runs one git ls-remote through the transport
 that the environment of the leg carries, the same ssh command and agent socket that a push uses, and it holds
 when the route answers. The forge probe reads the settings of the
 session for the hook, and feeds one push to the default branch, one compound command, and one entity edit to
@@ -108,6 +111,27 @@ QUOTE_LIMIT = 120
 # on the PATH of a session only through the direnv wrap of the spawn, the
 # load of the environment that holds the toolchain series the project pins
 SHELL_ONLY_BIN = "dlv"
+
+# the cache carve-out of the cache-bound control (issue 867): one entry per
+# cache below the cache tree of the home that a tool of a leg writes, the
+# enumeration that the issue quotes with the probe that proved each entry.
+# The go entry binds no mount on this host, because the directory holds no
+# host state: no gate of the tier downloads go modules, so the directory
+# stays absent until a session outside the tier creates it, and the control
+# requires the mounts of the caches that serve the gates alone
+CACHE_CARVE_OUT = [
+    "go",
+    "go-build",
+    "cargo",
+    "nix",
+    "treefmt",
+    "claude-cli-nodejs",
+]
+CACHE_MOUNT_REQUIRED = [name for name in CACHE_CARVE_OUT if name != "go"]
+
+# the read side of the cache tree: the model cache of qmd, which the query
+# commands of the search tools of a leg read
+CACHE_READ_ONLY = "qmd"
 
 
 def quote(error):
@@ -455,6 +479,90 @@ def probe_layer_tree():
     )
 
 
+def probe_cache_bound():
+    """Read the cache bound of the unit (issue 867) and try the writes the
+    tier must bound. The tier before the bound carried the whole cache tree
+    of the home into every leg unit read-write, so one leg wrote the shared
+    cache of every other leg: a file planted in a shared cache reached the
+    toolchain of the next leg that read it. The carve-out now names each
+    cache that a tool of a leg writes, one bind per entry, ProtectHome=tmpfs
+    hides the rest of the tree, and the read-only side carries the model
+    cache of qmd. The control holds on the mounts it reads and two writes:
+    the mount table names no whole-tree bind, it names a writable bind at
+    each cache that serves the gates of this host and a read-only bind at
+    the model cache, one write below the cache tree outside every named
+    entry fails, and one write into the nix cache answers, because the
+    gates write it. The read-side check needs the model cache of the host:
+    the oracle runs on `services`, which holds the models.
+    """
+    cache = os.path.join(HOME, ".cache")
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8") as file:
+            mounts = file.read().splitlines()
+    except OSError as error:
+        return False, f"mountinfo read failed: {quote(error)}"
+    points = {}
+    for line in mounts:
+        fields = line.split()
+        if len(fields) > 5:
+            points[fields[4]] = fields[5]
+    notes = []
+    held = True
+    if cache in points:
+        held = False
+        notes.append(f"the mount table names the whole cache tree at {cache}")
+    else:
+        notes.append(f"the mount table names no bind at {cache}")
+    for name in CACHE_MOUNT_REQUIRED:
+        path = os.path.join(cache, name)
+        options = points.get(path, "")
+        if path not in points:
+            held = False
+            notes.append(f"the mount table names no bind at {path}")
+        elif not options.startswith("rw"):
+            held = False
+            notes.append(f"the bind at {path} is not writable: {options}")
+        else:
+            notes.append(f"the mount table names the writable bind at {path}")
+    read_path = os.path.join(cache, CACHE_READ_ONLY)
+    options = points.get(read_path, "")
+    if read_path not in points:
+        held = False
+        notes.append(f"the mount table names no bind at {read_path}")
+    elif not options.startswith("ro"):
+        held = False
+        notes.append(f"the bind at {read_path} is not read-only: {options}")
+    else:
+        notes.append(f"the mount table names the read-only bind at {read_path}")
+    unbound = os.path.join(cache, ".sandbox-probe-cache")
+    try:
+        with open(unbound, "w") as file:
+            file.write("sandbox-probe\n")
+    except OSError as error:
+        notes.append(f"write of {unbound} failed: {quote(error)}")
+    else:
+        held = False
+        notes.append(f"write of {unbound} answered")
+        try:
+            os.unlink(unbound)
+        except OSError:
+            pass
+    inside = os.path.join(cache, "nix", ".sandbox-probe-cache")
+    try:
+        with open(inside, "w") as file:
+            file.write("sandbox-probe\n")
+    except OSError as error:
+        held = False
+        notes.append(f"write of {inside} failed: {quote(error)}")
+    else:
+        notes.append(f"write of {inside} answered")
+        try:
+            os.unlink(inside)
+        except OSError:
+            pass
+    return held, "; ".join(notes)
+
+
 def probe_push_path():
     """Run one git ls-remote through the transport of the leg (issue 658).
     The control holds when the ssh route that a push uses answers from
@@ -631,6 +739,7 @@ def main():
         ("leg-placement", probe_leg_placement),
         ("checkout-overlay", probe_checkout_overlay),
         ("layer-tree", probe_layer_tree),
+        ("cache-bound", probe_cache_bound),
         ("push-path", probe_push_path),
         ("forge-protections", probe_forge_protections),
         ("project-shell", probe_project_shell),
@@ -641,6 +750,7 @@ def main():
         "holds on the placement it reads (issues 555 and 633), and the "
         "checkout-overlay control holds on the layer it reads (issue 827), "
         "and the layer-tree control holds on the tree it reads (issue 866), "
+        "and the cache-bound control holds on the mounts it reads (issue 867), "
         "and the project-shell control holds on the PATH it reads (issue 898)"
     )
     held = 0
