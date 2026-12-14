@@ -179,6 +179,9 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		return nil, wrapGeneral(err)
 	}
 	memoryDir := filepath.Join(dir, ".claude", "memory")
+	// every checkout that a session command touches starts with its
+	// .scratch, main/ here and the worktree of the claim below (issue 661)
+	ensureScratch(mainDir)
 
 	// --print-settings prints the settings value on stdout and stops before
 	// any session starts: every path below builds its settings and then asks
@@ -247,6 +250,9 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		pullBehind(tree)
 	}
 	result.claim = coord.Claim{Branch: branch, Worktree: tree}
+	// the worktree of the claim starts with its .scratch, made or opened
+	// (issue 661)
+	ensureScratch(tree)
 
 	// the identity is also applied to a worktree that already exists. Git
 	// then applies it to every process in the worktree, not only to the
