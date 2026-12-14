@@ -114,6 +114,93 @@ issue #74 adds the state directory of the first instance to the backup set.
 | `pace.json` | The pace of the spawns: the time of the last spawn attempt. One sweep pass starts one leg at most, and a pass inside the spacing of the last start starts none. |
 | `sweep.lock` | The lock that keeps one sweep at a time. |
 
+## The event-state map of the loop
+
+The map holds the structure view of the loop: what runs when, and what relies on what else. A read of this package and of `modules/services/sandbox-tier.nix` backs every claim. Each table row and each diagram edge names the file, and the function or rule, that carries it. The register allows the diagrams (docs/adr/architecture-diagrams-allowed.md). The viewer draws the mermaid fence (mkdocs.yml), and the source stays a plain read. The sections below this map hold the full rule behind each row and each edge.
+
+### The event-state table
+
+Each event source reaches the loop through one entry mode, passes its gate, and moves the state of the loop. Every unit name carries the suffix of its instance (dispatcher.nix, `instanceSuffix`, and machine decision 25).
+
+| Event source | Entry mode | Gate | State transitions |
+| --- | --- | --- | --- |
+| The forge webhook | `serve`, the receiver service. The unit runs always, with `WantedBy=default.target` and `Restart=on-failure` (dispatcher.nix). | The signature check, HMAC-SHA256 in constant time (receiver.py, `signature`). The body limit of one MiB, the read deadline of 10 seconds, and the request deadline of 30 seconds (receiver.py, `do_POST`). The repository filter (events.py, `handle_payload`). The event rules (Event rules). | The reply lands before the work, so the forge records the delivery at once and a duplicate delivery skips by name (receiver.py, `do_POST`). `handle_payload` turns the delivery into zero or one event file of `events/` (events.py, `enqueue`). A delivery for a branch with a pending event lands in `processed/` as superseded, and its record names the pending delivery in `superseded_by` (events.py, `enqueue`). The receiver thread then runs one sweep pass itself (receiver.py, `do_POST`). |
+| `dispatcher-sweep.timer` | `run`, the oneshot run service. The timer fires it every minute from boot, with `OnBootSec=2min` and `OnUnitActiveSec=1min` (dispatcher.nix). | The sweep lock, one sweep at a time over all processes (spool.py, `SweepLock`). The pace floor, one spawn attempt per pass and a spacing of 60 seconds between attempts (spool.py, `pace_ok`). The in-flight claim, with the release rules of a dead or stalled entry (inflight.py, `claim_slot`). The stale-base guard (spawning.py, `refresh_clone`) and the trunk check (spawning.py, `verify_trunks`). | One event leaves `events/` per pass. A successful spawn moves the event to `processed/`, writes the in-flight entry, and records the session of the branch (spool.py, `spawned_event_record`). A failed spawn moves the event to `failed/` (spool.py, `process_event`) and comments on the entity (spawning.py, `report_failure`). An event of a busy branch stays queued for a later pass (spool.py, `process_event`). |
+| `dispatcher-poll.timer` | `poll`, the oneshot poll service. The timer fires it every two minutes while the owner keeps it on. The timer carries no `Install` entry, so it stays off until the owner starts it (dispatcher.nix). | The cursor `poll-cursor.json`. The first poll records the baseline and queues nothing, so the fallback replays no history of the repository (fallback.py, `poll`). Each later pass diffs the comments, the label state, and the CI status of each open entity against the cursor (fallback.py, `poll_issues`, `poll_pulls`). | The poll queues the same event files of `events/` through the shared rules (fallback.py, `poll_issues`, `poll_pulls`). A comment of the agent login releases the slots of its entity (inflight.py, `release_entity`). A red CI head of an open pull request queues one bounded nudge (gates.py, `gate_red`). The pass ends with one sweep (fallback.py, `poll`). |
+| A manual run | The owner at a terminal. `prompt` prints one brief and starts no leg. `release` frees one in-flight entry at once. A hand `project spawn` starts a leg outside the queue (The owner can run every step by hand). | None. The owner types each step. The readiness gate runs inside the looped path alone (events.py, `queue_issue_leg`). | `prompt` writes no state of the loop and comments on nothing. With `--file`, it writes the brief under `.scratch/` (spawning.py, `print_prompt`). `release` removes the in-flight entry, stops the session of the leg, and wakes nothing (fallback.py, `release_branch`). A queued event of the branch runs on the next sweep pass. |
+
+### The receiver path
+
+The path of one webhook delivery, from the forge to the event file, with the sweep pass that the receiver thread itself runs at the end (receiver.py, `do_POST`).
+
+```mermaid
+sequenceDiagram
+    participant F as the forge
+    participant R as the receiver (receiver.py)
+    participant E as the event rules (events.py)
+    participant D as the state directory
+    F->>R: POST one delivery, with its event and delivery headers
+    R->>R: check the length, read the secret, compare the signature (do_POST, signature)
+    R-->>F: answer 200 accepted, or 403 on a wrong signature
+    R->>E: route the payload, after the reply (handle_payload)
+    E->>E: filter the repository, dispatch the delivery kind (handle_payload)
+    E->>D: write zero or one event file of events/ (enqueue)
+    E->>D: record the delivery of a busy branch in processed/ as superseded (enqueue)
+    R->>D: run one sweep pass in the same thread (do_POST)
+```
+
+### The sweep path
+
+The path of one queued event, from the sweep timer to the spawn inside the sandbox tier. The tier appears as one edge, because the template pair and the polkit delegation of the tier live in `modules/services/sandbox-tier.nix`, and this map draws no inside of the tier (spawning.py, `spawn_tier_leg`).
+
+```mermaid
+sequenceDiagram
+    participant T as the sweep timer (dispatcher.nix)
+    participant U as the run entry (dispatcher.py)
+    participant W as the sweep (spool.py)
+    participant I as the in-flight map (inflight.py)
+    participant G as the spawn (spawning.py)
+    participant L as the sandbox tier (sandbox-tier.nix)
+    participant D as the state directory
+    T->>U: fire the run service every minute (dispatcher.nix, OnUnitActiveSec)
+    U->>W: run one sweep pass (dispatcher.py, main)
+    W->>W: take the sweep lock, check the pace (SweepLock, pace_ok)
+    W->>I: claim the branch, with the release rules of the entry first (claim_slot)
+    I-->>W: the branch is free, or the event stays queued
+    W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)
+    W->>G: point the review branch at the tip of the head branch, for a reviewer event (prepare_review_branch)
+    G->>G: fetch the entity, build the prompt, arm the trunk envrc (entity_payload, PROMPT_BUILDERS, allow_main_envrc)
+    G->>L: start the leg-unit instance, with the request file of the leg state (spawn_tier_leg, modules/services/sandbox-tier.nix)
+    L-->>G: answer the envelope of the spawn, from the leg state files (run_spawn)
+    G->>D: write the in-flight entry, record the session, move the event to processed/ (spawned_event_record)
+    G-->>W: answer the failure code of a failed spawn (run_spawn)
+    W->>D: move the event to failed/ and comment on the entity (spool.py, process_event, and spawning.py, report_failure)
+```
+
+### The life of a leg
+
+The life of one leg, from the spawn to the forge write. The forge write names the four acts that end the work of a leg on the forge: the push of the branch, the pull request, the report label, and the final comment (spawning.py, `worker_prompt`).
+
+```mermaid
+stateDiagram-v2
+    state "in flight" as IF
+    state "forge write" as FW
+    state "freed, session live" as FL
+    state "released" as RL
+    state "failed" as FA
+    [*] --> IF: the sweep spawns the leg inside the sandbox tier (spawning.py, spawn_tier_leg, modules/services/sandbox-tier.nix)
+    [*] --> FA: the spawn fails, the event moves to failed/ (spool.py, process_event), and one comment names the failure (spawning.py, report_failure)
+    IF --> FW: the leg works its brief and ends with the four acts of the forge write (spawning.py, worker_prompt)
+    FW --> RL: the final comment frees the entries of the entity (events.py, handle_agent_comment) and stops the session (inflight.py, release_entity)
+    IF --> FL: an interim comment of a windowed leg frees the entry and stops no session (inflight.py, release_entity)
+    FL --> RL: the dead-session rule or the TTL ends the leg (inflight.py, claim_slot)
+    IF --> RL: a dead session, a stall, or the TTL (inflight.py, claim_slot), or the release verb of the owner (fallback.py, release_branch)
+    RL --> [*]: the entry of the branch is off the map (inflight.py, release_inflight)
+    FA --> [*]: the event record stays in failed/ for the trace (spool.py, move_event)
+```
+
+The released state also ends the sandbox half of the leg. The teardown stops the supervisor, stops the units, and removes the overlay layer (runtime.py, `teardown_leg_runtime`). The freed state keeps the session of a windowed leg, and the next spawn of the branch clears its units (The background-session machinery of a leg). The forge write names the worker shape alone. A reviewer leg ends with its verdict comment, and a research leg ends with its marked record comment (spawning.py, `reviewer_prompt`, `research_prompt`).
+
 ## Event rules
 
 The receiver verifies the HMAC-SHA256 signature of each delivery against the secret,
