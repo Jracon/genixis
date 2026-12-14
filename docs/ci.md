@@ -15,7 +15,7 @@ CI of the forge: the workflows, the runner, and the templates.
 
 ## Pull Request Gate
 
-The gate job runs on the native runner and checks out with the token of the forge. Each numbered item below names one step of the job, in the order of the workflow. A check that holds no step of its own gates through the `Check flake` step alone. A pull request of the same repository runs the workflow from the pull request content, so a workflow change gates itself.
+The gate job runs on the native runner and checks out with the token of the forge. Each numbered item below names one step of the job, in the order of the workflow. Each item follows the full rule set of the `technical-english` skill, and the word limits of that set bind each sentence. The ruling record sits in docs/adr/gate-list-holds-full-rule-set.md. A check that holds no step of its own gates through the `Check flake` step alone. A pull request of the same repository runs the workflow from the pull request content, so a workflow change gates itself.
 
 Each check derivation lives in lib/checks.nix, so the `Check flake` step builds it too. Each check names its posture: it gates pull requests when it is deterministic and cheap, and it reports on the reports job when it is noisy or expensive (issue #350, decision D8). A report check writes its report to its output, and it never fails its derivation.
 
