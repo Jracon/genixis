@@ -865,9 +865,15 @@ in
   # writable through the copy-on-write view. The layer bind of issue 866
   # guards the same root: every writable path entry of the unit that names
   # the layer tree must end at the instance specifier of the per-leg
-  # directory, because the whole cache carve-out stays bound into every
-  # leg and a layer tree inside it, or a whole-tree bind, hands every leg
-  # the layer of every other leg. Each unit
+  # directory, because the caches of the carve-out stay shared between the
+  # legs, and a layer tree below a bound cache, or a whole-tree bind,
+  # hands every leg the layer of every other leg. The cache bound of issue
+  # 867 guards the carve-out itself: every writable set of the unit names
+  # each cache of the enumeration and no path outside it, because the
+  # whole-tree bind carried every cache of every leg into every unit, and
+  # the read-only set names the model cache of qmd, the one cache below
+  # the tree that a tool of a leg reads and no tool of a leg writes. Each
+  # unit
   # must carry one finite MemoryHigh bound and one finite MemoryMax bound,
   # because the units run on the system manager and the user-slice cap of
   # the spawn-storm layers bounds no leg (issue 672). The agent unit must
@@ -878,17 +884,20 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the twelve fixtures over every
+  # regex. The gate runs the guards and the fifteen fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Twelve fixtures prove the teeth: a symbolic
+  # the list is by construction. Fifteen fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
   # bound, a leg unit with MemoryMax at infinity (the live state of the
   # incident of issue 672), a leg unit whose overlay mounts are gone, a leg
   # unit whose layer tree sits back in the cache carve-out, a leg unit
   # that binds the whole layer tree instead of the layer of its own leg,
-  # a leg unit that binds no known-hosts pin, a leg unit that carries
+  # a leg unit that binds the whole cache tree again, a leg unit without
+  # one named cache of the carve-out, a leg unit that binds no model
+  # cache of qmd, a leg unit that binds no known-hosts pin, a leg unit
+  # that carries
   # the Service-section X- lines back after the bisection of issue 886,
   # and a leg unit without its start sitter (issue 893)
   leg-units =
@@ -1017,6 +1026,24 @@ in
             echo "FAIL self-test: the probe passed a leg unit that binds the whole layer tree (${inst.name})" >&2
             exit 1
           fi
+          # the three fixtures of the cache bound of issue 867: the whole
+          # cache tree back in the writable sets, one named cache gone from
+          # them, and the model cache of qmd gone from the read-only set
+          sed -e '/^BindPaths=/s|/\.cache/[^ ]*|/.cache|g' -e '/^ReadWritePaths=/s|/\.cache/[^ ]*|/.cache|g' ${units.legUnit} >"$TMPDIR/${inst.name}-cachetree.service"
+          if probe "$TMPDIR/${inst.name}-cachetree.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds the whole cache tree (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's|[^ ]*/\.cache/go-build||' ${units.legUnit} >"$TMPDIR/${inst.name}-cacheless.service"
+          if probe "$TMPDIR/${inst.name}-cacheless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit without the go build cache of the carve-out (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e 's|[^ ]*/\.cache/qmd||' ${units.legUnit} >"$TMPDIR/${inst.name}-qmdless.service"
+          if probe "$TMPDIR/${inst.name}-qmdless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no model cache of qmd (${inst.name})" >&2
+            exit 1
+          fi
           # the fixture of the known-hosts pin (issue 805): the read-only
           # binds of the unit name a path that the dispatcher names no
           # more, so the probe must fail on the rewrite
@@ -1111,9 +1138,9 @@ in
               for line in unit.splitlines()
           ):
               sys.exit("the leg unit mounts no overlay over the project root")
-          # the layer bind of issue 866: the whole cache carve-out stays
-          # bound into every leg, so the layer tree must live outside it
-          # and the unit must carry the layer directory of its own leg
+          # the layer bind of issue 866: the caches of the carve-out stay
+          # shared between every leg, so the layer tree must live outside
+          # it and the unit must carry the layer directory of its own leg
           # alone. Every writable path entry that names the layer tree and
           # ends before the instance specifier hands every leg the layer
           # of every other leg, so the gate refuses it
@@ -1133,6 +1160,61 @@ in
                   sys.exit(
                       f"the leg unit names no per-leg layer directory in {name}"
                   )
+          # the cache bound of issue 867: the whole-tree bind carried every
+          # cache of every leg into every unit, and the carve-out names each
+          # cache that a tool of a leg writes instead. The suffix set and
+          # the list of the tier (modules/services/sandbox-tier.nix,
+          # legCacheCarveOut) agree exactly in both directions, so a cache
+          # added to the tier without the gate, a cache dropped from either
+          # side, and the whole tree back in a writable set each redden the
+          # gate before a rebuild ships them. The read-only set names the
+          # model cache of qmd alone, the one cache below the tree that a
+          # tool of a leg reads and no tool of a leg writes
+          cache_suffixes = (
+              "/.cache/go",
+              "/.cache/go-build",
+              "/.cache/cargo",
+              "/.cache/nix",
+              "/.cache/treefmt",
+              "/.cache/claude-cli-nodejs",
+          )
+          writable = [
+              token
+              for name in ("BindPaths=", "ReadWritePaths=")
+              for line in unit.splitlines()
+              if line.startswith(name)
+              for token in line.partition("=")[2].split()
+          ]
+          cache_tokens = [
+              token.lstrip("-") for token in writable if "/.cache" in token
+          ]
+          for token in cache_tokens:
+              if token.endswith("/.cache") or not any(
+                  token.endswith(suffix) for suffix in cache_suffixes
+              ):
+                  sys.exit(
+                      "the leg unit names the cache path "
+                      + token
+                      + " outside the enumeration of issue 867"
+                  )
+          for suffix in cache_suffixes:
+              if not any(token.endswith(suffix) for token in cache_tokens):
+                  sys.exit(
+                      "the leg unit names no cache " + suffix + " of the carve-out"
+                  )
+          read_only = [
+              token.lstrip("-")
+              for line in unit.splitlines()
+              if line.startswith("BindReadOnlyPaths=")
+              for token in line.partition("=")[2].split()
+              if "/.cache" in token
+          ]
+          if len(read_only) != 1 or not read_only[0].endswith("/.cache/qmd"):
+              sys.exit(
+                  "the leg unit binds "
+                  + str(len(read_only))
+                  + " cache paths read-only, and the model cache of qmd is not one of them"
+              )
           if not any(
               line.startswith("ExecStartPre=")
               and "mount --bind" in line

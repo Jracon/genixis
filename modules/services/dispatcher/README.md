@@ -992,10 +992,16 @@ the only place that can give the leg the machine gate (issue #96):
    backgrounds one bounded sleep that keeps the cgroup non-empty across
    the start (docs/services.md holds the workaround record). The
    layer tree sits in a root of its own beside the cache carve-out, and
-   the unit binds the layer directory of its own leg alone, because the
-   whole cache carve-out is bound into every leg: a layer tree inside it
-   stayed writable and readable by every leg of every project, so one leg
-   planted files into the view of another leg (issue 866). The
+   the unit binds the layer directory of its own leg alone, because a tree
+   below a bound cache of the carve-out stayed writable and readable by
+   every leg of every project, so one leg
+   planted files into the view of another leg (issue 866). The cache
+   carve-out itself names the caches that the tools of a leg write, one
+   bind per entry in the place of the whole cache tree, with the minus
+   prefix on each entry and the model cache of qmd bound read-only beside
+   them, because the whole-tree bind carried every cache of every leg into
+   every unit, so one leg wrote the shared cache of every other leg
+   (issue 867). The
    per-leg state of the branch stays outside the layer: the same lines
    stage the real state directory into the private tmp and bind it back
    over the overlay path, because the dispatcher and the leg share the
@@ -1079,28 +1085,35 @@ modules/services/dispatcher/sandbox-probe.py`. One probe answers one control:
    tries one write into the layer directory of a sibling leg, and reads the tree of the project. The
    control holds when the write fails and the tree names no sibling of the own layer, so no leg writes or
    reads the layer of another leg.
-8. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
+8. The cache-bound control of issue 867 reads the mounts of the cache carve-out and tries the two writes
+   of the bound: the mount table must name no whole-tree bind, a writable bind at each cache that serves
+   the gates of the host, and a read-only bind at the model cache of qmd; one write below the cache tree
+   outside every named cache must fail, and one write into the nix cache must answer. The control needs
+   the model cache of the host, so the oracle runs on `services`.
+9. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
    environment of the leg carries, the same ssh command and agent socket that a push uses, and it
    holds when the route answers. The note of the control names the connect target that the
    transport pins.
-9. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
+10. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
    compound command, and one entity edit to `forge-hook.py` of the same tree, with the markers of a spawned
    headless session set. No case reaches the network.
-10. The project-shell control of issue 898 reads the PATH of the session for the shell of the project: the
+11. The project-shell control of issue 898 reads the PATH of the session for the shell of the project: the
    marker binary that only the devShell of the repository ships must resolve, so the gate commands of a
    produced project run inside the leg through the toolchain series that the project pins. The control holds
    after the arming of the trunk envrc (issue 898, `allow_main_envrc` of the dispatcher).
 
 A control holds when the action fails; the leg-placement control holds on the placement it reads, and the
 checkout-overlay control holds on the layer it reads, and the layer-tree control holds on the tree it
-reads, and the project-shell control holds on the PATH it reads. Before the tier lands, the eight tier
+reads, and the cache-bound control holds on the mounts it reads, and the project-shell control holds on
+the PATH it reads. Before the tier lands, the nine tier
 controls quote
 the open state and the run exits 1. After the tier lands, every control holds and the run exits 0, and the
 project-shell control holds after the arming of the trunk envrc landed. The forge
 control holds before and after, because the hook answers above every local tier. The run of 2026-12-08 held
 every control of the tier before the overlay half on the switched host, and it backs the verdict of Trust
 criterion 11 of docs/agent-context.md (issue 607). The overlay control of issue 827 and the layer-tree
-control of issue 866 hold on a host that rebuilt with the overlay tier and the layer bound.
+control of issue 866 hold on a host that rebuilt with the overlay tier and the layer bound, and the
+cache-bound control of issue 867 holds on a host that rebuilt with the named cache carve-out.
 
 The harness runs live on `services` alone, because the runner of the gate is not the sandbox: the pull
 request gate runs the static checks of the file and no live probe (lib/checks.nix). The direct command runs
@@ -1964,7 +1977,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     `ProtectHome=tmpfs` rather than `yes`, because systemd documents tmpfs as
     the mode that admits bound subpaths and `yes` as the mode that admits
     none (systemd.exec(5)); the bound carve-outs — the project root, the
-    caches, the per-leg layer directory of the overlay tier (issue 866), the
+    named caches of the carve-out with the model cache of qmd (issue 867),
+    the per-leg layer directory of the overlay tier (issue 866), the
     socket directory of the tmux server of the owner, the socket
     of the nix daemon, the plan and token directory, the tea login, the
     read-only harness tree of `~/.claude`, and the read-only known-hosts pin

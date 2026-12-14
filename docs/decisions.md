@@ -66,6 +66,7 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-12-11 - known-hosts-pin-of-the-transport: The known-hosts pin of the leg transport rides a read-only bind
 - 2026-12-12 - trivial-finding-fixes-on-branch: A trivial non-blocking finding takes the fix-on-branch disposition
 - 2026-12-13 - scratch-self-ignore: The scratch self-ignore replaces the global ignore entry
+- 2026-12-13 - cache-carve-out-names-tool-caches: The cache carve-out names the tool caches of a leg
 
 ## Rejected
 

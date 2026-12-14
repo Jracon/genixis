@@ -332,7 +332,7 @@ def reconcile_branch_tree(branch: str) -> None:
 def remove_leg_layer(branch: str) -> None:
     """Remove the overlay layer of one branch, after its leg unit stopped
     (issue 827). The mount of the layer ends with the mount namespace of
-    the unit, and the files of the layer stay behind in the cache tree, so
+    the unit, and the files of the layer stay behind in the layer tree, so
     the removal keeps the disk use of the layer tree bounded: the teardown
     of every ended leg drops its layer, and the next spawn prunes the
     layers of crashed legs.
