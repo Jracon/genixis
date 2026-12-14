@@ -7,6 +7,7 @@ The standards register of the repository: one row per surface. Each row names th
 - The Python harnesses: the ruff row, the ruff-format row, the vulture row, and the basedpyright row (lib/checks.nix).
 - The shell scripts: the shfmt row and the shellcheck row (lib/checks.nix).
 - The Lua tree: the stylua row and the luacheck row (lib/checks.nix).
+- The embedded lua of the wezterm config: the wezterm-lua row (lib/checks.nix).
 - The YAML files: the yamllint row, the prettier row, and the actionlint row (lib/checks.nix).
 - The Caddyfile: the caddy row (lib/checks.nix).
 - The spelling of the tree: the typos row (lib/checks.nix).
