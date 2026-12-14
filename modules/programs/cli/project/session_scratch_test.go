@@ -9,11 +9,12 @@ import (
 	"genixis/project/internal/spec"
 )
 
-// The scratch acceptance of issue 661: open, add, and spawn give every
-// checkout that they touch its .scratch directory, main/ included, with the
-// .gitignore that makes the directory ignore itself (the rule of issue 660).
-// The --print-settings probe stops after the claim, so these tests open no
-// window and start no session.
+// The scratch acceptance of issues 661 and 660: open, add, and spawn give
+// every checkout that they touch its .scratch directory, main/ included,
+// with the .gitignore that makes the directory ignore itself, and the
+// ask-side stdin writer gives the directory the same file when it holds
+// none. The --print-settings probe stops after the claim, so these tests
+// open no window and start no session.
 
 // readScratchIgnore reads the .gitignore of the .scratch directory of one
 // checkout, and fails the test when the directory holds none.
@@ -37,6 +38,59 @@ func assertScratch(t *testing.T, dir string) {
 	}
 	if out := git(t, dir, "status", "--porcelain"); strings.TrimSpace(out) != "" {
 		t.Errorf("git status of %s shows the scratch directory: %s", dir, out)
+	}
+}
+
+// runLmkStdin runs one lmk with piped stdin in s.main: the fake claude call
+// records its arguments and succeeds, so a test of the scratch writers needs
+// no pane and no real call.
+func runLmkStdin(t *testing.T, s *scratch, body string) {
+	t.Helper()
+	defer chdir(t, s.main)()
+	sawFile := filepath.Join(t.TempDir(), "args")
+	s.fakeBin(t, "claude", "#!/bin/sh\nprintf '%s\\n' \"$*\" > "+sawFile+"\n")
+	var stdout, stderr strings.Builder
+	if code := cmdLmk([]string{"what", "changed"}, strings.NewReader(body), &stdout, &stderr); spec.ExitCode(code) != spec.Success {
+		t.Fatalf("lmk exit = %d, stderr = %q", code, stderr.String())
+	}
+}
+
+// Piped stdin makes the directory when no .scratch exists, and the bundle
+// lands beside the self-ignore file: the writer of issue 660 needs no
+// checkout run before it.
+func TestLmkStdinSeedsScratchIgnore(t *testing.T) {
+	s := newScratch(t)
+	runLmkStdin(t, s, "body\n")
+	assertScratch(t, s.main)
+}
+
+// A .scratch that a hand made, with no .gitignore, gains the file at the
+// next stdin bundle, and the run keeps the files that the directory held.
+func TestLmkStdinHealsAScratchWithoutIgnore(t *testing.T) {
+	s := newScratch(t)
+	scratch := filepath.Join(s.main, ".scratch")
+	must(t, os.MkdirAll(scratch, 0o755))
+	kept := filepath.Join(scratch, "kept.md")
+	must(t, os.WriteFile(kept, []byte("keep"), 0o644))
+
+	runLmkStdin(t, s, "body\n")
+	assertScratch(t, s.main)
+	if raw, err := os.ReadFile(kept); err != nil || string(raw) != "keep" {
+		t.Errorf("the run changed %s: %q, %v", kept, raw, err)
+	}
+}
+
+// A .gitignore that exists keeps its content: the heal writes only a file
+// that does not exist.
+func TestLmkStdinKeepsAnExistingScratchIgnore(t *testing.T) {
+	s := newScratch(t)
+	scratch := filepath.Join(s.main, ".scratch")
+	must(t, os.MkdirAll(scratch, 0o755))
+	must(t, os.WriteFile(filepath.Join(scratch, ".gitignore"), []byte("custom\n"), 0o644))
+
+	runLmkStdin(t, s, "body\n")
+	if got := readScratchIgnore(t, s.main); got != "custom\n" {
+		t.Errorf(".scratch/.gitignore = %q, want the custom line that stood", got)
 	}
 }
 
