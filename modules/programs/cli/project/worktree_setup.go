@@ -86,6 +86,29 @@ func setupWorktree(mainDir, dir, tree string) {
 	materialize(mainDir, tree, readIncludeLists(mainDir, dir))
 }
 
+// scratchIgnore is the one line of <checkout>/.scratch/.gitignore: the
+// directory ignores itself, so git shows no file of it with no global
+// ignore entry and no repository entry (the rule of issue 660)
+const scratchIgnore = "*\n"
+
+// ensureScratch creates the .scratch directory of the checkout at dir, with
+// the .gitignore that makes the directory ignore itself, when the directory
+// does not exist: open, add, and spawn give every checkout that they touch
+// its scratch directory (issue 661), so the first writer into it needs no
+// directory rule of its own. A directory that exists stays as it is,
+// whatever it holds. Like the rest of the worktree setup, the write is
+// best-effort: a checkout that cannot hold the directory still opens.
+func ensureScratch(dir string) {
+	scratch := filepath.Join(dir, ".scratch")
+	if _, err := os.Stat(scratch); err == nil {
+		return
+	}
+	if err := os.MkdirAll(scratch, 0o755); err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(scratch, ".gitignore"), []byte(scratchIgnore), 0o644)
+}
+
 // direnvStatusAllowed is the check of the fish implementation: direnv
 // status, run in dir, must say that the RC there is allowed.
 func direnvStatusAllowed(dir string) bool {
