@@ -2,11 +2,11 @@
 session of `project spawn` to one plain command per call, and make a headless session fail at a prompt.
 
 Claude Code sends the tool call as JSON on stdin. The hook answers allow, deny, or ask as JSON on stdout. It
-prints nothing when the command is not a tea, gh, or git push command, so the normal permission rules decide.
-The forge policy itself lives in tea-wrapper.py: the verb tables, the ownership rule, and the trunk rules.
-The hook delegates each plain tea, gh, and git push command to the wrapper and keeps the session plumbing
-alone: the tokenizer, the compound check, the headless conversion, and this answer envelope. See
-docs/agent-context.md.
+prints nothing when the command is not a tea, gh, or git push or git commit command, so the normal permission
+rules decide. The forge policy itself lives in tea-wrapper.py: the verb tables, the ownership rule, and the
+trunk rules. The hook delegates each plain tea, gh, git push, and git commit command to the wrapper and keeps
+the session plumbing alone: the tokenizer, the compound check, the headless conversion, and this answer
+envelope. See docs/agent-context.md.
 """
 
 import json
@@ -46,7 +46,7 @@ WRAPPERS = {
     "zsh",
 }
 
-MENTION = re.compile(r"\b(tea|gh)\b|\bgit\b.*\bpush\b", re.S)
+MENTION = re.compile(r"\b(tea|gh)\b|\bgit\b.*\b(commit|push)\b", re.S)
 
 # project spawn sets this in the settings env of the sessions it starts (see project.nix); a probe through
 # `claude -p` confirmed that a settings env reaches the subprocesses of a session, hooks included

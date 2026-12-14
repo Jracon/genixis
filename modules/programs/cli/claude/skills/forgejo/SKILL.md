@@ -6,8 +6,9 @@ description: Use before you run `tea` or `gh`, for example to read, create, or e
 # Forgejo and GitHub commands
 
 `tea` is the command-line tool of the self-hosted Forgejo server. `gh` is the command-line tool of GitHub. A hook
-reads each `tea`, `gh`, and `git push` command before it runs. The hook allows the command, asks the user, or denies
-the command. A command with a wrong verb or a wrong form stops at a permission prompt, and the user must answer it.
+reads each `tea`, `gh`, `git push`, and `git commit` command before it runs. The hook allows the command, asks the
+user, or denies the command. A command with a wrong verb or a wrong form stops at a permission prompt, and the user
+must answer it.
 
 ## Before you run a command
 
@@ -95,9 +96,9 @@ does not answer for them, so they stop at a permission prompt.
 The hook gives one of four answers: allow, ask, deny, or no answer. A command with no answer goes to the permission
 rules, and most of these commands stop at a permission prompt.
 
-The policy of the hook lives in the tea wrapper, and the hook delegates each `tea`, `gh`, and `git push` command to
-it. A person at a terminal runs the same policy under the name `tea-wrapper`. In a session, the
-hook asks about a `tea-wrapper` command, because the wrapper runs a tea command inside it.
+The policy of the hook lives in the tea wrapper, and the hook delegates each `tea`, `gh`, `git push`, and
+`git commit` command to it. A person at a terminal runs the same policy under the name `tea-wrapper`. In a
+session, the hook asks about a `tea-wrapper` command, because the wrapper runs a tea command inside it.
 
 The hook allows the read verbs of the tables above in the working repository, the write verbs `tea issues create`,
 `tea pulls create`, `tea comments add`, `tea comments <n> "<body>"`, and `tea labels create` in the working
@@ -114,6 +115,13 @@ Three forms run with no prompt under conditions: an edit that changes labels onl
 of an entity that the login of the session owns, and a squash merge into a composition branch. `reference.md`
 states each condition.
 
+The hook also answers for `git commit` with `-m`. The wrapper reads the first `-m` value as the subject. When the
+root of the working directory holds the script `.forgejo/scripts/check-commit-subjects.sh`, the wrapper runs the
+script on the subject. A subject that breaks a rule of the COMMITS section of the `AGENTS.md` of the repository
+denies the command before the commit exists. A subject that passes allows the command. A repository that holds no
+script gets no answer. A form with no `-m` also gets no answer, so the merge conclusion of the factory skill keeps
+its path. `reference.md` states the deep rules.
+
 The hook asks about every other form of the verbs above: `close`, `reopen`, `tea comments edit`, `tea labels update`,
 `tea labels delete`, and each merge form that no rule allows. It also asks about a command that selects another
 repository or login outside the two exceptions above, a command with `$`, a backtick, or a command substitution,
@@ -122,7 +130,8 @@ example `bash -c` or `tea-wrapper`, and a `--description-file` path outside `.sc
 of these forms sits in `reference.md`.
 
 The hook denies `gh pr merge`, `tea comments delete`, `tea pulls merge` into a trunk branch, a create verb or an
-edit that names a human-only label, and a `git push` that overwrites or removes branches.
+edit that names a human-only label, a `git push` that overwrites or removes branches, and a `git commit -m` with a
+subject that breaks a rule.
 
 Put the file of a `--description-file` flag under `.scratch/` of the worktree, and name the path relative to the
 worktree root. The hook asks for every other path, also `-` for stdin. Only `tea issues create`, `tea pulls

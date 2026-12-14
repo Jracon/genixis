@@ -221,9 +221,9 @@ let
         "${config.home.homeDirectory}/.claude/skills"
       ];
 
-      # the hook answers allow, deny, or ask for tea, gh, and git push commands, by the working
-      # repository; the policy itself lives in the tea wrapper, and the hook command passes the store
-      # path of the wrapper as its first argument, because the store holds the two files apart
+      # the hook answers allow, deny, or ask for tea, gh, git push, and git commit commands, by the
+      # working repository; the policy itself lives in the tea wrapper, and the hook command passes the
+      # store path of the wrapper as its first argument, because the store holds the two files apart
       hooks.PreToolUse = [
         {
           hooks = [

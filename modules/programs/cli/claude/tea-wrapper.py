@@ -1,7 +1,8 @@
 """The forge policy home: the verb tables of tea and gh, the ownership rule, and the trunk rules.
 
-The hook of a harness session delegates each tea, gh, and git push command here, and a person at a
-terminal runs the same policy under the name tea-wrapper, which claude.nix installs in every home. The
+The hook of a harness session delegates each tea, gh, git push, and git commit command here, and a
+person at a terminal runs the same policy under the name tea-wrapper, which claude.nix installs in
+every home. The
 wrapper judges one plain command. It prints the response envelope of the project tool
 (modules/programs/cli/project/internal/spec) and exits from the vendored table: 0 for an allow and for
 no opinion, 2 for a wrong call, 7 for each refusal, an ask or a deny. The session plumbing stays with
@@ -88,6 +89,9 @@ EDIT_TEXT_FLAGS = {"--description", "--description-file", "--title", "-d", "-t"}
 # the value may name (issue 237)
 DESCRIPTION_FILE_FLAGS = {"--description-file"}
 SCRATCH = ".scratch"
+
+# the tracked script of the commit subject walk, read from the root of the working directory
+SUBJECT_SCRIPT = os.path.join(".forgejo", "scripts", "check-commit-subjects.sh")
 
 # an agent merges a feature pull request into its composition branch, by squash; see the global CLAUDE.md
 COMPOSITION_SUFFIX = "/composition"
@@ -770,8 +774,64 @@ def push(args, ctx):
     return ALLOW, f"git push to {', '.join(targets)}, which is not a protected branch"
 
 
+def commit(args, ctx):
+    """Judge a git commit with a message flag. `args` starts after the word commit."""
+    subject = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            break
+        if arg == "--message":
+            subject = args[i + 1] if i + 1 < len(args) else ""
+            break
+        if arg.startswith("--message="):
+            subject = arg.split("=", 1)[1]
+            break
+        if arg.startswith("-") and not arg.startswith("--") and "m" in arg[1:]:
+            # a short flag bundle, for example -am: the value glues to the m, and a bare
+            # m or an m at the end of the bundle reads the next word
+            rest = arg[1:]
+            glued = rest[rest.find("m") + 1 :]
+            subject = glued or (args[i + 1] if i + 1 < len(args) else "")
+            break
+        i += 1
+    # a form with no message flag keeps its standing path: the merge conclusion of the
+    # factory skill and an amend with no edit hold none, and the range walk reads their
+    # subjects
+    if subject is None:
+        return None, None
+    script = os.path.join(ctx.cwd, SUBJECT_SCRIPT)
+    # a repository that holds no script leaves no opinion, so it answers as before
+    if not os.path.isfile(script):
+        return None, None
+    if has_dollar(args):
+        # the wrapper cannot read a subject that a shell variable carries
+        return ASK, "the command uses a shell variable"
+    try:
+        run = subprocess.run(
+            ["bash", script, "--subject", subject],
+            cwd=ctx.cwd,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        # a run that fails or times out leaves no opinion, so the permission rules
+        # decide: the five-second bound here sits inside the sixty-second delegation
+        # bound of the hook
+        return None, None
+    if run.returncode == 0:
+        return ALLOW, "git commit -m with a subject that passes the script"
+    if run.returncode == 1:
+        # the stdout of the script names the rule that the subject breaks
+        return DENY, "git commit -m: " + " ".join(run.stdout.split())
+    # an exit outside the table of the script leaves no opinion
+    return None, None
+
+
 def git(args, ctx):
-    """Judge a git command. Only push has a verdict."""
+    """Judge a git command. Push and commit hold a verdict."""
     i = 0
     while i < len(args) and args[i].startswith("-"):
         if args[i] in (
@@ -785,17 +845,26 @@ def git(args, ctx):
             i += 2
         else:
             i += 1
-    if i >= len(args) or args[i] != "push":
+    if i >= len(args):
         return None, None
-    if any(
+    redirected = any(
         a in ("-C", "--git-dir", "--work-tree")
         or a.startswith(("--git-dir=", "--work-tree="))
         for a in args[:i]
-    ):
-        return ASK, "git push in a directory other than the working directory"
-    if has_dollar(args):
-        return ASK, "the command uses a shell variable"
-    return push(args[i + 1 :], ctx)
+    )
+    if args[i] == "push":
+        if redirected:
+            return ASK, "git push in a directory other than the working directory"
+        if has_dollar(args):
+            return ASK, "the command uses a shell variable"
+        return push(args[i + 1 :], ctx)
+    if args[i] == "commit":
+        if redirected:
+            # the script of the subject walk sits in the working directory, so a
+            # redirected commit keeps its standing answer
+            return None, None
+        return commit(args[i + 1 :], ctx)
+    return None, None
 
 
 def policy(words, ctx):
