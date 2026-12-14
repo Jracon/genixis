@@ -157,9 +157,9 @@ class Receiver(BaseHTTPRequestHandler):
             log.exception("payload handling failed")
         sweep()
 
-    def log_message(self, fmt: str, *args) -> None:  # journal, not stderr noise
+    def log_message(self, format: str, *args) -> None:  # journal, not stderr noise
         """Route the access log of the stdlib server to the journal."""
-        log.info("%s - %s", self.address_string(), fmt % args)
+        log.info("%s - %s", self.address_string(), format % args)
 
 
 def signature(headers, body: bytes, secret: bytes) -> str:
