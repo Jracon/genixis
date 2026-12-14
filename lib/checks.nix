@@ -365,34 +365,36 @@ in
       '';
 
   # the parse gate of the evaluated lua of the wezterm config (issue 942):
-  # the lua of the module rides inside a nix indented string, so the file
-  # holds nix-escaped bytes where the evaluated lua reads other bytes, and
-  # every other row reads the raw file: the copy test of the project tool
-  # pins substrings of the nix source, and the luacheck and stylua rows
-  # cover the lua tree of the editor alone. A syntax error inside the
-  # embedded lua that changes no pinned substring passed every automated
-  # check of the repository and surfaced only in the live GUI at reload.
+  # the lua of the module rides inside a nix indented string. The file
+  # holds nix-escaped bytes where the evaluated lua reads other bytes.
+  # Every other row reads the raw file. The copy test of the project tool
+  # pins substrings of the nix source. The luacheck and stylua rows cover
+  # the lua tree of the editor alone. A syntax error inside the embedded
+  # lua can leave every pinned substring intact. Such an error passed
+  # every automated check of the repository and surfaced only in the live
+  # GUI at reload.
   # The check reads the evaluated extraConfig of the wezterm module from
-  # the darwin configuration, because the darwin host loads the gui module
-  # set on every machine and each NixOS host and each standalone home
-  # loads it behind the machine-local read of lib/read-local.nix, so the
-  # darwin tree is the deterministic source. The materialized copy of the
-  # string carries the bytes that the GUI reads, and the probe is the
-  # luajit loadfile call: it compiles the chunk and runs nothing, so the
-  # row gates the parse alone. The probe is not the parser that the GUI
-  # runs: the GUI process of wezterm embeds Lua 5.4, and luajit holds the
-  # 5.1 dialect. The binary of the wezterm package of nixpkgs carries the
-  # evidence: a byte scan answers Lua 5.4 and no LuaJIT row. The grammar
-  # of the config sits in the core that the two dialects share, and a
-  # construct of the 5.4 dialect that luajit rejects reddens the gate in
-  # the fail-safe direction: the gate refuses a config that the GUI
-  # would run. The drift
-  # fixture proves the teeth, the pattern of the format rows: a copy of
-  # the materialized lua that lost one closing bracket of the long
-  # string separator of the pane script of the new-tab key fails the
-  # probe, because that bracket is the last long-string closer of the
-  # file, so the broken copy ends inside an unfinished long string. The
-  # break changes no pinned substring of the copy test
+  # the darwin configuration. The darwin host loads the gui module set on
+  # every machine. Each NixOS host and each standalone home loads the set
+  # behind the machine-local read of lib/read-local.nix. The darwin tree
+  # is therefore the deterministic source.
+  # The materialized copy of the string carries the bytes that the GUI
+  # reads. The probe is the luajit loadfile call. It compiles the chunk
+  # and runs nothing, so the row gates the parse alone. The probe is not
+  # the parser that the GUI runs: the GUI process of wezterm embeds
+  # Lua 5.4, and luajit holds the 5.1 dialect. The binary of the wezterm
+  # package of nixpkgs carries the evidence: a byte scan answers Lua 5.4
+  # and no LuaJIT row. The grammar of the config sits in the core that
+  # the two dialects share. A construct of the 5.4 dialect that luajit
+  # rejects reddens the gate in the fail-safe direction. The gate then
+  # refuses a config that the GUI would run.
+  # The drift fixture proves the teeth, the pattern of the format rows.
+  # The fixture removes one closing bracket from a copy of the
+  # materialized lua. The bracket closes the long string separator of
+  # the pane script of the new-tab key. The probe must fail on the broken
+  # copy. That bracket is the last long-string closer of the file, so the
+  # broken copy ends inside an unfinished long string. The break changes
+  # no pinned substring of the copy test
   wezterm-lua =
     let
       extraConfig =
