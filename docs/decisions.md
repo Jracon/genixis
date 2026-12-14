@@ -60,6 +60,12 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-11-29 - structure-view-per-subsystem: A structure view for each subsystem of agent-written code
 - 2026-11-29 - fielded-record-layout: A fielded layout for the register records
 - 2026-12-04 - comment-register-by-function: The comment register follows the function of the sentence
+- 2026-12-08 - watched-start-runs-no-readiness-gate: The watched start runs no readiness gate
+- 2026-12-11 - overlay-tier-per-leg: The overlay tier bounds the writes of each leg
+- 2026-12-11 - layer-tree-outside-the-cache-carve-out: The layer tree sits outside the cache carve-out
+- 2026-12-11 - known-hosts-pin-of-the-transport: The known-hosts pin of the leg transport rides a read-only bind
+- 2026-12-12 - trivial-finding-fixes-on-branch: A trivial non-blocking finding takes the fix-on-branch disposition
+- 2026-12-13 - scratch-self-ignore: The scratch self-ignore replaces the global ignore entry
 
 ## Rejected
 

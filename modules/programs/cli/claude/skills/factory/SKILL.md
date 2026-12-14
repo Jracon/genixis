@@ -15,9 +15,8 @@ starts the refinement continuation, and a label change of the agent login starts
 leg outside the ruled list of issue 631: the cleared ask status of a final refinement
 starts the research leg and the worker leg with the ready status that the dispatcher
 writes, and the research record starts its adversarial review, each inside the bound
-of the loop. The reference
-of the dispatcher is
-`modules/services/dispatcher/README.md` of the genixis repository.
+of the loop. The reference of the dispatcher sits in the repository of the
+factory.
 
 Every leg runs unattended. No person answers a prompt. Stay inside the verbs of this
 skill. When a command is denied or stops at a permission prompt, comment on your
@@ -32,19 +31,25 @@ windowed leg that meets a decision of a class that always parks asks its questio
 in the session. It waits for the typed answer of the owner and posts no park
 comment while it waits. The answer continues the leg on the same branch, with no
 new loop start. When the owner ends the session with no answer, the park comment
-lands with the three parts of the park discipline. Each answer of the owner to a
+lands with the three parts of the park discipline. The exception also rules the
+watched start of the worker role (issue #851): the watched start runs no readiness
+gate. Before the leg works the issue, it asks one question in the session for each
+Readiness class that holds no answer. It folds each typed answer into its Readiness
+line in the body of the issue, under the ownership rule of the refinement role.
+Each answer of the owner to a
 question of the leg also reaches the forge entity (issue #563). An answer of a
 permission prompt does not reach the forge entity. The leg posts the answers
 word for word as a comment on its entity in the same run. The first line of the
 comment is the provenance mark, in the shape `Owner words of the windowed run of
 <date>.` A review verifies the quoted answer of the owner against that comment.
-No leg reads a transcript of the harness, in any scope. The record of the ruling
-is `docs/adr/window-session-words-ride-the-forge.md`.
+No leg reads a transcript of the harness, in any scope. The records of the ruling
+and of the unrun gate sit in the decision register of the repository of the
+factory.
 
 The final comment of a leg can wake one other leg (issue #525). The word `/wake`
 as the first word of the final comment of a leg wakes the continuation that the
 dispatcher derives from the entity. Write the word only in two shapes: a reviewer
-verdict with blocking findings wakes the worker continuation of that pull
+verdict in `CHANGES` wakes the worker continuation of that pull
 request, and the final comment of a worker or nudge leg wakes the issue that a
 `Refs` keyword of the pull request of its branch names. The wake carries no
 payload and names no target. The loop bounds the agent wakes of one entity pair,
@@ -70,6 +75,11 @@ of `project spawn`, and each deny costs one round trip.
 
 A probe prompt names an output path under `.scratch/`, so no probe output lands in the
 tracked tree.
+
+A scratch path of a leg ends at the next spawn of its branch. The dispatcher reconciles
+the shared tree of the branch at each spawn, so the worktree goes, and each artifact
+under `.scratch/` goes with it. A comment that hands a scratch artifact to a later
+consumer names the durable forge copy beside the path.
 
 A skill can hold a file beside its `SKILL.md`, for example a reference file. A spawned leg loads each skill from
 the config directory of the leg. That path sits outside the working directories of the session of the leg. The
@@ -134,7 +144,9 @@ seeded line for class C.
 
 The readiness gate of the dispatcher verifies the answers before a worker leg starts. An
 issue that lacks an answer, or holds a not-applicable without its answerer, is parked:
-the dispatcher posts one comment that names the classes, and no leg starts.
+the dispatcher posts one comment that names the classes, and no leg starts. The watched
+start of the worker role runs no gate (issue #851): the windowed leg asks the unanswered
+classes in the session, and the typed answers fill the Readiness lines.
 
 The charter layer: the product-level answers of a project live frozen in one document of
 the project, its charter. An issue links to the charter for these answers instead of
@@ -255,9 +267,19 @@ the `tea` commands of your role. The reads of a reviewer immediately before its
 verdict are re-reads in every case, whatever the payload holds.
 
 A hand-spawned leg receives the same payload. The spawner prints the prompt with
-`dispatcher.py prompt <role> <entity>` of the genixis repository (issue #388). The
+`dispatcher.py prompt <role> <entity>`, the prompt command of the dispatcher in
+the repository of the factory (issue #388). The
 command renders the entity payload, names the time of the read, and starts no leg.
 The spawner passes the printed text to `project spawn`.
+
+A brief that holds a backtick cannot ride the command line of the spawning shell
+(issue #764). Such a brief rides a file. The spawner adds `--file .scratch/<name>.md`
+to the prompt command. The command writes the brief to that file, under the
+`.scratch/` of the checkout that runs the spawn, and prints the written path and the
+`--prompt-file` flag, with no brief text. The spawn takes
+`--prompt-file .scratch/<name>.md` in the place of the printed prompt. The content of
+the file reaches the session as one prompt argument. This is the same shape that the
+printed words take.
 
 ## The forge commands of a leg
 
@@ -313,28 +335,30 @@ branch of the project, or the trunk that your brief names when it differs.
 1. Read the entity: the payload of your prompt when it carries one, else the issue
    and every comment with `tea issues N --comments`. Read the `AGENTS.md`
    of the project before you change anything.
-2. Work the issue on your branch. Make one topic per commit. Follow Conventional
-   Commits. Run `nix fmt` before each commit, when the project is a Nix flake.
+2. Work the issue on your branch. Before you write code in a surface, name
+   the adopted standard of that surface. The standards register of the
+   repository holds the adopted standards. The docs tree of the repository
+   names the register. When a surface holds no adopted standard, park on the
+   question. Name the surface and the missing standard in the park. Point the
+   park at the candidate list of issue #676. Make one topic per commit. Follow
+   Conventional Commits. Run `nix fmt` before each commit, when the project is
+   a Nix flake.
    When the formatter reshapes lines that a commit adds, its tree fails a gate
    check, and the reshaped lines land in a later commit. No allowed command
    rewrites a commit below the head of a pushed branch. The repair for a pushed
    commit below the head whose tree fails a gate check is the disclosure in the
    pull request body. Name the commit and the check under Machine decisions
    (pull request #688, issue #689).
-3. Gate yourself after your last commit and before the push, with the commands of the
-   project. Run the gate only on a clean worktree (`git status --short
-   --untracked-files=no` prints no row). A run on a dirty worktree tests content that
-   the push does not carry, so its outcome binds no head. In genixis:
-   `nix fmt -- --ci`, then `nix flake check --impure`, then
-   `bash .forgejo/scripts/check-commit-subjects.sh origin/main..HEAD`. The
-   range names `origin/main`, because the local `main` of the clone can
-   sit behind the merges of the forge. When the diff touches
-   the Go module, also run `go test -C modules/programs/cli/project ./...`. Quote the
-   outcome in your closing comment. When `go` is not on `PATH`, or the command is
-   denied, write that in your closing comment and leave the run to CI.
+3. Gate yourself after your last commit and before the push, with the commands of
+   the project. The AGENTS.md of the project names them. Run the gate only on a
+   clean worktree (`git status --short --untracked-files=no` prints no row). A run
+   on a dirty worktree tests content that the push does not carry, so its outcome
+   binds no head. Quote the outcome of each command in your closing comment. When
+   a gate command is not on `PATH`, or the session denies it, write that in your
+   closing comment and leave the run to the pipeline of the project.
    The gate commands of a produced project run inside the leg session. Each
-   off-tailnet fetch of a gate command rides the proxy of the sandbox tier
-   (modules/services/sandbox-tier.nix). The cargo gates need no route outside
+   off-tailnet fetch of a gate command rides the proxy of the sandbox tier.
+   The cargo gates need no route outside
    the leg. The dstdomain allowlist of the proxy carries the two hosts of the
    crate registry of the rust toolchain. `index.crates.io` answers the sparse
    index, and `static.crates.io` answers the crate files. The `CARGO_HOME` of
@@ -342,7 +366,8 @@ branch of the project, or the trunk that your brief names when it differs.
    gate command connects to a host that the allowlist does not name, the proxy
    answers 403. Name the gap in your closing comment. The owner takes each
    entry of the allowlist, because the list is the egress boundary of every
-   leg (docs/adr/spine-work-by-agents.md).
+   leg. The record of the egress rule sits in the decision register of the
+   repository of the factory.
 4. Bring your branch level with the serving trunk before the push. Run
    `git fetch origin`. Run `git merge --no-ff origin/main -m "chore: merge
    origin/main into ai/issue-N"`. Put the name of the serving trunk of your leg
@@ -360,8 +385,9 @@ branch of the project, or the trunk that your brief names when it differs.
 5. Name the structure view of each subsystem that your change touches.
    The pull request links the view. Park on the question when a subsystem
    holds no structure view, and name the missing view in the park. The
-   criterion lives in the Layering and Trust section of docs/design.md
-   (docs/adr/structure-view-per-subsystem.md).
+   criterion sits in the design criteria of the repository. The record of
+   the criterion sits in the decision register of the repository of the
+   factory.
 6. Push the branch: `git push -u origin ai/issue-N`.
 7. Open the pull request against the serving trunk with `tea pulls create`. Pass
    `--base <trunk>` when the serving trunk is not the default branch. Write
@@ -439,7 +465,8 @@ the issue of its branch, a plain comment of a person on an entity that holds the
 verdict on the pull request. A plain comment starts nothing else. Your branch is
 the branch
 of that pull request. Your entity is the pull request. Address the blocking
-findings by name, or address the red gate. Bring the branch of the pull request
+findings by name, or address the red gate. Land the fix of each absorbed
+finding as its own commit. Bring the branch of the pull request
 level with the serving trunk, with step 4 of the worker role. A catch-up merge
 that a closing comment names as a blocked step is a blocking finding: address it by
 name. Push the branch. Never open a second pull request for the branch. Write the
@@ -447,7 +474,8 @@ report label `status/needs-review` on the issue of the branch with
 `tea issues edit <n> --add-labels status/needs-review`. Before
 a final comment that begins with `/wake`, post the context comment of step 8
 of the worker role. Comment on
-the pull request. Begin the final comment with `/wake` only when the pull request
+the pull request, and name each absorbed finding in the final comment. Begin
+the final comment with `/wake` only when the pull request
 names the next issue of the flow with a `Refs` keyword and that issue must run
 next. Stop after this comment.
 
@@ -481,7 +509,8 @@ you do not fix it.
    criteria of the repository. Read each comment sentence that the diff adds
    against the deciding test of the `technical-english` skill. The test places
    the sentence in the full rule set or in the sentence-rule core. A finding
-   can cite the Necessity Tests of `docs/design.md`. Before a change that the
+   can cite the Necessity Tests of the design criteria of the repository. Before
+   a change that the
    brief does not
    name becomes a finding, confirm that the merge-base diff shows it. Name every
    claim that the diff does not support, every machine decision that the brief
@@ -490,9 +519,8 @@ you do not fix it.
    the diff ports from it. Mark each item that the new tool makes unnecessary. When
    the standards register of issue #677 has landed, name the adopted standard of
    each surface that you read. The register is the home of the standards.
-5. Run the machine gate in your worktree. In genixis: `nix fmt -- --ci`, then
-   `nix flake check --impure`. When the diff touches the forge hook, also run
-   `python3 modules/programs/cli/claude/forge-hook-test.py`. Quote the outcome of
+5. Run the machine gate of the project in your worktree, with the commands that
+   the AGENTS.md of the project names. Quote the outcome of
    each command in your verdict. When a command of the gate is not permitted to you,
    say so in the verdict instead of running it.
 6. Score the five risk signals below. Each signal scores 0, 1, 2, or 3.
@@ -517,21 +545,34 @@ decoration in parentheses, a colon, and the finding. One example line is:
 A blocking finding carries one disposition before the owner merges: fixed on the
 branch, rejected with a reason, or a tracker issue that exists and is open. A
 blocking finding with no disposition keeps the verdict at `CHANGES`. A
-non-blocking finding needs no disposition. A rejection is valid only when no
-defect survives the merge: the finding is a misread, a duplicate, or a declined
-preference. The verdict states which one holds.
+non-blocking finding needs no disposition, with one exception. A rejection is
+valid only when no defect survives the fixed branch: the finding is a misread, a
+duplicate, or a declined preference. The verdict states which one holds.
+
+A trivial non-blocking finding takes the fix-on-branch disposition (issue 891).
+Trivial names its bound: the fix is a bounded comment-only or docs-only edit.
+The verdict names this disposition on the line of the finding. The verdict goes
+out as `CHANGES`. The reviewer opens no tracker issue for the finding. The
+worker continuation of the verdict lands the fix on the branch as its own
+commit. A finding with this disposition is an absorbed finding.
 
 Open one tracker issue for each finding that names a defect which survives the
-merge. The decoration of the finding, blocking or non-blocking, does not change
-this duty. Open each issue in the same verdict pass. Write the six lines into
-the body of each issue that you open, filled or seeded (see The readiness
-protocol and The quotes of a filed issue). The issue body names the source pull
-request, the finding, and the acceptance criteria. The verdict cites each issue number.
+fixed branch. The fixed branch is the branch after each fix-on-branch
+disposition lands. The decoration of the finding, blocking or non-blocking,
+does not change this duty. Open each issue in the same verdict pass.
 
-A nudge leg addresses the blocking findings by name, so the blocking decoration
-also drives the nudge path.
+Write the six lines into the body of each issue that you open, filled or seeded
+(see The readiness protocol and The quotes of a filed issue). The issue body
+names the source pull request, the finding, and the acceptance criteria. The
+verdict cites each issue number.
 
-`APPROVED` means: the gate is green, the brief holds, and no finding blocks the merge.
+A nudge leg addresses the blocking findings by name, and it lands the fix of
+each absorbed finding as its own commit. The blocking decoration and the
+fix-on-branch disposition drive the nudge path. The final comment of the
+continuation names each absorbed finding.
+
+`APPROVED` means: the gate is green, the brief holds, no finding blocks the merge, and
+the verdict holds no absorbed finding.
 `CHANGES` means: anything else. The owner merges into the protected branches. A reviewer
 leg never merges.
 

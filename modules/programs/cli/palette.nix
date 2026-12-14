@@ -10,7 +10,7 @@
 
   options.genixis.palette = {
     colors = lib.mkOption {
-      description = "The selected palette from the themes flake: dark and light colours, signature hue, ANSI slots.";
+      description = "The selected palette from the themes flake: dark and light colors, signature hue, ANSI slots.";
       readOnly = true;
       type = lib.types.attrs;
     };

@@ -7,9 +7,9 @@
 
 let
   # merged into ~/.claude/settings.json on each switch: routine read-only commands and local git writes
-  # that every project needs, the bare qmd index commands of a fresh checkout, the compile probe and
-  # the soft reset repair of the loop legs, actions that no agent may take, and the forge hook;
-  # projects add their own build, push and forge rules
+  # that every project needs, the bare qmd index commands of a fresh checkout, the compile probe, the
+  # soft reset repair of the loop legs, the tier env probe of the loop legs, actions that no agent may
+  # take, and the forge hook; projects add their own build, push and forge rules
   permissions = pkgs.writeText "claude-permissions.json" (
     builtins.toJSON {
       allow = [
@@ -65,6 +65,11 @@ let
         "Bash(hunk session review*)"
         "Bash(jq *)"
         "Bash(mkdocs serve*)"
+        # the env probe of the tier: the rule names one variable (issue 803).
+        # The tier sets that variable to a cache path, so the rule reads no
+        # token, and the bound of issue 509 holds. A project layer holds the
+        # rule for each other variable.
+        "Bash(printenv CARGO_HOME)"
         "Bash(project add *)"
         "Bash(project clean*)"
         "Bash(project close*)"
@@ -144,6 +149,44 @@ let
         "Bash(git push --mirror*)"
         "Bash(git push --no-verify*)"
         "Bash(git push -f*)"
+        # these flags change what an allowed git command does (issues 807 and 870):
+        # --hard behind the soft reset prefix runs a hard reset, because git reads
+        # the reset type from the last mode flag of the line. --discard-changes
+        # behind the switch prefix throws the local changes away, and its aliases
+        # -f and --force reach the same mode. -C and --force-create reset an
+        # existing branch to its start point. --orphan removes the tracked files
+        # of the worktree. -f behind git mv replaces the target file. --output
+        # behind git diff writes a file. --extcmd and -x behind git difftool run a
+        # named command. Git resolves each unique prefix of a long option on its
+        # parse-options commands, and a probe ran the hard reset through --h
+        # alone, so each long-flag rule starts at the shortest prefix that git
+        # resolves: --h, --di, --force, --or, and --f of git mv (issue 873). The
+        # diff and difftool parsers resolve no abbreviation, so their rules name
+        # the full flag. The rules match the command text, so a deny can also
+        # stop an argument that carries the guarded prefix. A bundled short flag
+        # such as -qf escapes the token shape (issue 881).
+        "Bash(git diff * --output*)"
+        "Bash(git diff --output*)"
+        "Bash(git difftool * --extcmd*)"
+        "Bash(git difftool * -x*)"
+        "Bash(git difftool --extcmd*)"
+        "Bash(git difftool -x*)"
+        "Bash(git mv * --f*)"
+        "Bash(git mv * -f*)"
+        "Bash(git mv --f*)"
+        "Bash(git mv -f*)"
+        "Bash(git reset --soft * --h*)"
+        "Bash(git reset --soft --h*)"
+        "Bash(git switch * --di*)"
+        "Bash(git switch * --force*)"
+        "Bash(git switch * --or*)"
+        "Bash(git switch * -C*)"
+        "Bash(git switch * -f*)"
+        "Bash(git switch --di*)"
+        "Bash(git switch --force*)"
+        "Bash(git switch --or*)"
+        "Bash(git switch -C*)"
+        "Bash(git switch -f*)"
         "Bash(project discard*)"
         "Edit(**/.env)"
         "Read(**/.env)"
@@ -178,9 +221,9 @@ let
         "${config.home.homeDirectory}/.claude/skills"
       ];
 
-      # the hook answers allow, deny, or ask for tea, gh, and git push commands, by the working
-      # repository; the policy itself lives in the tea wrapper, and the hook command passes the store
-      # path of the wrapper as its first argument, because the store holds the two files apart
+      # the hook answers allow, deny, or ask for tea, gh, git push, and git commit commands, by the
+      # working repository; the policy itself lives in the tea wrapper, and the hook command passes the
+      # store path of the wrapper as its first argument, because the store holds the two files apart
       hooks.PreToolUse = [
         {
           hooks = [

@@ -38,7 +38,14 @@ from records import (
     SpawnEnvelope,
     SpawnRequest,
 )
-from runtime import leg_slug, prepare_leg_runtime, teardown_leg_runtime
+from runtime import (
+    allow_main_envrc,
+    layer_evidence_note,
+    leg_slug,
+    prepare_leg_layer,
+    prepare_leg_runtime,
+    teardown_leg_runtime,
+)
 from sessions import resume_uuid
 
 WORKER_PLAN = os.environ.get("DISPATCHER_WORKER_PLAN", "zai")
@@ -47,6 +54,13 @@ REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
 # it comments that it is blocked and stops. acceptEdits would hang the leg at
 # a prompt no person answers. bypassPermissions follows only when the sandbox
 # probes of phase 5 of issue 74 pass (see the machine decisions of the README).
+# The deployment value of this knob sits in the units, not here: the units run
+# the plain legs under auto, the interim of issue 826, because the tracked-file
+# edit of a plain leg denies under dontAsk at the deployed harness builds and
+# the probes of that issue proved each repository-side suppression dead. The
+# code default stays dontAsk, so the stub harness keeps the denying mode. The
+# interim reopens when a harness build passes the plain-leg tracked-file edit
+# under dontAsk again (security note 6 of the README names the full record).
 PERMISSION_MODE = os.environ.get("DISPATCHER_PERMISSION_MODE", "dontAsk")
 # the mode of a windowed leg (issue #470, option C): the owner watches the
 # view window of the session and answers its prompts, so the mode must wait
@@ -244,11 +258,12 @@ def verify_trunks(trunks: list[str]) -> str:
     return ""
 
 
-def default_branch() -> str:
-    """The default branch that origin/HEAD names in the clone, or the empty
-    string when the read answers nothing. The sweep fetched the clone
-    before the spawns of its pass (rule 4, refresh_clone), so the ref the
-    read resolves through is current.
+def default_branch() -> str | None:
+    """The default branch that origin/HEAD names in the clone, or None when
+    the read answers nothing: a failed read, or a clone whose origin/HEAD
+    names no branch. The sweep fetched the clone before the spawns of its
+    pass (rule 4, refresh_clone), so the ref the read resolves through is
+    current.
     """
     try:
         result = subprocess.run(
@@ -259,23 +274,31 @@ def default_branch() -> str:
             timeout=FETCH_TIMEOUT,
         )
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return None
     if result.returncode != 0:
-        return ""
-    return result.stdout.strip().removeprefix("origin/")
+        return None
+    return result.stdout.strip().removeprefix("origin/") or None
 
 
-def named_trunk(selection: str) -> str:
-    """The selection of a leg as the prompts name it (issue 640): empty when
-    the selection equals the default branch of the clone. A project can
-    name its default branch beside other trunks, and a leg selected on it
-    opens its pull request against the default branch and catches up
-    against it, so its prompts keep the single-trunk shape, whatever the
-    set names.
+def named_trunk(selection: str) -> tuple[str, bool]:
+    """The selection of a leg as the prompts name it (issues 640 and 792):
+    the trunk of the prompts, and whether the read of the default branch of
+    the clone answered nothing. The trunk is empty when the selection
+    equals the default branch of the clone. A project can name its default
+    branch beside other trunks, and a leg selected on it opens its pull
+    request against the default branch and catches up against it, so its
+    prompts keep the single-trunk shape, whatever the set names. The read
+    of the default branch can answer nothing, and the selection can then
+    be the default branch, so the flag rules the trunk sentences: they name
+    the failed read, and they claim no difference that the clone did not
+    prove.
     """
-    if not selection or selection == default_branch():
-        return ""
-    return selection
+    if not selection:
+        return "", False
+    default = default_branch()
+    if selection == default:
+        return "", False
+    return selection, default is None
 
 
 def report_stale_base(kind: str, entity: int, branch: str, trunks: list[str]) -> None:
@@ -510,46 +533,63 @@ def resume_note(resume: str, changed: str) -> str:
     )
 
 
-def trunk_sentences(trunk: str) -> str:
-    """The sentences that name the trunk of one leg when it differs from the
-    default branch of the repository (issues #571 and 640). The catch-up
-    merge of the worker role pulls the selected trunk, so the leg must know
-    the name. A project that names no trunk, and a selection that equals
-    the default branch of the clone, keep the single-trunk shape of the
-    skill.
+def trunk_sentences(trunk: tuple[str, bool]) -> str:
+    """The sentences that name the trunk of one leg beside the default branch
+    of the repository (issues #571 and 640). The catch-up merge of the
+    worker role pulls the selected trunk, so the leg must know the name. A
+    project that names no trunk, and a selection that equals the default
+    branch of the clone, keep the single-trunk shape of the skill. A clone
+    whose read of the default branch answered nothing cannot prove a
+    difference, so its sentences name the failed read and claim none
+    (issue 792): every action of the leg keeps naming the trunk.
     """
-    if not trunk:
+    name, default_unknown = trunk
+    if not name:
         return ""
+    if default_unknown:
+        return (
+            f"The serving trunk of this leg is {name}. The read of the default "
+            "branch of the clone answered nothing, so this trunk can be the "
+            "default branch of the repository. "
+            f"The catch-up merge of step 4 of the worker role pulls origin/{name}. "
+        )
     return (
-        f"The serving trunk of this leg is {trunk}, not the default branch "
+        f"The serving trunk of this leg is {name}, not the default branch "
         "of the repository. "
-        f"The catch-up merge of step 4 of the worker role pulls origin/{trunk}. "
+        f"The catch-up merge of step 4 of the worker role pulls origin/{name}. "
     )
 
 
 def commit_sentences() -> str:
-    """The commit rule sentence of the worker and the nudge prompt. The
-    factory skill rules that nix fmt runs before each commit only when the
-    project is a Nix flake (worker role, step 2), so the prompt carries the
-    condition for every project (issue 773): a produced project that holds
-    no flake runs no nix fmt, and this repository keeps the run, because it
-    is a Nix flake.
+    """The commit rule sentences of the worker and the nudge prompt (issue
+    900). The nix fmt run follows the clone of the instance, in the shape
+    of the reviewer gate sentences (issue 773): the prompt of an instance
+    whose main clone holds a flake.nix carries the run before each commit,
+    and the prompt of every other instance carries no nix fmt sentence,
+    because a project that holds no flake runs no nix fmt. The factory
+    skill keeps its condition for the legs that a person starts by hand
+    (worker role, step 2), and the prompt of the loop carries the resolved
+    fact, so a leg of the loop reads no condition and names no file of a
+    flake that its project does not hold.
     """
-    return (
-        "Make one topic per commit, run nix fmt before each commit when the "
-        "project is a Nix flake, and follow Conventional Commits. "
-    )
+    if (main_clone() / "flake.nix").exists():
+        return (
+            "Make one topic per commit, run nix fmt before each commit, "
+            "and follow Conventional Commits. "
+        )
+    return "Make one topic per commit, and follow Conventional Commits. "
 
 
 def reviewer_gate_sentences() -> str:
     """The machine gate sentences of the reviewer prompt (issue 773). The
-    factory skill scopes its named gate commands to this repository
-    (reviewer role, step 5), so the prompt of the instance that serves this
-    repository names them, and the prompt of every other instance names no
-    gate command of genixis: it points at the rule of the skill, and the
-    leg gates itself with the commands of the project that it reviews. The
-    forge hook test path applies to this repository alone, because no trunk
-    of a produced project carries the file.
+    prompt of the instance that serves this repository names the gate
+    commands of this repository, keyed on REPO (FACTORY_REPO): one instance
+    serves one repository (machine decision 25), and this repository is
+    the repository of the factory itself. The prompt of every other
+    instance names no gate command of genixis: it points at the AGENTS.md
+    of the project, which names the commands of the gate of the project
+    (issue 900). The forge hook test path applies to this repository
+    alone, because no trunk of a produced project carries the file.
     """
     if FACTORY_REPO:
         return (
@@ -559,7 +599,7 @@ def reviewer_gate_sentences() -> str:
         )
     return (
         "Run the machine gate of this project in your worktree, with the "
-        "commands of the project that the reviewer role of the factory skill names. "
+        "commands that the AGENTS.md of the project names. "
     )
 
 
@@ -615,20 +655,46 @@ def worker_prompt(
     payload: dict,
     windowed: bool = False,
     resume: str = "",
-    trunk: str = "",
+    trunk: tuple[str, bool] = ("", False),
 ) -> str:
-    """The brief of a worker leg: the entity source, the worker role rules, and the payload tail."""
+    """The brief of a worker leg: the entity source, the worker role rules, and the payload tail.
+
+    A windowed brief carries the readiness ask (issue #851): the watched
+    start ran no readiness gate, because a person watches the session, so
+    the brief names the unrun gate and rules that the leg asks each
+    unanswered class in the session, waits for the typed answer, and folds
+    the answer into the body of the issue under the ownership rule of the
+    refinement role. The wait and its fallback ride the windowed park rule
+    of prompt_stop: an unanswered class is a class that always parks.
+    """
     source = issue_source(entity, payload, resume)
+    name, _ = trunk
     pull_base = (
-        f"Open the pull request against the serving trunk {trunk} with "
-        f"tea pulls create --base {trunk}. "
-        if trunk
+        f"Open the pull request against the serving trunk {name} with "
+        f"tea pulls create --base {name}. "
+        if name
         else "Open the pull request against the default branch with tea pulls create. "
+    )
+    windowed_readiness = (
+        "The readiness gate did not run for this start, because a person watches this "
+        "session. An unanswered Readiness class is a class that always parks. "
+        "Ask one question in this session for each class A to F of the body of the "
+        "issue that holds no answer, and for each not-applicable that names no "
+        "answerer, before you work the issue. "
+        "Fold each typed answer into its Readiness line in the body of the issue "
+        f"with: tea issues edit {entity} --description-file .scratch/brief.md, when "
+        "the login of this session wrote the issue. "
+        "Post the drafted lines in a comment on the issue otherwise. "
+        "Post the typed answers word for word as a comment on the issue in the same "
+        "run, with the provenance mark as the first line of that comment. "
+        if windowed
+        else ""
     )
     return (
         f"You are a worker leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
         f"Work issue {entity} of this repository. "
         + source
+        + windowed_readiness
         + "Follow the factory skill, role worker. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
@@ -809,7 +875,7 @@ def nudge_prompt(
     payload: dict,
     windowed: bool = False,
     resume: str = "",
-    trunk: str = "",
+    trunk: tuple[str, bool] = ("", False),
 ) -> str:
     """The brief of a nudge leg: the cause, the entity source of the pull request, and the nudge rules."""
     cause = cause or f"A person asked for more work on pull request {entity}. "
@@ -850,6 +916,8 @@ def nudge_prompt(
         + source
         + resumed
         + "Follow the factory skill, role worker. Address the blocking findings by name. "
+        "Land the fix of each absorbed finding as its own commit. "
+        "Name each absorbed finding in the final comment. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         + commit_sentences()
@@ -912,57 +980,43 @@ def reviewer_prompt(entity: int, branch: str, issue, payload: dict) -> str:
     )
 
 
-def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
-    """Print the prompt of one role for one entity, with the entity payload
-    rendered and its read time named, and start no leg (issue #388). A hand
-    spawner passes the printed text to project spawn, so a hand-spawned leg
-    and a looped leg receive the same brief shape. The worker role takes an
-    issue number, and its payload fetch owns the cut fallback of the looped
-    path. The windowed variant of the worker role prints the brief of a
-    watched leg (issue #470): the hand spawner then passes a permission mode
-    that waits, and answers the prompts of the session. The nudge and
-    reviewer roles take a pull request number. One pull read resolves the
-    linked issue of both and the nudge branch, the same fields the event
-    path records at enqueue time. A pull read that fails fails the command,
-    because the nudge prompt would name no branch. The hand spawner must see
-    the failure, not paste a broken brief.
+def render_prompt(kind: str, entity: int, windowed: bool = False) -> str | None:
+    """Render the brief of one role for one entity, or answer None when the
+    entity read fails. The rendering is the one brief of the role: the hand
+    route and the looped route deliver the same text (issue #388). The
+    worker role takes an issue number, and its payload fetch owns the cut
+    fallback of the looped path. The windowed variant of the worker role
+    renders the brief of a watched leg (issue #470). The nudge and reviewer
+    roles take a pull request number. One pull read resolves the linked
+    issue of both and the nudge branch, the same fields the event path
+    records at enqueue time. A pull read that fails answers None, because
+    the nudge prompt would name no branch: the hand spawner must see the
+    failure, not paste a broken brief.
     """
     if kind == "worker":
         payload = entity_payload(kind, entity, None)
         branch = WORKER_BRANCH.format(n=entity)
-        sys.stdout.write(
-            worker_prompt(
-                entity,
-                branch,
-                payload,
-                windowed,
-                trunk=named_trunk(selected_trunk(branch)),
-            )
+        return worker_prompt(
+            entity,
+            branch,
+            payload,
+            windowed,
+            trunk=named_trunk(selected_trunk(branch)),
         )
-        return 0
     if kind == "refinement":
         payload = entity_payload(kind, entity, None)
-        sys.stdout.write(
-            refinement_prompt(entity, WORKER_BRANCH.format(n=entity), payload)
-        )
-        return 0
+        return refinement_prompt(entity, WORKER_BRANCH.format(n=entity), payload)
     if kind == "research":
         payload = entity_payload(kind, entity, None)
-        sys.stdout.write(
-            research_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
-        )
-        return 0
+        return research_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
     if kind == "research-review":
         payload = entity_payload(kind, entity, None)
-        sys.stdout.write(
-            research_review_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
-        )
-        return 0
+        return research_review_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
     try:
         pull = tea_read("pulls", str(entity))
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         log.error("could not read pull request %s for the prompt: %s", entity, err)
-        return 1
+        return None
     body = str(pull.get("body") or "") if isinstance(pull, dict) else ""
     issue = linked_issue(body)
     payload = entity_payload(kind, entity, issue)
@@ -970,16 +1024,54 @@ def print_prompt(kind: str, entity: int, windowed: bool = False) -> int:
         branch = ref_name(pull.get("head")) if isinstance(pull, dict) else ""
         if not branch:
             log.error("pull request %s names no head branch", entity)
-            return 1
-        sys.stdout.write(
-            nudge_prompt(
-                entity, branch, "", payload, trunk=named_trunk(selected_trunk(branch))
-            )
+            return None
+        return nudge_prompt(
+            entity, branch, "", payload, trunk=named_trunk(selected_trunk(branch))
         )
-        return 0
-    sys.stdout.write(
-        reviewer_prompt(entity, REVIEWER_BRANCH.format(n=entity), issue, payload)
+    return reviewer_prompt(entity, REVIEWER_BRANCH.format(n=entity), issue, payload)
+
+
+def print_prompt(
+    kind: str, entity: int, windowed: bool = False, out_file: str = ""
+) -> int:
+    """Print the brief of one role for one entity, with the entity payload
+    rendered and its read time named, and start no leg (issue #388). Without
+    a file path the brief lands on stdout, and a hand spawner passes the
+    printed text to project spawn, so a hand-spawned leg and a looped leg
+    receive the same brief shape. With a file path (issue #764) the brief
+    lands in that file instead, and stdout names the path and the
+    --prompt-file flag that takes it: a brief that holds a backtick cannot
+    ride the command line of the spawning shell, so the spawner writes it
+    under .scratch/ of the checkout that runs the spawn and passes the file.
+    A render or a write that fails answers 1, and the hand spawner sees the
+    failure, not a broken brief. The command writes one line to stderr that
+    names the repository and the clone that the reads targeted (issue 767).
+    A hand run that names no instance targets the first one, so the name
+    keeps a wrong-instance run visible. The brief alone stays on stdout,
+    so the hand route and the looped route keep the same brief shape.
+    """
+    print(
+        f"the reads of this prompt targeted the repository {REPO} and the "
+        f"clone at {main_clone()}",
+        file=sys.stderr,
     )
+    text = render_prompt(kind, entity, windowed)
+    if text is None:
+        return 1
+    if not out_file:
+        sys.stdout.write(text)
+        return 0
+    try:
+        parent = os.path.dirname(out_file)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(out_file, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    except OSError as err:
+        log.error("could not write the brief to %s: %s", out_file, err)
+        return 1
+    print(f"wrote the brief to {out_file}")
+    print(f"pass --prompt-file {out_file} to project spawn")
     return 0
 
 
@@ -991,7 +1083,7 @@ def build_worker_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The worker row of the prompt table: the worker brief and the worker plan."""
     return (
@@ -1008,7 +1100,7 @@ def build_nudge_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The nudge row of the prompt table: the nudge brief and the worker plan."""
     return (
@@ -1025,7 +1117,7 @@ def build_refinement_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The refinement row of the prompt table: the refinement brief and the
     worker plan.
@@ -1041,7 +1133,7 @@ def build_research_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The research row of the prompt table: the research brief and the worker plan."""
     return research_prompt(entity, branch, payload, cause), WORKER_PLAN
@@ -1055,7 +1147,7 @@ def build_research_review_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The research-review row of the prompt table: the review brief and the
     worker plan.
@@ -1071,7 +1163,7 @@ def build_reviewer_prompt(
     payload: dict,
     windowed: bool,
     resume: str,
-    trunk: str,
+    trunk: tuple[str, bool],
 ) -> tuple[str, str]:
     """The reviewer row of the prompt table: the review brief and the
     reviewer plan.
@@ -1090,6 +1182,80 @@ PROMPT_BUILDERS = {
     "research-review": build_research_review_prompt,
     "reviewer": build_reviewer_prompt,
 }
+
+
+def unit_state_line(unit: str) -> str:
+    """One sentence that names the state of one leg unit after a start that
+    answered no envelope (issues 883 and 886, the rule of issue 621): the
+    start job holds phases that print no line on either stream of the leg
+    state, above all the namespace setup of the sandbox binds and the exit
+    of the initial process, and the unit itself is the record that stays:
+    is-active and the LoadState, InvocationID, Result, ExecMainStatus, and
+    SubState properties name which phase ended the unit, within the reach
+    of the dev login. The invocation record tells a start that ran nothing
+    from a start that ran (issue 886): the manager stamps one invocation id
+    at every start that runs, so a unit that holds none never ran, whatever
+    its Result says, and a start job that answered success over such a unit
+    skipped the unit. The show read parses the key of each answer line,
+    because systemctl show answers the properties in its own order and not
+    in the order of the request. The read of 2026-12-12 proved the drift on
+    services: the request Result,ExecMainStatus,SubState answered SubState,
+    Result, ExecMainStatus, so the failure comment of issue 874 named the
+    value of each property with the name of another. A read that fails
+    answers the empty string, so the cause keeps the line it already holds.
+    """
+    state = ""
+    try:
+        result = subprocess.run(
+            [SYSTEMCTL_BIN, "is-active", unit],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        state = (result.stdout or "").strip() or f"exit {result.returncode}"
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("is-active read of %s failed: %s", unit, err)
+        return ""
+    try:
+        result = subprocess.run(
+            [
+                SYSTEMCTL_BIN,
+                "show",
+                unit,
+                "--property=LoadState,InvocationID,Result,ExecMainStatus,SubState",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        properties = {}
+        for line in (result.stdout or "").splitlines():
+            key, sep, value = line.partition("=")
+            if sep:
+                properties[key.strip()] = value.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("show read of %s failed: %s", unit, err)
+        return f"The leg unit {unit} answers is-active {state}."
+    details = (
+        f", LoadState {properties.get('LoadState') or 'unreadable'}"
+        f", Result {properties.get('Result') or 'unreadable'}"
+        f", ExecMainStatus {properties.get('ExecMainStatus') or 'unreadable'}"
+        f", SubState {properties.get('SubState') or 'unreadable'}"
+        f", InvocationID {properties.get('InvocationID') or 'none'}"
+    )
+    verdict = (
+        " The show read named no property, so the state of the unit stays unreadable."
+    )
+    if properties.get("LoadState") == "not-found":
+        verdict = " The manager holds no unit of this name."
+    elif properties.get("InvocationID"):
+        verdict = " The unit ran and ended in this state."
+    elif properties.get("LoadState") == "loaded":
+        verdict = (
+            " The unit holds no invocation record, so no start ran ExecStart of it:"
+            " a start job that answered success over this unit skipped it (issue 886)."
+        )
+    return f"The leg unit {unit} answers is-active {state}{details}.{verdict}"
 
 
 def spawn_plain_scope(
@@ -1120,31 +1286,64 @@ def spawn_plain_scope(
     return code, envelope, None, failure_cause
 
 
-def stop_leg_units(unit: str, agent_unit: str, branch: str) -> None:
-    """Stop the two instances of one branch before the spawn starts them.
-    The stop answer reaches the log, because the stop is the only guard
-    before the first start: a denial leaves a leftover instance active,
-    and the warning names the cause that the plain failure of the spawn
-    then carries (the empty envelope files name no code). The stop clears
-    a leftover of a crashed leg, because the start of an active unit
-    would run nothing and the envelope read would answer the old spawn;
-    the stop of an already dead instance answers success or a logged
-    warning.
+def unit_active(unit: str) -> bool:
+    """True when one named unit of the system manager holds an active
+    instance. A read that fails answers active, because each caller warns
+    about a leftover: a wrong inactive would hide the hazard, and a wrong
+    active only keeps a warning that the next read corrects.
     """
     try:
         result = subprocess.run(
-            [SYSTEMCTL_BIN, "stop", unit, agent_unit],
+            [SYSTEMCTL_BIN, "is-active", "--quiet", unit],
             capture_output=True,
-            text=True,
             timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as err:
-        log.warning("pre-spawn stop of the instances of %s failed: %s", branch, err)
-    else:
-        if result.returncode != 0:
+        log.warning("is-active read of %s failed: %s", unit, err)
+        return True
+    return result.returncode == 0
+
+
+def stop_leg_units(unit: str, agent_unit: str, branch: str) -> None:
+    """Stop the two instances of one branch before the spawn starts them,
+    each through its own stop call (issue 883): one call that names both
+    units reaches no stop of the second unit when the manager answers an
+    error for the first, and the not-loaded leg unit of a collected leg is
+    exactly the unit that answers the error, so the agent instance of the
+    earlier leg stayed active and the agent start answered it without
+    running anything, the class of issue 652 on the agent unit. The stop
+    clears a leftover of a crashed leg, because the start of an active unit
+    would run nothing and the envelope read would answer the old spawn. A
+    stop that answers an error on a unit that holds no active instance is
+    benign: the manager collected the unit, the stop has nothing to clear,
+    and the start runs fresh, so the log names that cause instead of the
+    hazard of a leftover.
+    """
+    for name in (unit, agent_unit):
+        try:
+            result = subprocess.run(
+                [SYSTEMCTL_BIN, "stop", name],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as err:
+            log.warning("pre-spawn stop of %s of %s failed: %s", name, branch, err)
+            continue
+        if result.returncode != 0 and unit_active(name):
             log.warning(
-                "pre-spawn stop of the instances of %s answered %s, so the "
-                "first start of the spawn can run nothing",
+                "pre-spawn stop of %s of %s answered %s and the unit still "
+                "holds an active instance, so the start of the spawn can run "
+                "nothing",
+                name,
+                branch,
+                result.returncode,
+            )
+        elif result.returncode != 0:
+            log.info(
+                "pre-spawn stop of %s of %s answered %s and the unit holds no "
+                "active instance, so the start of the spawn runs fresh",
+                name,
                 branch,
                 result.returncode,
             )
@@ -1182,6 +1381,37 @@ def stop_retry_unit(unit: str, branch: str) -> None:
             )
 
 
+def stop_failed_agent(unit: str, branch: str) -> None:
+    """Stop the agent instance of one branch when the agent phase of its
+    spawn fails (issue 684). The failure return sits before the retry
+    loop, so no teardown of the spawn runs on this path. The instance
+    that the phase started stays active, and the leftover agent holds no
+    key, because the phase that loads the key is the phase that failed.
+    The next spawn of the branch clears the instance with the pre-spawn
+    stop. But a branch whose event moved to `failed/` starts no next
+    spawn on its own, so the idle instance can outlive the failure by
+    days. A unit that never started answers the stop with success, so
+    one call covers each cause of the phase.
+    """
+    try:
+        result = subprocess.run(
+            [SYSTEMCTL_BIN, "stop", unit],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("agent stop of %s failed: %s", branch, err)
+    else:
+        if result.returncode != 0:
+            log.warning(
+                "agent stop of %s answered %s, so the instance of the "
+                "failed phase stays active until the next spawn of the branch",
+                branch,
+                result.returncode,
+            )
+
+
 def spawn_tier_leg(
     spawn_args: list[str], runtime: LegRuntime, branch: str
 ) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str]:
@@ -1211,6 +1441,11 @@ def spawn_tier_leg(
     agent_unit = f"leg-agent-{PROJECT_UNIT_SEGMENT}@{slug}"
     unit = f"leg-unit-{PROJECT_UNIT_SEGMENT}@{slug}"
     stop_leg_units(unit, agent_unit, branch)
+    # the overlay layer of the branch builds after the stop: the mounts of
+    # the template read the layer directory that this call leaves behind,
+    # and a layer that the stop of a leftover unit still holds must not
+    # carry into the fresh view (issue 827, runtime.py, prepare_leg_layer)
+    prepare_leg_layer(branch)
     # the clear before the first start (issue 653) gives the first start the
     # clear that each retry start holds, because the pre-spawn stop reads no
     # second chance: the docstring of the clear names the stale-envelope
@@ -1218,6 +1453,11 @@ def spawn_tier_leg(
     clear_spawn_envelopes(runtime, branch)
     agent_cause = start_leg_agent(agent_unit, runtime)
     if agent_cause:
+        # the failed agent phase leaves the instance that it started
+        # active, because the return sits before every teardown of the
+        # spawn. The stop ends the instance before the failure comment
+        # (issue 684).
+        stop_failed_agent(agent_unit, branch)
         return 1, None, None, agent_cause
     units = [agent_unit]
     # the request file of the spawn: the argv runs as the user the template
@@ -1259,9 +1499,20 @@ def spawn_tier_leg(
             clear_spawn_envelopes(runtime, branch)
     if code != 0:
         # a spawn that never answered leaves no session: end the agent unit
-        # and the supervisor before the failure comment
-        teardown_leg_runtime(runtime, branch)
-        return code, envelope, None, failure_cause
+        # and the supervisor before the failure comment, and keep the layer
+        # of the branch (issue 883): the upper dir of the layer holds what
+        # the unit wrote through the overlay view, the one record of a start
+        # whose output reached no leg state file, and the next spawn of any
+        # branch prunes it. The cause names the unit state and the layer
+        # evidence beside the phase line, so the failure comment answers the
+        # phase also when it sits before the envelope
+        cause = failure_cause
+        if envelope is None:
+            state_line = unit_state_line(unit)
+            if state_line:
+                cause = f"{cause} {state_line}" if cause else state_line
+        teardown_leg_runtime(runtime, branch, keep_layer=True)
+        return code, envelope, None, f"{cause}{layer_evidence_note(branch)}".rstrip()
     return code, envelope, runtime, ""
 
 
@@ -1342,7 +1593,11 @@ def spawn_leg(
     that dedicated it (issue 631, stage 4), and a resumed session keeps its
     launch flags, so the
     waiting mode of a windowed launch may never reach a session that a plain
-    leg started under dontAsk (machine decision 29 of the README). The
+    leg started under dontAsk (machine decision 29 of the README). A record
+    whose session started without the background isolation switch resumes
+    nothing too: the switch rides the launch state that a resume keeps, and
+    no carrier of a new spawn reaches it, so that leg starts fresh
+    (issue 823, machine decision 29 of the README). The
     refinement leg is never windowed (machine decision 34), and neither is a
     research leg nor its review, because a chained start names no permission
     mode. The research spawn
@@ -1377,6 +1632,13 @@ def spawn_leg(
     spawn_args = build_spawn_args(
         kind, branch, plan, prompt, windowed, resume, selection
     )
+    # the trunk envrc of the project goes allowed before every spawn (issue
+    # 898): the direnv wrap of the session loads the environment of the
+    # project only when the allow chain of the project tool starts at an
+    # allowed main, and the arming here is the one unattended step that
+    # writes that state, host side, for the tier path and the plain path
+    # alike
+    allow_main_envrc()
     runtime = prepare_leg_runtime(branch)
     if runtime is None:
         return spawn_plain_scope(spawn_args, branch)

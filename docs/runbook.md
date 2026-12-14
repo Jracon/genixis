@@ -57,9 +57,9 @@ The check of a restore reads the data as available and well-formed (docs/backups
 1. Read the newest archive under `/mnt/backups`: the timer writes one file each day, named `backups-YYYY-MM-DD.tar.age`.
 2. Copy the archive to the machine that holds the private half of the recipient key, for example `~/.ssh/genixis_backups`.
 3. Decrypt the archive: `age -d -i ~/.ssh/genixis_backups backups-DATE.tar.age > backups-DATE.tar`. A decrypt that fails fails the check.
-4. List the members: `tar -tf backups-DATE.tar`. A well-formed archive lists the five members `transcripts`, `dispatcher-state`, `memory`, `leg-state`, and `forgejo-data`.
+4. List the members: `tar -tf backups-DATE.tar`. A well-formed archive lists the seven members of docs/backups.md: `transcripts`, `dispatcher-state-genixis`, `dispatcher-state-minecraft-recomposed`, `memory`, `leg-state-genixis`, `leg-state-minecraft-recomposed`, and `forgejo-data`.
 5. Extract the member that the loss needs: `tar -xf backups-DATE.tar MEMBER`.
-6. Move the member to its source path of docs/backups.md. Then restart what reads it: the dispatcher units for `dispatcher-state`, or the forgejo container for `forgejo-data`.
+6. Move the member to its source path of docs/backups.md. Then restart what reads it: the dispatcher units of the instance that owns a `dispatcher-state` member, or the forgejo container for `forgejo-data`.
 
 ## Add a Secret
 
@@ -78,6 +78,12 @@ The check of a restore reads the data as available and well-formed (docs/backups
 4. Add the public login key of the machine under `.ssh/authorized/<machine>.pub`, so the hosts accept it (common/ssh.nix).
 5. Set the git config key `forge.humanLabels` of the clone by hand. No step of a repository writes it, and the hook asks on every label edit without it (tea-wrapper.py).
 6. Commit the public key of the host under `.ssh/agenix/hosts/<host>.pub` when the host consumes system secrets (docs/secrets.md).
+
+## Point a Standalone Clone at the Commit Hook
+
+1. A clone of this repository that no project directory holds runs the commit-time subject check after one line: `git config core.hooksPath .forgejo/hooks`.
+2. The value is relative, so git resolves it against the root of each working tree: the clone and every worktree that you add beside it run the hook copy that their own tree tracks.
+3. The project tool writes the entry where the tree of the main checkout tracks the hook directory, at the clone, at the move of convert, and at every worktree claim, so a repository that tracks no hook of this forge keeps its own hooks (docs/project.md).
 
 ## Run a Produced Project
 

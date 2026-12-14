@@ -6,7 +6,7 @@ One program, five entry points:
     dispatcher.py serve   the webhook receiver of the dev user on services
     dispatcher.py run     one pass over the event spool (spawn legs)
     dispatcher.py poll    the tea fallback: read gated issues, then run
-    dispatcher.py prompt  print the brief of one leg, and start no leg
+    dispatcher.py prompt  print the brief of one leg to stdout or a file, and start no leg
     dispatcher.py release free the in-flight entry of one branch at once
 
 Vocabulary of the loop, one line per term. The reference beside this file
@@ -27,6 +27,7 @@ holds the full rule that each term serves:
     poll            the timed fallback that reads the forge with tea
     in-flight       the record that names the leg that holds a branch
     release         the act that frees the in-flight entries of an entity
+    requeue         the reviewer event that a release queues again when the stopped reviewer holds no verdict
     supersede       the recording of a delivery that a pending event displaced
     wake            the /wake first word of a final comment, with one target
     wake bound      the per-pair limit of agent wakes before a human act
@@ -93,7 +94,7 @@ def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[1] == "release" and argv[2]:
         return release_branch(argv[2])
     if (
-        len(argv) in (4, 5)
+        len(argv) >= 4
         and argv[1] == "prompt"
         and argv[2]
         in (
@@ -101,18 +102,37 @@ def main(argv: list[str]) -> int:
             "nudge",
             "reviewer",
             "refinement",
+            "research",
+            "research-review",
         )
-        and (len(argv) == 4 or (argv[2] == "worker" and argv[4] == WATCH_WORD))
     ):
         entity = as_int(argv[3])
-        if entity is not None and entity > 0:
-            return print_prompt(argv[2], entity, len(argv) == 5)
+        # the optional words after the entity: the watch word of the windowed
+        # worker brief first (issue #470), then the --file pair that carries
+        # the brief past the command line of the spawning shell (issue #764)
+        windowed = False
+        out_file = ""
+        rest = argv[4:]
+        if rest and rest[0] == WATCH_WORD:
+            windowed = True
+            rest = rest[1:]
+        if len(rest) == 2 and rest[0] == "--file" and rest[1]:
+            out_file = rest[1]
+            rest = rest[2:]
+        if (
+            entity is not None
+            and entity > 0
+            and not rest
+            and (not windowed or argv[2] == "worker")
+        ):
+            return print_prompt(argv[2], entity, windowed, out_file)
     print(
         "usage: dispatcher.py serve|run|poll\n"
         "       dispatcher.py release <branch>\n"
-        f"       dispatcher.py prompt worker <issue> [{WATCH_WORD}]\n"
-        "       dispatcher.py prompt refinement <issue>\n"
-        "       dispatcher.py prompt nudge|reviewer <pull request>",
+        f"       dispatcher.py prompt worker <issue> [{WATCH_WORD}] [--file <path>]\n"
+        "       dispatcher.py prompt refinement <issue> [--file <path>]\n"
+        "       dispatcher.py prompt research|research-review <issue> [--file <path>]\n"
+        "       dispatcher.py prompt nudge|reviewer <pull request> [--file <path>]",
         file=sys.stderr,
     )
     return 2

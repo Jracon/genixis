@@ -102,6 +102,15 @@ in
             -- copy here must stay word for word the same, and a test of the tool
             -- holds the two together.
             local remoteHomeCommand = [[exec env PROJECT_HOME_TAB=1 $SHELL -l]]
+            -- issue #882: the pane of the new tab runs sh, and sh runs the ssh
+            -- in the loop of the project tool, so a dead line of a sleep of
+            -- this machine ends at a prompt that one Enter re-establishes. The
+            -- two fixed pieces are the same bytes the tool builds
+            -- (sshTabLoopHead and sshTabLoopTail, wezterm.go), the target and
+            -- the command ride them in single quotes the way the tool quotes
+            -- its words, and a test of the tool holds the copies together.
+            local sshTabLoopHead = [[while :; do ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3]]
+            local sshTabLoopTail = [[ && exit; printf '\nssh ended; press Enter to reconnect, or Ctrl+D to close.\n'; read -r x || exit; done]]
             local function newTabAction()
               return wezterm.action_callback(function(window, pane)
                 -- the title of the window is computed and written back (issue
@@ -114,7 +123,11 @@ in
                 end
                 window:perform_action(
                   wezterm.action.SpawnCommandInNewTab {
-                    args = { "ssh", "-o", "ConnectTimeout=10", "-t", target, "--", remoteHomeCommand },
+                    args = {
+                      "sh",
+                      "-c",
+                      sshTabLoopHead .. [[ -t ']] .. target .. [[' -- ']] .. remoteHomeCommand .. [[']] .. sshTabLoopTail,
+                    },
                   },
                   pane
                 )

@@ -51,6 +51,10 @@ let
   # the one script of the forge: the shellcheck and shfmt rows gate it
   # beside the scripts of the media-servers group
   forgeScript = "${self}/.forgejo/scripts/check-commit-subjects.sh";
+
+  # the commit-msg hook of the forge, the commit-time caller of the
+  # script above: the same two rows gate it
+  forgeHook = "${self}/.forgejo/hooks/commit-msg";
 in
 {
   # an unused let binding is dead code; module argument names stay out of the
@@ -274,12 +278,13 @@ in
     luacheck --globals vim --max-line-length 120 ${self}/modules/programs/cli/neovim/lua
   '';
 
-  # the bash format gate of the media-servers scripts and the commit
-  # subject script: shfmt prints the formatted form to stdout and
-  # writes nothing, so the check compares the two forms. The flags are
-  # the pinned style, because the shfmt default moved to spaces and the
-  # scripts hold tabs: -i 0 keeps the tab indent of the tree. The drift
-  # fixture proves that the comparison fails on a misformatted input,
+  # the bash format gate of the media-servers scripts, the commit
+  # subject script, and its commit-msg hook: shfmt prints the formatted
+  # form to stdout and writes nothing, so the check compares the two
+  # forms. The flags are the pinned style, because the shfmt default
+  # moved to spaces and the scripts hold tabs: -i 0 keeps the tab
+  # indent of the tree. The drift fixture proves that the comparison
+  # fails on a misformatted input,
   # so a green gate also says that the check has teeth
   # (issue 426, acceptance criterion 2)
   shfmt =
@@ -301,7 +306,7 @@ in
           echo "FAIL self-test: shfmt reports no drift on the fixture" >&2
           exit 1
         fi
-        for script in "${scripts}"/*.sh ${forgeScript}; do
+        for script in "${scripts}"/*.sh ${forgeScript} ${forgeHook}; do
           if ! is_formatted "$script"; then
             echo "FAIL formatting drift: $script" >&2
             shfmt -i 0 -d "$script" >&2 || true
@@ -310,13 +315,13 @@ in
         done
       '';
 
-  # the bash lint gate of the media-servers scripts and the commit
-  # subject script: shellcheck runs at its default severity, and this
-  # invocation is the pinned configuration, the pattern of the ruff
-  # rule set above. A directive inside a script states its own
-  # exception, as clean.sh does for SC2053
+  # the bash lint gate of the media-servers scripts, the commit subject
+  # script, and its commit-msg hook: shellcheck runs at its default
+  # severity, and this invocation is the pinned configuration, the
+  # pattern of the ruff rule set above. A directive inside a script
+  # states its own exception, as clean.sh does for SC2053
   shellcheck = check "shellcheck" [ pkgs.shellcheck ] ''
-    shellcheck ${self}/modules/virtualisation/oci-containers/media-servers/scripts/*.sh ${forgeScript}
+    shellcheck ${self}/modules/virtualisation/oci-containers/media-servers/scripts/*.sh ${forgeScript} ${forgeHook}
   '';
 
   # the lua format gate of the nvim tree: the settings live in .stylua.toml
@@ -373,13 +378,47 @@ in
         set -eu
         cd "${self}"
         missing=0
-        # the record files of docs/adr are exempt as citation sources,
-        # because each record is append-only and names historical paths
-        for p in $(grep -rhoE 'docs/([a-z0-9-]+/)?[a-z0-9-]+\.md' . \
-            --include='*.nix' --include='*.go' --include='*.py' --include='*.md' \
-            --exclude-dir=adr | sort -u); do
-          test -f "$p" || { echo "missing: $p"; missing=1; }
-        done
+        # the citation sweep of one root: the record files of docs/adr
+        # are exempt as citation sources, because each record is
+        # append-only and names historical paths. The include list names
+        # the surfaces that cite docs paths. The yaml surfaces join,
+        # because the tree cites docs paths from its workflows, its
+        # actionlint config, and its docs index (issue 752). The sh,
+        # json, and toml surfaces do not join. When a citation appears
+        # in one of them, the surface joins the include list. The sweep
+        # sits in one function, so the fixture trees below run the same
+        # code as the tree
+        sweep_citations() {
+          strand=0
+          for p in $(grep -rhoE 'docs/([a-z0-9-]+/)?[a-z0-9-]+\.md' "$1" \
+              --include='*.nix' --include='*.go' --include='*.py' --include='*.md' \
+              --include='*.yaml' --include='*.yml' \
+              --exclude-dir=adr | sort -u); do
+            test -f "$1/$p" || { echo "missing: $p"; strand=1; }
+          done
+          return "$strand"
+        }
+        sweep_citations . || missing=1
+        # the teeth of the two yaml arms: one fixture tree holds a
+        # yaml file, and a second holds a yml file. Each file cites
+        # a docs path that no file backs. The two trees follow the
+        # drift-fixture pattern of the format rows. The sweep must
+        # fail on each tree. Thus a lost include strands no citation
+        # silently. The printf splits the citation at its suffix, so
+        # the sweep of the tree reads no strand from this file
+        mkdir -p "$TMPDIR/stranded-yaml" "$TMPDIR/stranded-yml"
+        printf '# the rule of the row (docs/no-such-record.%s)\n' md \
+          >"$TMPDIR/stranded-yaml/stranded.yaml"
+        printf '# the rule of the row (docs/no-such-record.%s)\n' md \
+          >"$TMPDIR/stranded-yml/stranded.yml"
+        if sweep_citations "$TMPDIR/stranded-yaml" >/dev/null; then
+          echo "FAIL self-test: the citation sweep passed a stranded yaml citation" >&2
+          exit 1
+        fi
+        if sweep_citations "$TMPDIR/stranded-yml" >/dev/null; then
+          echo "FAIL self-test: the citation sweep passed a stranded yml citation" >&2
+          exit 1
+        fi
         for f in docs/*.md; do
           grep -q "$f" AGENTS.md || { echo "unlisted: $f"; missing=1; }
         done
@@ -654,6 +693,139 @@ in
       resolve "$ref" ${toString surfaces}
     '';
 
+  # the store-path gate of the dispatcher package (issue 811, the reviewer
+  # finding of pull request 810): the package ships through one runCommand
+  # that copies each module by name into its store path
+  # (modules/services/dispatcher/dispatcher.nix, the dispatcherSources
+  # block), and the file list of that block is maintained by hand. A module
+  # that lacks its cp line reaches no store path, and the other checks of
+  # this file read the source tree, so the deployed units alone break, at
+  # import time, on the host that rebuilds. The check reads the deployed
+  # command of the dispatcher-poll unit of the first entry of the list, an
+  # evaluated-tree read of the services host in the shape of leg-units, and
+  # the command names dispatcher.py
+  # inside the built dispatcherSources path, so the build of the check
+  # realizes the path that the units run. The expected file set is the
+  # import closure of dispatcher.py over the source directory: dispatcher.py
+  # and each sibling that an import line reaches at any indent, because the
+  # circular-import discipline of the corpus binds several siblings at the
+  # end of a module body. The harness files of the directory stay out by
+  # construction, because no module of the program imports them:
+  # dispatcher-test.py, sandbox-probe.py, and leg-run.py, which ships
+  # through its own store path of the sandbox tier
+  # (modules/services/sandbox-tier.nix). The comparison is set equality in
+  # both directions: a missing cp line reddens the gate as a file that the
+  # store path misses, and a cp line for a module outside the closure
+  # reddens it as a stranger, so the store path of the program holds the
+  # program alone. Three fixtures prove the teeth, the drift fixture
+  # pattern of the format rows: the listing of the built path minus one
+  # file yields the missing finding, the listing plus one stranger yields
+  # the stranger finding, and a fixture tree of three files closes over the
+  # two files that its imports reach, so neither a directory listing nor a
+  # silent walk passes. The walk reads no syntax tree, so an import line
+  # inside a docstring counts as an import, and that over-approximation can
+  # only add a file, which reddens the gate as a missing file
+  dispatcher-sources =
+    let
+      servicesHost = self.nixosConfigurations.services.config;
+      # the deployed command of the dispatcher-poll unit of the first
+      # entry of the list, because every entry runs the same command: the
+      # option of the unit holds a list, and the string inside it carries
+      # the store paths of the python3 of the units and of the dispatcher
+      # package
+      execStart =
+        let
+          first = builtins.head (import ./dispatcher-instances.nix);
+        in
+        builtins.head
+          servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll-${first.name}".Service.ExecStart;
+    in
+    check "dispatcher-sources" [ pkgs.python3 ] ''
+      set -eu
+      python3 - "${self}/modules/services/dispatcher" "${execStart}" <<'PY'
+      import os
+      import re
+      import sys
+      import tempfile
+
+      source_dir, command = sys.argv[1], sys.argv[2]
+
+      # the store path of the dispatcher package: the deployed command
+      # names dispatcher.py inside it
+      sources = None
+      for token in command.split():
+          if token.endswith("/dispatcher.py"):
+              sources = os.path.dirname(token)
+      if sources is None or not sources.startswith("/nix/store/"):
+          sys.exit("the deployed command names no dispatcher.py of a store path: " + command)
+
+      # the program of one directory: dispatcher.py and each sibling that
+      # an import line reaches
+      def closure_of(directory):
+          names = {n for n in os.listdir(directory) if n.endswith(".py")}
+          import_line = re.compile(r"(?m)^[ \t]*(?:from|import)[ \t]+([A-Za-z_][A-Za-z0-9_]*)")
+          closure = set()
+          stack = ["dispatcher.py"]
+          while stack:
+              name = stack.pop()
+              if name in closure:
+                  continue
+              closure.add(name)
+              with open(os.path.join(directory, name), encoding="utf-8") as handle:
+                  body = handle.read()
+              for module in import_line.findall(body):
+                  sibling = module + ".py"
+                  if sibling in names and sibling not in closure:
+                      stack.append(sibling)
+          return closure
+
+      # the findings of one comparison: a file of the program that the
+      # store path misses, and a file of the store path that the program
+      # does not reach
+      def findings(expected, actual):
+          out = []
+          for name in sorted(expected - actual):
+              out.append("missing from the store path: " + name)
+          for name in sorted(actual - expected):
+              out.append("shipped outside the program: " + name)
+          return out
+
+      expected = closure_of(source_dir)
+      actual = set(os.listdir(sources))
+
+      # the teeth of the comparison, the drift fixture pattern of the
+      # format rows: the listing of the built path minus one file yields
+      # the missing finding, and the listing plus one stranger yields the
+      # stranger finding
+      dropped = sorted(actual)[0]
+      if "missing from the store path: " + dropped not in findings(expected, actual - {dropped}):
+          sys.exit("FAIL self-test: the comparison passed a dropped cp line")
+      stranger = "stranger.py"
+      if "shipped outside the program: " + stranger not in findings(expected, actual | {stranger}):
+          sys.exit("FAIL self-test: the comparison passed a stranger file")
+
+      # the teeth of the walk: a fixture tree of three files, where
+      # dispatcher.py imports helper.py and no module imports lone.py,
+      # closes over the two files alone
+      fixture = tempfile.mkdtemp()
+      for name, body in (
+          ("dispatcher.py", "import helper\n"),
+          ("helper.py", "VALUE = 1\n"),
+          ("lone.py", "VALUE = 2\n"),
+      ):
+          with open(os.path.join(fixture, name), "w", encoding="utf-8") as handle:
+              handle.write(body)
+      if closure_of(fixture) != {"dispatcher.py", "helper.py"}:
+          sys.exit("FAIL self-test: the walk closed the fixture tree wrong")
+
+      bad = findings(expected, actual)
+      for line in bad:
+          print("FAIL " + line, file=sys.stderr)
+      if bad:
+          sys.exit(1)
+      PY
+    '';
+
   # the wire-contract gate of the sandbox tier units (issue 607): the tier
   # module authors the leg template pairs and the polkit delegation, one pair
   # per dispatcher instance of lib/dispatcher-instances.nix, the dispatcher
@@ -672,8 +844,30 @@ in
   # the first tier spawn of 2026-11-21 10:52 before its unit existed), the
   # read-only agenix token bind under /run/user (ProtectHome=tmpfs hides the
   # target, and the plans check of the first tier run after the rebuild of
-  # 2026-11-21 12:47 died on the dangling link), the request executor in
-  # ExecStart, and the append output paths of the spawn streams. Each unit
+  # 2026-11-21 12:47 died on the dangling link), the read-only known-hosts
+  # pin of the forge transport, which must name the same path as the
+  # DISPATCHER_KNOWN_HOSTS entry of the dispatcher units and a home.file
+  # entry of the home of dev, because ProtectHome=tmpfs hides the home and
+  # StrictHostKeyChecking=yes ends every fetch of a leg whose unit carries
+  # no pin (issue 805), the request executor in
+  # ExecStart, the append output paths of the spawn streams, the start
+  # sitter of issue 893 (the first ExecStartPre line must background one
+  # bounded sleep before the mount lines, because the empty-cgroup
+  # handling of systemd 262 fires the stop path inside the control
+  # handoff of an ExitType=cgroup unit, and a start job then answers
+  # done over a unit that ran nothing), and the overlay
+  # mounts of issue 827: the capability bound and the @mount filter entry
+  # that the privileged mount lines need, the ExecStartPre line that mounts
+  # the overlay with an upperdir in the layer tree of its own root beside
+  # the cache carve-out, and the ExecStartPre bind that rebinds the leg
+  # state over the overlay,
+  # because the shared state of the dispatcher and the leg must stay
+  # writable through the copy-on-write view. The layer bind of issue 866
+  # guards the same root: every writable path entry of the unit that names
+  # the layer tree must end at the instance specifier of the per-leg
+  # directory, because the whole cache carve-out stays bound into every
+  # leg and a layer tree inside it, or a whole-tree bind, hands every leg
+  # the layer of every other leg. Each unit
   # must carry one finite MemoryHigh bound and one finite MemoryMax bound,
   # because the units run on the system manager and the user-slice cap of
   # the spawn-storm layers bounds no leg (issue 672). The agent unit must
@@ -684,21 +878,71 @@ in
   # start-and-stop-only gate (SetUnitProperties rides the same action with
   # the verb set-property, and a grant without the verb gate would let a
   # dev process rewrite the bounds of a running leg), and the template name
-  # regex. The gate runs the guards and the six fixtures over every
+  # regex. The gate runs the guards and the twelve fixtures over every
   # generated pair, and the attribute lookup of the unit files fails the
   # evaluation when the tier drops a pair of the list, so the coverage of
-  # the list is by construction. Six fixtures prove the teeth: a symbolic
+  # the list is by construction. Twelve fixtures prove the teeth: a symbolic
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
-  # bound, and a leg unit with MemoryMax at infinity, the live state of the
-  # incident of issue 672
+  # bound, a leg unit with MemoryMax at infinity (the live state of the
+  # incident of issue 672), a leg unit whose overlay mounts are gone, a leg
+  # unit whose layer tree sits back in the cache carve-out, a leg unit
+  # that binds the whole layer tree instead of the layer of its own leg,
+  # a leg unit that binds no known-hosts pin, a leg unit that carries
+  # the Service-section X- lines back after the bisection of issue 886,
+  # and a leg unit without its start sitter (issue 893)
   leg-units =
     let
+      inherit (pkgs) lib;
       servicesHost = self.nixosConfigurations.services.config;
       dispatcherInstances = import ./dispatcher-instances.nix;
       rulesFile =
         pkgs.writeText "10-nixos.rules"
           servicesHost.environment.etc."polkit-1/rules.d/10-nixos.rules".text;
+      # the known-hosts pin of the leg transport (issue 805): the
+      # dispatcher units name the deployed home copy of the committed pin
+      # through DISPATCHER_KNOWN_HOSTS (%h the home of dev), the tier
+      # binds that path read-only into every leg unit, and ProtectHome of
+      # the unit hides every home path that no bind names, so a change of
+      # either side strands the legs of every produced project at the
+      # host key check again. The pin comes from the evaluated environment
+      # of the poll unit of every instance, so a per-instance entry that
+      # drifts from the bind reddens the gate too
+      knownHostsPin =
+        let
+          devHome = servicesHost.home-manager.users.dev.home.homeDirectory;
+          suffix = inst: "-${inst.name}";
+          pinOf =
+            inst:
+            let
+              unitEnv =
+                servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll${suffix inst}".Service.Environment;
+              entries = builtins.filter (entry: lib.strings.hasPrefix "DISPATCHER_KNOWN_HOSTS=" entry) unitEnv;
+            in
+            if entries == [ ] then
+              throw "the dispatcher units of the instance ${inst.name} name no DISPATCHER_KNOWN_HOSTS"
+            else
+              builtins.replaceStrings [ "%h" ] [ devHome ] (
+                builtins.head (builtins.tail (lib.strings.splitString "=" (builtins.head entries)))
+              );
+          pins = map pinOf dispatcherInstances;
+        in
+        if pins == [ ] || !builtins.all (pin: pin == builtins.head pins) pins then
+          throw "the dispatcher instances name more than one known-hosts pin: ${toString pins}"
+        else
+          builtins.head pins;
+      # the home of dev must deploy the pin (ssh.nix, home.file), because
+      # the bind of the tier names a path that no component writes
+      # otherwise, and the units of the legs then stop at their start
+      pinDeployed =
+        let
+          prefix = "${servicesHost.home-manager.users.dev.home.homeDirectory}/";
+        in
+        assert lib.strings.hasPrefix prefix knownHostsPin;
+        servicesHost.home-manager.users.dev.home.file
+          ? "${builtins.substring (builtins.stringLength prefix) (
+            builtins.stringLength knownHostsPin - builtins.stringLength prefix
+          ) knownHostsPin}";
       # the unit files of the template pair of one instance: the attribute
       # lookup fails the evaluation when the tier drops a pair of the list,
       # so the gate covers every generated pair by construction
@@ -755,6 +999,49 @@ in
             echo "FAIL self-test: the probe passed an infinite memory bound (${inst.name})" >&2
             exit 1
           fi
+          sed -e '/mount -t overlay/d' ${units.legUnit} >"$TMPDIR/${inst.name}-unmounted.service"
+          if probe "$TMPDIR/${inst.name}-unmounted.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that mounts no overlay (${inst.name})" >&2
+            exit 1
+          fi
+          # the two fixtures of the layer bound of issue 866: the layer tree
+          # back inside the cache carve-out, and the whole layer tree bound
+          # where the per-leg layer directory belongs
+          sed -e 's|/.leg-overlay/|/.cache/leg-overlay/|g' ${units.legUnit} >"$TMPDIR/${inst.name}-carveout.service"
+          if probe "$TMPDIR/${inst.name}-carveout.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit whose layer tree sits in the cache carve-out (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e "s|/.leg-overlay/${inst.projectDir}/%i|/.leg-overlay/${inst.projectDir}|" ${units.legUnit} >"$TMPDIR/${inst.name}-wholetree.service"
+          if probe "$TMPDIR/${inst.name}-wholetree.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds the whole layer tree (${inst.name})" >&2
+            exit 1
+          fi
+          # the fixture of the known-hosts pin (issue 805): the read-only
+          # binds of the unit name a path that the dispatcher names no
+          # more, so the probe must fail on the rewrite
+          sed -e "s|${knownHostsPin}|/nix/store/no-pin|" ${units.legUnit} >"$TMPDIR/${inst.name}-pinless.service"
+          if probe "$TMPDIR/${inst.name}-pinless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no known-hosts pin (${inst.name})" >&2
+            exit 1
+          fi
+          # the fixture of the bisection of issue 886: the two
+          # Service-section X- lines back in the leg unit, the unit shape
+          # of the generation of the no-op start, and the probe must fail
+          # on the rewrite
+          sed -e 's|^Type=forking$|X-RestartIfChanged=false\nX-StopIfChanged=false\nType=forking|' ${units.legUnit} >"$TMPDIR/${inst.name}-xsteady.service"
+          if probe "$TMPDIR/${inst.name}-xsteady.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that carries the Service-section X- lines (${inst.name})" >&2
+            exit 1
+          fi
+          # the fixture of the start sitter of issue 893: the sitter line
+          # gone from the leg unit, the empty-cgroup window of the control
+          # handoff returns, and the probe must fail on the rewrite
+          sed -e '/sleep 600/d' ${units.legUnit} >"$TMPDIR/${inst.name}-sitterless.service"
+          if probe "$TMPDIR/${inst.name}-sitterless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit without a cgroup sitter (${inst.name})" >&2
+            exit 1
+          fi
           probe ${units.legUnit} ${units.agentUnit} ${rulesFile} "$rules_names"
         '';
     in
@@ -766,9 +1053,22 @@ in
       action.lookup("verb")
       verb != "start" && verb != "stop"
       leg-(unit|agent)-[A-Za-z0-9_]+@'
+      # the known-hosts pin of the transport, from the evaluated dispatcher
+      # environment of the let above: the probe below requires the
+      # read-only binds of every leg unit to name it
+      export known_hosts_pin='${knownHostsPin}'
+      # the deployment half of the pin guard: the home of dev deploys the
+      # file that the pin names (ssh.nix), so a renamed home entry reddens
+      # the gate before a rebuild stops the units of every leg at their
+      # start
+      test ${if pinDeployed then "1" else "0"} -eq 1 || {
+        echo "FAIL the home of dev deploys no file at the known-hosts pin ${knownHostsPin}" >&2
+        exit 1
+      }
       probe() {
         python3 -c '
           import ipaddress
+          import os
           import re
           import sys
           unit = open(sys.argv[1], encoding="utf-8").read()
@@ -791,9 +1091,72 @@ in
               "leg-run.py",
               "spawn.out",
               "spawn.err",
+              "CapabilityBoundingSet=CAP_SYS_ADMIN",
+              "@mount",
           ):
               if name not in unit:
                   sys.exit(f"the leg unit names no {name}")
+          # the overlay tier (issue 827): the leg unit mounts its
+          # copy-on-write layer over the project root through privileged
+          # ExecStartPre lines, and the layer tree sits in its own root
+          # beside the cache carve-out (issue 866), so a unit that mounts
+          # no overlay, or one whose upperdir names no layer tree of that
+          # root, fails the gate before a rebuild gives a leg the shared
+          # tree to write
+          if not any(
+              line.startswith("ExecStartPre=")
+              and "mount -t overlay" in line
+              and "upperdir=" in line
+              and "/.leg-overlay/" in line
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit mounts no overlay over the project root")
+          # the layer bind of issue 866: the whole cache carve-out stays
+          # bound into every leg, so the layer tree must live outside it
+          # and the unit must carry the layer directory of its own leg
+          # alone. Every writable path entry that names the layer tree and
+          # ends before the instance specifier hands every leg the layer
+          # of every other leg, so the gate refuses it
+          for name in ("BindPaths=", "ReadWritePaths="):
+              entries = [
+                  token
+                  for line in unit.splitlines()
+                  if line.startswith(name)
+                  for token in line.partition("=")[2].split()
+              ]
+              layer_entries = [
+                  token for token in entries if "/.leg-overlay/" in token
+              ]
+              if not layer_entries or any(
+                  not token.endswith("/%i") for token in layer_entries
+              ):
+                  sys.exit(
+                      f"the leg unit names no per-leg layer directory in {name}"
+                  )
+          if not any(
+              line.startswith("ExecStartPre=")
+              and "mount --bind" in line
+              and "/.claude-legs/" in line
+              and "%i" in line
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit rebinds no leg state over the overlay")
+          # the start sitter of issue 893: the cgroup of an ExitType=cgroup
+          # unit empties between the exit of the last control process and
+          # the registration of the initial process, systemd 262 fires its
+          # empty-cgroup stop inside that window, and a start job then
+          # answers done over a unit that ran nothing. The first
+          # ExecStartPre line must background one bounded sleep before the
+          # mount lines, because the cgroup holds the sleep from the first
+          # control process of the start until the initial process
+          # registers, so the window never opens
+          pre_lines = [
+              line
+              for line in unit.splitlines()
+              if line.startswith("ExecStartPre=")
+          ]
+          if not pre_lines or "sleep" not in pre_lines[0] or "&" not in pre_lines[0]:
+              sys.exit("the leg unit starts no cgroup sitter before its mounts")
           if not any(
               line.startswith("BindReadOnlyPaths=")
               and "/run/user/" in line
@@ -801,6 +1164,22 @@ in
               for line in unit.splitlines()
           ):
               sys.exit("the leg unit binds no read-only agenix token under /run/user")
+          # the known-hosts pin of the transport (issue 805): the ssh
+          # command of the request file points UserKnownHostsFile at the
+          # deployed home copy of the committed pin, ProtectHome of the
+          # unit hides every home path that no bind names, and
+          # StrictHostKeyChecking=yes ends every fetch of a leg whose unit
+          # carries no pin, so the read-only set must name the exact path
+          # that the dispatcher environment names
+          pin = os.environ["known_hosts_pin"]
+          ro_tokens = [
+              token
+              for line in unit.splitlines()
+              if line.startswith("BindReadOnlyPaths=")
+              for token in line.partition("=")[2].split()
+          ]
+          if pin not in ro_tokens:
+              sys.exit("the leg unit binds no read-only known-hosts pin at " + pin)
           for name in ("IPAddressDeny=any", "User=dev"):
               if name not in agent:
                   sys.exit(f"the agent unit names no {name}")
@@ -824,6 +1203,26 @@ in
                       sys.exit(
                           f"the {name} bound of the {label} is no finite size: {entries[0]}"
                       )
+          # the switch lines of the templates, split by the bisection of
+          # issue 886: both units carry the X-StopOnRemoval entry of the
+          # Unit section, the removal half of the switch ruling of issue
+          # 883, and the agent unit adds the two X- entries of the Service
+          # section, the restart half. The leg unit carries no
+          # Service-section X- entry: under the generation that first
+          # carried the pair, the start of a leg unit with complete state
+          # answered success and ran nothing (issue 886), and the owner
+          # ruling of 2026-12-12 drops the pair from the leg-unit
+          # template alone
+          for text, label in ((unit, "leg unit"), (agent, "agent unit")):
+              if "X-StopOnRemoval=false" not in text:
+                  sys.exit(f"the {label} names no X-StopOnRemoval=false")
+          for name in ("X-RestartIfChanged=false", "X-StopIfChanged=false"):
+              if name not in agent:
+                  sys.exit(f"the agent unit names no {name}")
+              if name in unit:
+                  sys.exit(
+                      f"the leg unit names the {name} of the bisection of issue 886"
+                  )
           for name in sys.argv[4].splitlines():
               name = name.strip()
               if name not in rules:
@@ -835,13 +1234,183 @@ in
       ${builtins.concatStringsSep "\n" (map pairGate dispatcherInstances)}
     '';
 
-  # the spell gate of the tree: codespell sweeps the files of the
-  # flake source with its bundled dictionary, so a typo in the docs
-  # tree or in a comment fails the gate. The ignore list and the skip
-  # list live in lib/codespellrc, pinned, the pattern of
-  # lib/yamllint.yaml
-  codespell = check "codespell" [ pkgs.codespell ] ''
-    codespell --config ${./codespellrc} ${self}
+  # the field gate of the dispatcher instance list (issue 765): the list of
+  # lib/dispatcher-instances.nix is the one source of the instances, and each
+  # consumer folds it into attribute sets with //, so two entries that share
+  # a unit-name suffix or a projectDir collapse into one silently: the last
+  # entry wins, the other instance gets no units, and no error names the
+  # collision. The prose rules of the comment block of the list gated
+  # nothing. The check reads the list through the same import that the
+  # consumers read, renders it to JSON at definition time, and validates it
+  # at build time, so the gate holds no second copy of the shape. The
+  # rules: one value per identity field, because a shared name suffixes the
+  # units and the state directory of two instances, a shared projectDir
+  # names one leg template pair of the tier, a shared repository breaks the
+  # one-instance-per-repository rule of machine decision 25, and a shared
+  # port binds two receivers on one address (the port axis sits in this row
+  # because the port-claims check reads the evaluated container and service
+  # ports alone, and the receiver binds the podman bridge behind an
+  # interface-scoped rule); no legacy field on an entry, because no consumer
+  # reads the field since the migration of issue 762, so an entry that
+  # carries it claims the unsuffixed unit names of the first deployment that
+  # no generated unit holds; and the charset
+  # of projectDir, letters, digits, and underscore, because dispatcher.py
+  # computes the project segment of the leg template names over that
+  # charset while the fold of the tier names the template with the raw
+  # projectDir, so any other character makes the spawn name a template that
+  # no fold generated, a failure at spawn time on the live loop, and the
+  # polkit grant regex of the tier bounds the same charset. Each finding
+  # names the entries and the rule. Six fixtures inside the check prove the
+  # teeth, the drift fixture pattern of the format rows: one fixture per
+  # rule, each built from the first entry of the list beside a second entry
+  # that breaks that rule alone, and each asserts its finding
+  dispatcher-instances =
+    let
+      instancesText = pkgs.writeText "dispatcher-instances.json" (
+        builtins.toJSON (import ./dispatcher-instances.nix)
+      );
+    in
+    check "dispatcher-instances" [ pkgs.python3 ] ''
+      set -eu
+      python3 - ${instancesText} <<'PY'
+      import json
+      import re
+      import sys
+
+      instances = json.load(open(sys.argv[1], encoding="utf-8"))
+
+      # the findings of one list: each line names the entries and the rule,
+      # so a reader of the red gate needs no other file open
+      def findings(instances):
+          out = []
+          for inst in instances:
+              if "legacy" in inst:
+                  out.append(
+                      "the instance " + inst["name"]
+                      + " carries the legacy field: the field named the"
+                      " unsuffixed unit names of the first deployment, and"
+                      " no consumer reads it since the migration of issue"
+                      " 762"
+                  )
+              if re.fullmatch(r"[A-Za-z0-9_]+", inst["projectDir"]) is None:
+                  out.append(
+                      "the projectDir " + inst["projectDir"] + " of the instance "
+                      + inst["name"]
+                      + " holds a character outside letters, digits, and underscore:"
+                      " the polkit grant of the tier and the project segment of"
+                      " dispatcher.py allow letters, digits, and underscore only"
+                  )
+          for field, rule in (
+              ("name", "one name suffixes the units and the state directory"),
+              ("projectDir", "one projectDir names one leg template pair of the tier"),
+              ("repository", "one dispatcher instance serves one repository"),
+              ("port", "one port binds one receiver on the bridge gateway"),
+          ):
+              seen = {}
+              for inst in instances:
+                  if inst[field] in seen:
+                      out.append(
+                          "the instances " + seen[inst[field]] + " and " + inst["name"]
+                          + " share one " + field + " (" + str(inst[field]) + "): " + rule
+                      )
+                  else:
+                      seen[inst[field]] = inst["name"]
+          return out
+
+      # the teeth of the probe, the drift fixture pattern of the format
+      # rows: one fixture per rule, each built from the first entry of the
+      # list, beside a second entry for a rule of two entries, and each
+      # assert requires the finding of its rule
+      def tooth(fixture, expected):
+          found = findings(fixture)
+          if not any(expected in line for line in found):
+              sys.exit(
+                  "FAIL self-test: the probe passed a fixture that must fail: "
+                  + expected
+              )
+
+      first = instances[0]
+
+      # the second entry of a fixture: it differs from the first entry in
+      # every identity field, because every value is the value of the first
+      # entry with a suffix appended, so the fixture breaks the rule under
+      # test alone
+      def beside(changes):
+          second = {
+              "name": first["name"] + "fixture",
+              "repository": first["repository"] + "fixture",
+              "projectDir": first["projectDir"] + "fixture",
+              "port": first["port"] + 1,
+          }
+          second.update(changes)
+          return [first, second]
+
+      tooth(
+          beside({"name": first["name"]}),
+          "the instances " + first["name"] + " and " + first["name"] + " share one name",
+      )
+      tooth(
+          beside({"projectDir": first["projectDir"]}),
+          "the instances " + first["name"] + " and " + first["name"] + "fixture"
+          " share one projectDir",
+      )
+      tooth(
+          beside({"repository": first["repository"]}),
+          "the instances " + first["name"] + " and " + first["name"] + "fixture"
+          " share one repository",
+      )
+      tooth(
+          beside({"port": first["port"]}),
+          "the instances " + first["name"] + " and " + first["name"] + "fixture"
+          " share one port",
+      )
+      tooth(
+          [dict(first, legacy=True)],
+          "the instance " + first["name"] + " carries the legacy field",
+      )
+      tooth(
+          beside({"projectDir": first["projectDir"] + "-project"}),
+          "the projectDir " + first["projectDir"] + "-project of the instance "
+          + first["name"] + "fixture holds a character outside letters, digits,"
+          " and underscore",
+      )
+
+      bad = findings(instances)
+      for line in bad:
+          print("FAIL " + line, file=sys.stderr)
+      if bad:
+          sys.exit(1)
+      PY
+    '';
+
+  # the spell gate of the tree: typos sweeps the files of the flake source
+  # with its builtin dictionary and its dialect data, so a typo in the docs
+  # tree or in a comment fails the gate, and the locale en-us rejects the
+  # British spellings of the ruling of issue 822 with no hand-grown
+  # dictionary. The locale, the exclude list, and the exceptions live in
+  # typos.toml at the root, pinned, the pattern of .stylua.toml: the tool
+  # searches the parents of each scanned file for typos.toml, so one config
+  # file serves the gate and a hand run inside a checkout. Two probe
+  # fixtures prove the teeth, the drift fixture pattern of the format rows:
+  # the hidden British row fails through the locale of the config copy and
+  # through the hidden posture that sweeps .forgejo, and the misspelling
+  # fails through the builtin dictionary
+  typos = check "typos" [ pkgs.typos ] ''
+    set -eu
+    probe=$TMPDIR/probe
+    mkdir -p "$probe/.hidden"
+    cp ${self}/typos.toml "$probe/typos.toml"
+    printf 'the colour of the band\n' >"$probe/.hidden/british.md"
+    if typos "$probe" >/dev/null; then
+      echo "FAIL self-test: typos reports no finding on the hidden British probe" >&2
+      exit 1
+    fi
+    printf 'the band recieves the arrow\n' >"$probe/misspelling.md"
+    if typos "$probe/misspelling.md" >/dev/null; then
+      echo "FAIL self-test: typos reports no finding on the misspelling probe" >&2
+      exit 1
+    fi
+    typos ${self}
   '';
 
   # an input age is a signal, not a failure: the scheduled update renews the
@@ -1405,10 +1974,21 @@ in
   # failed run, and keep the old encrypted archives. The second run goes
   # through the real age with a generated key pair: it lands the archive
   # of the day under its final name, leaves no .part, and decrypts into
-  # the member list. The check landed with the streaming shape of the
-  # two units, so no gate run held the plaintext leak (issue 528)
+  # the member list. The fixture derives the dispatcher members from
+  # lib/dispatcher-instances.nix, so the members of a new instance join
+  # the set with no edit of the check (issue 761). Each dispatcher-state
+  # path comes from the evaluated environment of the poll unit of its
+  # instance, so no copy of the state directory scheme lives here
+  # (issue 878). A member that the module drops fails the archive
+  # listing. A drift of the scheme in the dispatcher module leaves a
+  # deployed path in the copy and fails the rewrite guard. A drift of
+  # the member paths in the backup module fails the same guard. The
+  # check landed with the streaming shape of the two units, so no gate
+  # run held the plaintext leak (issue 528)
   backup-scripts-fixture =
     let
+      inherit (pkgs) lib;
+
       # the script text of one unit of the services host, as a file the
       # fixture rewrites: the read of the evaluated tree gives the exact
       # text that a rebuild deploys
@@ -1418,6 +1998,79 @@ in
           text = self.nixosConfigurations.services.config.systemd.services.${name}.script;
         in
         pkgs.writeText "unit-${name}.sh" text;
+
+      # the one list of the dispatcher instances
+      # (lib/dispatcher-instances.nix): the backup module derives the
+      # state directory and the leg state root of each entry from it.
+      # The fixture derives the dispatcher-state member names and the
+      # leg-state members here
+      instances = import ./dispatcher-instances.nix;
+
+      # the archive-name suffix of the members of one entry: the name of
+      # the entry. The lookup of the poll unit below takes the same
+      # suffix, because the unit names of the dispatcher carry it too
+      memberSuffix = inst: "-${inst.name}";
+
+      # the members of the backup set, in the archive order of the unit
+      # (modules/services/backup/default.nix). The dispatcher-state
+      # members take no copy of the state directory scheme. Each path
+      # comes from the DISPATCHER_STATE_DIR entry of the evaluated poll
+      # unit of its instance, the read of the known-hosts pin of the
+      # leg-units gate (issue 878). The fixture rewrites the paths that
+      # the units deploy, so a drift of the scheme fails the rewrite
+      # guard
+      backupMembers = [
+        {
+          name = "transcripts";
+          path = "/home/dev/.claude/projects";
+        }
+      ]
+      ++ (map (
+        inst:
+        let
+          servicesHost = self.nixosConfigurations.services.config;
+          devHome = servicesHost.home-manager.users.dev.home.homeDirectory;
+          unitEnv =
+            servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll${memberSuffix inst}".Service.Environment;
+          entries = builtins.filter (entry: lib.strings.hasPrefix "DISPATCHER_STATE_DIR=" entry) unitEnv;
+        in
+        {
+          name = "dispatcher-state${memberSuffix inst}";
+          path =
+            if entries == [ ] then
+              throw "the dispatcher units of the instance ${inst.name} name no DISPATCHER_STATE_DIR"
+            else
+              builtins.replaceStrings [ "%h" ] [ devHome ] (
+                builtins.head (builtins.tail (lib.strings.splitString "=" (builtins.head entries)))
+              );
+        }
+      ) instances)
+      ++ [
+        {
+          name = "memory";
+          path = "/home/dev/projects/genixis/.claude/memory";
+        }
+      ]
+      ++ (map (inst: {
+        name = "leg-state${memberSuffix inst}";
+        path = "/home/dev/projects/${inst.projectDir}/.claude-legs";
+      }) instances)
+      ++ [
+        {
+          name = "forgejo-data";
+          path = "/mnt/forgejo/data";
+        }
+      ];
+
+      # the rewrite of each member path of the backups copy: the source
+      # resolves to the fixture tree of its member name. The pattern ends
+      # at the space before the stage target, so a member path rewrites
+      # its own stage line alone
+      memberRewrites = map (
+        m: "-e \"s|${builtins.replaceStrings [ "." ] [ "\\." ] m.path} |$members/${m.name} |g\""
+      ) backupMembers;
+
+      memberNames = builtins.concatStringsSep " " (map (m: m.name) backupMembers);
     in
     check "backup-scripts-fixture"
       [
@@ -1454,9 +2107,9 @@ in
 
         # the fixture sources: one member tree per member of the backup
         # set, and one data tree for the vaultwarden volume
-        mkdir -p "$members"/transcripts "$members/dispatcher-state" \
-          "$members/memory" "$members/leg-state" "$members/forgejo-data" "$data" "$landing"
-        for m in transcripts dispatcher-state memory leg-state forgejo-data; do
+        mkdir -p "$members" "$data" "$landing"
+        for m in ${memberNames}; do
+          mkdir -p "$members/$m"
           printf '%s\n' "$m" >"$members/$m/file.txt"
         done
         printf 'sentinel\n' >"$data/db.sqlite3"
@@ -1483,11 +2136,7 @@ in
         # tree. The guard fails the check when a deployed path stayed,
         # so a new path of the unit cannot miss the fixture silently
         sed -e "s|/mnt/backups|$landing|g" \
-          -e "s|/home/dev/\.claude/projects|$members/transcripts|g" \
-          -e "s|/home/dev/\.local/state/dispatcher|$members/dispatcher-state|g" \
-          -e "s|/home/dev/projects/genixis/\.claude/memory|$members/memory|g" \
-          -e "s|/home/dev/projects/genixis/\.claude-legs|$members/leg-state|g" \
-          -e "s|/mnt/forgejo/data|$members/forgejo-data|g" \
+          ${builtins.concatStringsSep " \\\n          " memberRewrites} \
           -e "s|-R [^ ]*|-R $root/recipient|" \
           ${unitScript "backups"} >"$root/backups.sh"
         if grep -n '/mnt/\|/home/dev' "$root/backups.sh"; then
@@ -1537,14 +2186,14 @@ in
 
         # the good run of the backups unit: the archive of the day lands
         # under its final name, no .part stays, and the archive decrypts
-        # and lists the five members
+        # and lists every member
         must_pass "$root/backups.sh" "$root/backups-good.out"
         test -f "$landing/backups-$today.tar.age"
         test ! -e "$landing/backups-$today.tar.age.part"
         no_plaintext "$landing"
         age -d -i "$root/key" -o "$root/backups.tar" "$landing/backups-$today.tar.age"
         tar -tf "$root/backups.tar" >"$root/backups.list"
-        for m in transcripts dispatcher-state memory leg-state forgejo-data; do
+        for m in ${memberNames}; do
           if ! grep -q "^$m/file.txt" "$root/backups.list"; then
             echo "FAIL the archive of the day lists no $m member" >&2
             cat "$root/backups.list" >&2
@@ -1593,7 +2242,12 @@ in
   # cases prove the range check: a commit with no subject fails the
   # pattern at the head of the range and on the base side of a range with
   # several commits, and a range with no commit passes (issues 442 and
-  # 445)
+  # 445). The subject mode of the commit-time layer holds the same teeth:
+  # one case per rule and the merge-word pass, one end-to-end case runs
+  # the tracked hook itself through a real commit, and one range-mode
+  # guard proves that the merge-word pass reaches no range walk: a
+  # one-parent commit whose subject starts with the word Merge fails the
+  # pattern (issue 657)
   commit-subjects-fixture =
     check "commit-subjects-fixture"
       [
@@ -1654,6 +2308,16 @@ in
         git commit -q --allow-empty -m "$subject"
         fails_with "trailing period" "subject ends with a period: $subject"
 
+        # the merge word in the range mode: a one-parent commit whose
+        # subject starts with the word Merge follows no rule of the walk,
+        # and the range walk holds no merge-word pass, because its
+        # --no-merges read skips each merge commit (issue 657, acceptance
+        # criterion 3)
+        fixture
+        subject="Merge the two config trees by hand"
+        git commit -q --allow-empty -m "$subject"
+        fails_with "the merge word in the range mode" "subject does not follow conventional commits (see AGENTS.md, section COMMITS): $subject"
+
         # the empty subject at the head of the range: the walk reads the
         # one empty line and fails the pattern on it (issue 442,
         # acceptance criterion 1)
@@ -1678,6 +2342,63 @@ in
         # acceptance criterion 2)
         fixture
         bash "$script" main..HEAD
+
+        # the subject mode of the commit-time layer: one failing case
+        # asserts the message of its rule, the shape the range cases give
+        # the same rules (issue 657, plan item 1)
+        fails_subject_with() {
+          if bash "$script" --subject "$1" >"$TMPDIR/out" 2>&1; then
+            echo "FAIL the subject passed: $1" >&2
+            exit 1
+          fi
+          grep -qF "$2" "$TMPDIR/out"
+        }
+
+        # the length bar, fail edge: a subject of 73 characters
+        subject="fix: $(printf 'a%.0s' {1..68})"
+        test "''${#subject}" -eq 73
+        fails_subject_with "$subject" "subject is longer than 72 characters: $subject"
+
+        # the pattern: a subject outside the conventional form
+        fails_subject_with "no type and no colon in this subject" "subject does not follow conventional commits (see AGENTS.md, section COMMITS): no type and no colon in this subject"
+
+        # the period: a subject that ends with one
+        fails_subject_with "fix: this subject ends with a period." "subject ends with a period: fix: this subject ends with a period."
+
+        # the merge word: git writes the subject of a merge commit
+        # itself, so the commit-time layer exempts it (issue 657, plan
+        # item 1)
+        bash "$script" --subject "Merge branch 'side' into main"
+
+        # the merge-word guard: a subject that only starts with the
+        # letters of Merge stays a normal subject
+        fails_subject_with "merger of two branches stays a normal word" "subject does not follow conventional commits (see AGENTS.md, section COMMITS): merger of two branches stays a normal word"
+
+        # a valid subject passes
+        bash "$script" --subject "fix: a valid subject"
+
+        # the tracked hook itself: a checkout that points core.hooksPath
+        # at the tracked directory rejects a wrong subject at commit time
+        # with the message of the script, and the catch-up merge form of
+        # the factory skill and a default merge subject pass (issue 657,
+        # acceptance criteria 1 and 2)
+        fixture
+        mkdir -p .forgejo/hooks .forgejo/scripts
+        cp ${self}/.forgejo/hooks/commit-msg .forgejo/hooks/commit-msg
+        cp "$script" .forgejo/scripts/check-commit-subjects.sh
+        git config core.hooksPath .forgejo/hooks
+        if git commit -q --allow-empty -m "no type and no colon in this subject" >"$TMPDIR/out" 2>&1; then
+          echo "FAIL the hook let the commit land" >&2
+          exit 1
+        fi
+        grep -qF "subject does not follow conventional commits (see AGENTS.md, section COMMITS): no type and no colon in this subject" "$TMPDIR/out"
+        git commit -q --allow-empty -m "chore: merge origin/main into ai/issue-657"
+        git switch -q -c side
+        git commit -q --allow-empty -m "fix: side work"
+        git switch -q topic
+        # --no-edit keeps the sandbox off the editor: the derivation holds
+        # no EDITOR, and git would wait on one without the flag
+        git merge --no-ff --no-edit --quiet side
       '';
 
   # the scan set of the CVE report: a pinned image carries a digest or a

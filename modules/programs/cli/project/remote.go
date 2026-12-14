@@ -87,6 +87,11 @@ func delegationArgs(action string, args *sessionArgs, rest []string) []string {
 	if args.resume != "" {
 		remote = append(remote, "--resume", args.resume)
 	}
+	// the prompt-file path travels as it is, so a delegated spawn reads the
+	// file on the host that runs the session
+	if args.promptFile != "" {
+		remote = append(remote, "--prompt-file", args.promptFile)
+	}
 	if args.identity != "" {
 		remote = append(remote, "--identity", args.identity)
 	}

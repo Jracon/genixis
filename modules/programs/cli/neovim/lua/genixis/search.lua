@@ -52,7 +52,7 @@ local function parseRg(lines, entries)
   end
 end
 
--- parseQmd reads the plain result blocks of qmd (a pipe, so no TTY colours):
+-- parseQmd reads the plain result blocks of qmd (a pipe, so no TTY colors):
 -- each block opens with `path:line #docid`, holds a `Title:` line, and ends
 -- before the next block
 local function parseQmd(lines, entries)
@@ -262,6 +262,12 @@ function M.ask()
     end
     local root = proc.root()
     vim.fn.mkdir(root .. "/.scratch", "p")
+    -- the directory ignores itself: a repository with no ignore entry of its
+    -- own shows no scratch file, also with no global ignore file (issue 660)
+    local ignore = root .. "/.scratch/.gitignore"
+    if vim.fn.filereadable(ignore) == 0 then
+      vim.fn.writefile({ "*" }, ignore)
+    end
     local relscratch = ".scratch/ask-" .. os.date("%Y-%m-%d-%H%M%S") .. ".md"
     vim.fn.writefile(lines, root .. "/" .. relscratch)
     local _, ok = proc.raw({ "project", "ask", "--context", relscratch, "--", vim.trim(question) })

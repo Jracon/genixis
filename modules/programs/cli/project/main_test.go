@@ -340,6 +340,37 @@ func TestAddEmitsOneEnvelope(t *testing.T) {
 	}
 }
 
+// A claim points the repository at its tracked commit-msg hook with one
+// relative core.hooksPath entry, but only where the tree of the main
+// checkout tracks the hook directory: a repository that tracks no hook
+// keeps its own hooks, and a produced project owns its git rules
+// (issue 657)
+func TestClaimPointsTheRepositoryAtTheTrackedHook(t *testing.T) {
+	s := newScratch(t)
+	// ConfigGet answers empty for an unset key, the seam the tool itself
+	// reads through
+	// the scratch tracks no hook directory, so the claim writes no entry
+	if code, _, stderr := s.run("add", s.dir, "feat/x"); spec.ExitCode(code) != spec.Success {
+		t.Fatalf("add exit = %d: %s", code, stderr)
+	}
+	if got := gitBackend.ConfigGet(s.main, "core.hooksPath"); got != "" {
+		t.Fatalf("core.hooksPath of a repository without the tracked directory = %q, want none", got)
+	}
+	// the tree of main now tracks the hook directory, so the claim of
+	// another branch writes the relative entry, and the worktree of
+	// feat/x resolves it against its own root
+	must(t, os.MkdirAll(filepath.Join(s.main, hooksPathValue), 0o755))
+	must(t, os.WriteFile(filepath.Join(s.main, hooksPathValue, "commit-msg"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	git(t, s.main, "add", ".forgejo/hooks/commit-msg")
+	git(t, s.main, "commit", "--quiet", "--message", "feat: track the commit hook")
+	if code, _, stderr := s.run("add", s.dir, "feat/y"); spec.ExitCode(code) != spec.Success {
+		t.Fatalf("second add exit = %d: %s", code, stderr)
+	}
+	if got2 := gitBackend.ConfigGet(s.main, "core.hooksPath"); got2 != ".forgejo/hooks" {
+		t.Errorf("core.hooksPath after the claim of a tree that tracks the hook = %q, want .forgejo/hooks", got2)
+	}
+}
+
 func TestListReadsTheFrontier(t *testing.T) {
 	s := newScratch(t)
 	s.run("add", s.dir, "feat/x")
@@ -725,6 +756,54 @@ func TestHeadlessSpawnPassesTheResumeFlag(t *testing.T) {
 	}
 }
 
+// The background isolation switch rides the process environment of every
+// headless claude call, also a resumed one: a resumed session keeps its
+// launch settings (issue 524), so the settings pair reaches no session whose
+// recording predates it, and the guard blocked every resumed leg of such a
+// branch (issue 817). The stub claude logs its environment under each
+// argument line, and the line under each spawn call names the switch.
+func TestHeadlessSpawnCarriesTheIsolationSwitchInTheEnvironment(t *testing.T) {
+	s := newScratch(t)
+	log := filepath.Join(s.t.TempDir(), "claude.log")
+	s.t.Setenv("FAKE_CLAUDE_LOG", log)
+	s.fakeBin(t, "claude", "#!/bin/sh\n"+
+		"printf '%s\\n' \"$*\" >>\"$FAKE_CLAUDE_LOG\"\n"+
+		"printf 'CLAUDE_BG_ISOLATION=%s\\n' \"${CLAUDE_BG_ISOLATION-unset}\" >>\"$FAKE_CLAUDE_LOG\"\n"+
+		"if [ \"$1\" = agents ]; then exit 0; fi\n"+
+		"printf 'backgrounded · 7c5dcf5d · demo: feat/x\\n'\n")
+	s.run("add", s.dir, "feat/x")
+	uuid := "7c5dcf5d-3a5e-4f6a-9b2c-1d4e5f6a7b8c"
+	for _, argv := range [][]string{
+		{"spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk", "work"},
+		{"spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk",
+			"--resume", uuid, "work"},
+	} {
+		code, _, stderr := s.run(argv...)
+		if spec.ExitCode(code) != spec.Success {
+			t.Fatalf("%v exit = %d: %s", argv, code, stderr)
+		}
+	}
+	lines := strings.Split(string(mustRead(t, log)), "\n")
+	spawnCalls, resumed := 0, false
+	for i, line := range lines {
+		if !strings.HasPrefix(line, "--bg ") || i+1 >= len(lines) {
+			continue
+		}
+		spawnCalls++
+		if strings.Contains(line, "--resume "+uuid+" -- work") {
+			resumed = true
+		}
+		if lines[i+1] != "CLAUDE_BG_ISOLATION=none" {
+			t.Errorf("the claude call %d holds no switch in its environment: %q",
+				spawnCalls, lines[i+1])
+		}
+	}
+	if spawnCalls != 2 || !resumed {
+		t.Errorf("claude calls = %d, resumed = %v, want two calls, one resumed",
+			spawnCalls, resumed)
+	}
+}
+
 // The resume flag belongs to the headless route alone: add and open start
 // no headless session, and a windowed spawn must not resume, because a
 // resumed session keeps its launch flags, so the watched mode of a windowed
@@ -748,10 +827,99 @@ func TestResumeFlagRefusesTheOtherRoutes(t *testing.T) {
 	}
 }
 
-// A spawn carries the rules of the tracked project layer of its worktree in
-// the settings file, beside the spawn rules (issue 627): the settings file
-// is the one layer that every session kind on record loaded, so the gate
-// commands of a leg must not depend on the working-directory layer alone.
+// ------------------------------------------------------------- the prompt file
+
+// A spawn with --prompt-file takes the whole content of that file as its
+// prompt: the content reaches claude as one argument after --, exactly the
+// shape the trailing words take, so a brief that a command line cannot
+// carry, for example one with a backtick, rides the file (issue #764). The
+// stub claude logs its whole argument line, and a trailing newline of the
+// file is no part of the brief.
+func TestHeadlessSpawnReadsThePromptFromAFile(t *testing.T) {
+	s := newScratch(t)
+	log := filepath.Join(s.t.TempDir(), "claude.log")
+	s.t.Setenv("FAKE_CLAUDE_LOG", log)
+	s.fakeBin(t, "claude", "#!/bin/sh\n"+
+		"printf '%s\\n' \"$*\" >>\"$FAKE_CLAUDE_LOG\"\n"+
+		"if [ \"$1\" = agents ]; then exit 0; fi\n"+
+		"printf 'backgrounded · 7c5dcf5d · demo: feat/x\\n'\n")
+	s.run("add", s.dir, "feat/x")
+	brief := "Work issue 764. The brief holds a `backtick` and\na second line.\n"
+	briefPath := filepath.Join(s.dir, ".scratch", "brief.md")
+	must(t, os.MkdirAll(filepath.Dir(briefPath), 0o755))
+	must(t, os.WriteFile(briefPath, []byte(brief), 0o644))
+	code, _, stderr := s.run("spawn", s.dir, "feat/x", "--headless",
+		"--permission-mode", "dontAsk", "--prompt-file", briefPath)
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("spawn exit = %d: %s", code, stderr)
+	}
+	raw := string(mustRead(t, log))
+	// the stub also answers the agents listing of the uuid lookup, so the
+	// spawn call is the part of the log before it
+	spawnCall := strings.SplitN(raw, "\nagents --json\n", 2)[0]
+	want := "-- Work issue 764. The brief holds a `backtick` and\na second line."
+	if !strings.Contains(spawnCall, want) {
+		t.Errorf("claude call holds no file prompt: %q", spawnCall)
+	}
+	if !strings.HasSuffix(spawnCall, want) {
+		t.Errorf("the file prompt is not the last argument: %q", spawnCall)
+	}
+}
+
+// The prompt file is read before any worktree work: a missing file refuses
+// with the not-found code, and an empty file is an argument error, because a
+// spawn needs a prompt (issue #764).
+func TestPromptFileRefusesTheMissingAndTheEmpty(t *testing.T) {
+	s := newScratch(t)
+	s.run("add", s.dir, "feat/x")
+	missing := filepath.Join(s.dir, "no-such-brief.md")
+	code, _, stderr := s.run("spawn", s.dir, "feat/x", "--headless",
+		"--permission-mode", "dontAsk", "--prompt-file", missing)
+	if spec.ExitCode(code) != spec.NotFound {
+		t.Fatalf("missing file exit = %d, want %d: %s", code, spec.NotFound, stderr)
+	}
+	if !strings.Contains(stderr, "--prompt-file") {
+		t.Errorf("stderr names no prompt file: %q", stderr)
+	}
+	empty := filepath.Join(s.dir, "empty-brief.md")
+	must(t, os.WriteFile(empty, []byte("\n"), 0o644))
+	code, _, stderr = s.run("spawn", s.dir, "feat/x", "--headless",
+		"--permission-mode", "dontAsk", "--prompt-file", empty)
+	if spec.ExitCode(code) != spec.ArgError {
+		t.Fatalf("empty file exit = %d, want %d: %s", code, spec.ArgError, stderr)
+	}
+	if !strings.Contains(stderr, "holds no prompt") {
+		t.Errorf("stderr names no empty brief: %q", stderr)
+	}
+}
+
+// The file and the trailing words name one prompt, so the two forms never
+// mix, and open and add start no session from prompt words: each wrong
+// combination is an argument error (issue #764).
+func TestPromptFileRefusesTheOtherForms(t *testing.T) {
+	s := newScratch(t)
+	s.run("add", s.dir, "feat/x")
+	for _, argv := range [][]string{
+		{"spawn", s.dir, "feat/x", "--headless", "--prompt-file", "brief.md", "work"},
+		{"add", s.dir, "feat/x2", "--prompt-file", "brief.md"},
+		{"open", s.dir, "feat/x", "--prompt-file", "brief.md"},
+	} {
+		code, _, stderr := s.run(argv...)
+		if spec.ExitCode(code) != spec.ArgError {
+			t.Fatalf("%v exit = %d, want %d: %s", argv[:1], code, spec.ArgError, stderr)
+		}
+		if !strings.Contains(stderr, "--prompt-file") {
+			t.Errorf("%v stderr names no prompt file: %q", argv[:1], stderr)
+		}
+	}
+}
+
+// A spawn carries the permissions object of the tracked project layer of
+// its worktree in the settings file, beside the spawn rules (issues 627
+// and 648). The settings file is the one layer that every session kind on
+// record loaded, so the gate commands of a leg must not depend on the
+// working-directory layer alone. A key beside the rule lists rides the copy
+// too.
 func TestHeadlessSpawnCarriesTheProjectRules(t *testing.T) {
 	s := newScratch(t)
 	log := filepath.Join(s.t.TempDir(), "claude.log")
@@ -764,7 +932,7 @@ func TestHeadlessSpawnCarriesTheProjectRules(t *testing.T) {
 	layerDir := filepath.Join(s.dir, "feat-x", ".claude")
 	must(t, os.MkdirAll(layerDir, 0o755))
 	must(t, os.WriteFile(filepath.Join(layerDir, "settings.json"),
-		[]byte(`{"permissions":{"allow":["Bash(nix fmt -- --ci)","Write"],"deny":["Bash(rm *)"]}}`), 0o644))
+		[]byte(`{"permissions":{"allow":["Bash(nix fmt -- --ci)","Write"],"defaultMode":"acceptEdits","deny":["Bash(rm *)"]}}`), 0o644))
 	code, _, stderr := s.run("spawn", s.dir, "feat/x", "--headless", "--permission-mode", "dontAsk", "work")
 	if spec.ExitCode(code) != spec.Success {
 		t.Fatalf("spawn exit = %d: %s", code, stderr)
@@ -803,6 +971,10 @@ func TestHeadlessSpawnCarriesTheProjectRules(t *testing.T) {
 	}
 	if !edits {
 		t.Errorf("deny = %v, want the spawn deny rules beside the project rule", deny)
+	}
+	// a key of the project layer beside the rule lists rides the copy too
+	if permissions["defaultMode"] != "acceptEdits" {
+		t.Errorf("defaultMode = %v, want the project key beside the rule lists", permissions["defaultMode"])
 	}
 }
 
@@ -1514,7 +1686,7 @@ func TestSpawnPrintSettingsMatchesFrozenShape(t *testing.T) {
 	// the spawn markers in the frozen order and form, and the absolute-path
 	// session rules with their leading //
 	for _, needle := range []string{
-		`"PROJECT_HEADLESS_SESSION":"1","PROJECT_SPAWN_SESSION":"1","PROJECT_PLAN":""`,
+		`"PROJECT_HEADLESS_SESSION":"1","PROJECT_SPAWN_SESSION":"1","CLAUDE_BG_ISOLATION":"none","PROJECT_PLAN":""`,
 		`"Read(/` + gitDir + `)"`,
 		`"Read(/` + gitDir + `/**)"`,
 		`"Bash(ls ` + s.main + `/.git)"`,
@@ -1787,6 +1959,9 @@ exit 0
 	t.Setenv("WEZTERM_UNIX_SOCKET", "")
 	t.Setenv("PROJECT_GUI_SOCKET", "")
 	t.Setenv("PROJECT_REMOTE_ARGV", "")
+	// the socket lookup of the window layer names no GUI of the machine
+	// that runs the tests: the runtime dir holds no wezterm directory here
+	t.Setenv("XDG_RUNTIME_DIR", bin)
 	t.Setenv("FAKE_TMUX_LOG", filepath.Join(bin, "tmux.log"))
 	t.Setenv("FAKE_TMUX_ANSWERS", filepath.Join(bin, "answers"))
 	t.Setenv("FAKE_TMUX_PANES", filepath.Join(bin, "panes"))
@@ -1869,7 +2044,7 @@ func (s *scratch) fakeEnv(t *testing.T) string {
 	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_ENV_LOG"
 case "$*" in
-*" cli list --format json"*)
+*" cli --no-auto-start list --format json"*)
 	printf '[{"pane_id":9,"tab_id":1,"window_id":1,"tab_title":"fresh","window_title":"no window"}]'
 	;;
 *" spawn "*)
@@ -2230,6 +2405,28 @@ func TestEnvrcStateOf(t *testing.T) {
 	}
 }
 
+// The environment of the claude call holds the named pair once, an inherited
+// entry of the same key loses, and every other entry stays.
+func TestEnvWith(t *testing.T) {
+	t.Setenv("CLAUDE_BG_ISOLATION", "worktree")
+	t.Setenv("ENVWITH_PROBE", "kept")
+	switchEntries, kept := 0, false
+	for _, entry := range envWith("CLAUDE_BG_ISOLATION", "none") {
+		switch entry {
+		case "CLAUDE_BG_ISOLATION=none":
+			switchEntries++
+		case "CLAUDE_BG_ISOLATION=worktree":
+			t.Errorf("an inherited entry of the key survived: %s", entry)
+		case "ENVWITH_PROBE=kept":
+			kept = true
+		}
+	}
+	if switchEntries != 1 || !kept {
+		t.Errorf("envWith answered %d switch entries, kept = %v, want one and true",
+			switchEntries, kept)
+	}
+}
+
 // The one worktree-of-branch finder: the first worktree that holds the
 // branch wins, the skipped path never matches, an empty skip lets every
 // worktree match, and no match is empty.
@@ -2307,6 +2504,33 @@ func TestDelegationPayloadLayout(t *testing.T) {
 	for _, part := range got {
 		if strings.Contains(part, "dev@services") {
 			t.Errorf("payload leaks the delegation prefix: %v", got)
+		}
+	}
+}
+
+// The prompt-file path travels to the remote as it is: a delegated spawn
+// reads the file on the host that runs the session, beside the flags it
+// already carried (issue #764).
+func TestDelegationPayloadCarriesThePromptFile(t *testing.T) {
+	newScratch(t)
+	args := &sessionArgs{
+		headless:   true,
+		promptFile: ".scratch/brief.md",
+		remoteDir:  "genixis",
+		target:     "dev@services",
+	}
+	rest := []string{"dev@services:genixis", "feat/nav"}
+	got := delegationArgs("spawn", args, rest)
+	want := []string{
+		"spawn", "genixis", "feat/nav", "--headless",
+		"--prompt-file", ".scratch/brief.md",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("payload = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("payload[%d] = %q, want %q", i, got[i], want[i])
 		}
 	}
 }

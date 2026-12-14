@@ -1,0 +1,13 @@
+#!/bin/sh
+# the commit-time layer of the subject walk: git runs this hook on every
+# commit of a checkout that points core.hooksPath at this directory, and
+# the rules live in the one script (issue 657). Git sets the working
+# directory of a hook to the root of the working tree that runs it, so
+# the relative path reads the copy of the script that the same tree
+# tracks. The hook sees the message file before git strips the comment
+# lines, and the first line is the subject. The shebang names /bin/sh,
+# because a NixOS host and the derivation sandbox of the gate hold no
+# /usr/bin/env, and the body stays POSIX: the walk itself runs under bash
+subject=""
+IFS= read -r subject <"$1" || true
+exec bash .forgejo/scripts/check-commit-subjects.sh --subject "$subject"

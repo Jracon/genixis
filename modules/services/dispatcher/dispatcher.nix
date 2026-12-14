@@ -20,16 +20,15 @@ let
   # differs (see README.md in this directory)
   bridgeGateway = "10.88.0.1";
 
-  # the state directory root of the instances. The legacy entry takes the
-  # plain root, so the live loop keeps its queue, its in-flight map, and its
-  # backup member (modules/services/backup/default.nix). Every other entry
-  # takes its name as the suffix
+  # the state directory root of the instances. Every entry takes its name
+  # as the suffix of its state directory
+  # (modules/services/backup/default.nix derives the dispatcher-state
+  # member of the backup set from the same shape)
   stateDir = "%h/.local/state/dispatcher";
-  instanceStateDir = inst: if inst.legacy then stateDir else "${stateDir}-${inst.name}";
+  instanceStateDir = inst: "${stateDir}-${inst.name}";
 
-  # the unit-name suffix of one instance. The legacy entry keeps today's
-  # names, so its journal keeps its name, and every other entry takes its name
-  instanceSuffix = inst: if inst.legacy then "" else "-${inst.name}";
+  # the unit-name suffix of one instance: the name of the entry
+  instanceSuffix = inst: "-${inst.name}";
 
   # the user manager of a lingering user starts with no login environment,
   # so the units name the two profiles that hold project, tea, git, claude.
@@ -38,7 +37,14 @@ let
   # comes second, so a spawned leg runs the Go gate of the project tool
   # itself (issue #110): a worktree holds go from its devShell only when
   # the direnv environment of that worktree loaded, and a spawn outside a
-  # loaded environment starts the leg with no toolchain
+  # loaded environment starts the leg with no toolchain. The spawn arms the
+  # trunk envrc of the project before it starts the session (issue 898,
+  # runtime.py, allow_main_envrc), so the direnv environment of a worktree
+  # whose envrc matches the trunk loads into the leg and carries the
+  # toolchain of the project shell, the pinned series of each project. The
+  # two store paths stay the floor below that load: a project that carries
+  # no envrc, and a load that fails, still run the harness commands and the
+  # go gate
   unitPath = "${pkgs.python3}/bin:${pkgs.go}/bin:/etc/profiles/per-user/dev/bin:/run/current-system/sw/bin";
 
   # the dispatcher program and its modules ship in one store path, because
@@ -92,45 +98,40 @@ let
     # webhook secret condition that gates this module, so the knob and the
     # templates land together
     "DISPATCHER_TIER=1"
+    # the permission mode of the plain legs: the units run them under auto,
+    # the deployment interim of issue 826. The tracked-file edit of a plain
+    # leg denies under dontAsk at the deployed harness builds, and the probes
+    # of issue 826 proved each repository-side suppression dead: the allow
+    # rules, the switch carriers, and the hook allows. The canary of auto
+    # passed the identical edit in the same background shape. The code
+    # default of spawning.py stays dontAsk, so the stub harness keeps the
+    # denying mode. Remove this entry when a harness build passes the
+    # plain-leg tracked-file edit under dontAsk again
+    "DISPATCHER_PERMISSION_MODE=auto"
     # the git transport of a leg inside the tier: ssh to the forge through
     # the tailnet name of this host (the forge ssh port of the container
     # mapping, ssh.nix and forgejo.nix hold the other halves), the key from
-    # an agent that holds the push key alone, and the host key pinned by the
-    # committed known_hosts file, which the checkout of the project carries
+    # an agent that holds the push key alone, and the host key pinned by
+    # the deployed home copy of the committed known_hosts file (ssh.nix
+    # writes it beside the ssh config of the owner), which the tier binds
+    # read-only into every leg unit (issue 805)
     "DISPATCHER_PUSH_KEY=%h/.ssh/claude-bot"
+    "DISPATCHER_KNOWN_HOSTS=%h/.ssh/forge_known_hosts"
     "DISPATCHER_FORGE_HOST=forgejo.local.jracon.xyz"
     "DISPATCHER_FORGE_SSH_HOST=services"
     "DISPATCHER_FORGE_SSH_PORT=222"
   ];
 
-  # the env entries of one instance. The legacy entry sets the state
-  # directory of the first deployment, the repository of this flake, and the
-  # project dir of this flake, so the generated config holds no default that
-  # the code of the program could drift away from. The trunk set of the
-  # project is no env entry: it lives in the git config of the clone
-  # (machine decision 30 of the README of this directory)
-  instanceEnvironment =
-    inst:
-    [
-      "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
-      "DISPATCHER_REPO=${inst.repository}"
-      "DISPATCHER_PROJECT=${inst.projectDir}"
-    ]
-    # the committed known_hosts file of the forge, as the checkout of the
-    # legacy entry carries it (modules/programs/cli/forge-known-hosts, read
-    # through the main/ checkout of the project). The instance of a produced
-    # project carries no such file in its own checkout, so it names this
-    # copy through DISPATCHER_KNOWN_HOSTS (dispatcher.py, FORGE_KNOWN_HOSTS):
-    # both repositories ride the same forge container and the same host key.
-    # The legacy entry sets nothing, because its computed path already lands
-    # on this copy. The donor is the legacy entry, because machine decision
-    # 25 bars a second instance of one repository, so the legacy entry is
-    # the one instance whose checkout is this repository
-    ++ lib.optionals (!inst.legacy) [
-      "DISPATCHER_KNOWN_HOSTS=%h/projects/${
-        (builtins.head (builtins.filter (entry: entry.legacy) instances)).projectDir
-      }/main/modules/programs/cli/forge-known-hosts"
-    ];
+  # the env entries of one instance. Every entry sets its state directory,
+  # its repository, and its project dir, so the generated config holds no
+  # default that the code of the program could drift away from. The trunk
+  # set of the project is no env entry: it lives in the git config of the
+  # clone (machine decision 30 of the README of this directory)
+  instanceEnvironment = inst: [
+    "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
+    "DISPATCHER_REPO=${inst.repository}"
+    "DISPATCHER_PROJECT=${inst.projectDir}"
+  ];
 
   instanceServices =
     inst:

@@ -149,10 +149,10 @@ def spawned_event_record(
         str(event.get("kind") or ""),
     )
     # the envelope of the latest spawn names the transcript UUID that a
-    # later worker or nudge leg of the branch resumes, and the worktree its
-    # transcript sits under. The config directory of the tier rides the
-    # same record, so the resume of a branch finds the transcript in its
-    # own harness instance
+    # later worker, nudge, or refinement leg of the branch resumes, and
+    # the worktree its transcript sits under. The config directory of the
+    # tier rides the same record, so the resume of a branch finds the
+    # transcript in its own harness instance
     record_session(
         str(event.get("branch") or ""),
         str(data.get("session_uuid") or ""),

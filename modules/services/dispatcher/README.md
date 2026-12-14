@@ -31,6 +31,7 @@ rule that each term serves.
 | poll | the timed fallback that reads the forge with tea |
 | in-flight | the record that names the leg that holds a branch |
 | release | the act that frees the in-flight entries of an entity |
+| requeue | the reviewer event that a release queues again when the stopped reviewer holds no verdict |
 | supersede | the recording of a delivery that a pending event displaced |
 | wake | the `/wake` first word of a final comment, with one target |
 | wake bound | the per-pair limit of agent wakes before a human act |
@@ -71,14 +72,14 @@ resolves at call time.
 | `common.py` | The shared layer: the state directory and its JSON helpers, the state lock of the process, and the knobs that name the forge, the project, and the tools. |
 | `events.py` | The event rules: the delivery handlers and their dispatch table, the status labels and their diff, the readiness gate, the queue rules of a start, and the breed bound. |
 | `gates.py` | The red gate: the gate mapping from a delivery to its pull request, and the bound counter of `redgate.json`. |
-| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the stop of the background session, and the link map. |
+| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the requeue of a stopped reviewer, the stop of the background session, and the link map. |
 | `wake.py` | The wake: the wake command and its bound, the wake hold, the stop-failure records, and the reset that a human act carries. |
 | `spawning.py` | The spawn machinery: the spawn plans, the trunk selection, the entity payload, the prompt builders, the plain and the sandboxed spawn, and the failure reports. |
 | `spool.py` | The spool: the sweep lock, the pace floor, and the event processing that turns one queued event into at most one spawn. |
 | `receiver.py` | The webhook receiver: the HTTP server, the signature check, and the request deadline. |
 | `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
 | `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
-| `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, and the teardown. |
+| `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, the overlay layer and the shared-tree reconcile, and the teardown. |
 | `records.py` | The record types of the state directory: one TypedDict per JSON record, beside the spawn envelope and the two dicts of the leg runtime. The modules import the names and write them into the annotations of each load and store site. |
 | `dispatcher-test.py` | The stub harness of the program: stub `project`, `tea`, `git`, `systemd-run`, `systemctl`, and `claude` binaries in a temporary state directory. The CI of a pull request runs it. |
 | `leg-run.py` | The request executor of the leg template of the sandbox tier: reads the request file of the leg state and execs its argv with its env as the user the template names. |
@@ -89,11 +90,12 @@ resolves at call time.
 ## State
 
 The state of one instance lives in the state directory of that instance:
-`~/.local/state/dispatcher` of `dev` for the entry of this repository, and
-`~/.local/state/dispatcher-<name>` of `dev` for every other entry, where
-`<name>` is the name of the entry in `lib/dispatcher-instances.nix` (machine
-decision 25). Standing principle 6 of issue #74 adds the state directory of
-the first instance to the backup set.
+`~/.local/state/dispatcher-<name>` of `dev`, where `<name>` is the name of
+the entry in `lib/dispatcher-instances.nix` (machine decision 25). The
+genixis entry took the suffixed path with the migration of issue 762, and
+the journal of its receiver split at the rename: the entries of the first
+deployment stay under the unsuffixed unit name. Standing principle 6 of
+issue #74 adds the state directory of the first instance to the backup set.
 
 | File | Content |
 | --- | --- |
@@ -102,15 +104,102 @@ the first instance to the backup set.
 | `failed/` | Deliveries whose leg failed after every retry. |
 | `inflight.json` | The in-flight map: branch to session name, session id, entity, the windowed mark of its leg, start time, the deliveries that arrived while the branch was blocked and were superseded, and under the sandbox tier the config directory and the template instances of the leg. |
 | `links.json` | The pull request to issue links, read from the closing keyword or the `Refs` keyword of each pull request body. |
-| `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, and under the sandbox tier the config directory that holds the transcript. The record survives the release of the in-flight entry, so a later worker or nudge leg of the branch resumes the session (issue #524). |
+| `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, under the sandbox tier the config directory that holds the transcript, and whether the background isolation switch reached the session (issue 823). The record survives the release of the in-flight entry, so a later worker, nudge, or refinement leg of the branch resumes the session (issue #524). |
 | `poll-cursor.json` | The cursor of the poll fallback: the newest comment id of each issue and of each open `ai/` pull request, the pull requests it already queued, and, per pull request, the last CI status with its head commit that it saw. |
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
 | `breedgate.json` | The bound of the agent-chained starts (issue 631, stage 2): per entity, how many ruled transitions fired, and whether the dispatcher already told the owner. |
-| `wakehold.json` | The parked entries of the dead-session release (issue #612): one record per freed entry, with its entity, its branch, the entry itself, and the time of the release. The record answers the wake rule of a final comment that the forge delivers after the release, and it lives no longer than `DISPATCHER_WAKE_HOLD` (default 10 minutes). |
+| `wakehold.json` | The parked entries of a release (issues #612 and #897): one record per freed entry, with its entity, its branch, the cause of the park, the entry itself, and the time of the release. The record answers the wake rule of a final comment that the forge delivers after the release. A record of the delivery cause lives no longer than `DISPATCHER_WAKE_HOLD` (default 10 minutes). A record of the windowed cause, the interim free of a windowed leg, survives the later interim comments of the leg and lives `DISPATCHER_WINDOWED_WAKE_HOLD` (default 2 hours) past its last comment. |
 | `stopfail.json` | The released sessions whose stop failed (issue #696): per entity, one record per session, with the session id, the branch, the reason of the failed stop, and the time of it. A comment of the agent login that releases in-flight entries of the entity inside the window posts one comment that names the exception, and a record older than `DISPATCHER_STOPFAIL_HOLD` (default 2 hours) answers nothing. |
 | `pace.json` | The pace of the spawns: the time of the last spawn attempt. One sweep pass starts one leg at most, and a pass inside the spacing of the last start starts none. |
 | `sweep.lock` | The lock that keeps one sweep at a time. |
+
+## The event-state map of the loop
+
+The map holds the structure view of the loop: what runs when, and what relies on what else. A read of this package and of `modules/services/sandbox-tier.nix` backs every claim. Each table row and each diagram edge names the file, and the function or rule, that carries it. The register allows the diagrams (docs/adr/architecture-diagrams-allowed.md). The viewer draws the mermaid fence (mkdocs.yml), and the source stays a plain read. The sections below this map hold the full rule behind each row and each edge.
+
+### The event-state table
+
+Each event source reaches the loop through one entry mode, passes its gate, and moves the state of the loop. Every unit name carries the suffix of its instance (dispatcher.nix, `instanceSuffix`, and machine decision 25).
+
+| Event source | Entry mode | Gate | State transitions |
+| --- | --- | --- | --- |
+| The forge webhook | `serve`, the receiver service. The unit runs always, with `WantedBy=default.target` and `Restart=on-failure` (dispatcher.nix). | The signature check, HMAC-SHA256 in constant time (receiver.py, `signature`). The body limit of one MiB, the read deadline of 10 seconds, and the request deadline of 30 seconds (receiver.py, `do_POST`). The repository filter (events.py, `handle_payload`). The event rules (Event rules). | The reply lands before the work, so the forge records the delivery at once and a duplicate delivery skips by name (receiver.py, `do_POST`). `handle_payload` turns the delivery into zero or one event file of `events/` (events.py, `enqueue`). A delivery for a branch with a pending event lands in `processed/` as superseded, and its record names the pending delivery in `superseded_by` (events.py, `enqueue`). The receiver thread then runs one sweep pass itself (receiver.py, `do_POST`). |
+| `dispatcher-sweep.timer` | `run`, the oneshot run service. The timer fires it every minute from boot, with `OnBootSec=2min` and `OnUnitActiveSec=1min` (dispatcher.nix). | The sweep lock, one sweep at a time over all processes (spool.py, `SweepLock`). The pace floor, one spawn attempt per pass and a spacing of 60 seconds between attempts (spool.py, `pace_ok`). The in-flight claim, with the release rules of a dead or stalled entry (inflight.py, `claim_slot`). The stale-base guard (spawning.py, `refresh_clone`) and the trunk check (spawning.py, `verify_trunks`). | One event leaves `events/` per pass. A successful spawn moves the event to `processed/`, writes the in-flight entry, and records the session of the branch (spool.py, `spawned_event_record`). A failed spawn moves the event to `failed/` (spool.py, `process_event`) and comments on the entity (spawning.py, `report_failure`). An event of a busy branch stays queued for a later pass (spool.py, `process_event`). |
+| `dispatcher-poll.timer` | `poll`, the oneshot poll service. The timer fires it every two minutes while the owner keeps it on. The timer carries no `Install` entry, so it stays off until the owner starts it (dispatcher.nix). | The cursor `poll-cursor.json`. The first poll records the baseline and queues nothing, so the fallback replays no history of the repository (fallback.py, `poll`). Each later pass diffs the comments, the label state, and the CI status of each open entity against the cursor (fallback.py, `poll_issues`, `poll_pulls`). | The poll queues the same event files of `events/` through the shared rules (fallback.py, `poll_issues`, `poll_pulls`). A comment of the agent login releases the slots of its entity (inflight.py, `release_entity`). A red CI head of an open pull request queues one bounded nudge (gates.py, `gate_red`). The pass ends with one sweep (fallback.py, `poll`). |
+| A manual run | The owner at a terminal. `prompt` prints one brief and starts no leg. `release` frees one in-flight entry at once. A hand `project spawn` starts a leg outside the queue (The owner can run every step by hand). | None. The owner types each step. The readiness gate runs inside the looped path alone (events.py, `queue_issue_leg`). | `prompt` writes no state of the loop and comments on nothing. With `--file`, it writes the brief under `.scratch/` (spawning.py, `print_prompt`). `release` removes the in-flight entry, stops the session of the leg, and wakes nothing (fallback.py, `release_branch`). A queued event of the branch runs on the next sweep pass. |
+
+### The receiver path
+
+The path of one webhook delivery, from the forge to the event file, with the sweep pass that the receiver thread itself runs at the end (receiver.py, `do_POST`).
+
+```mermaid
+sequenceDiagram
+    participant F as the forge
+    participant R as the receiver (receiver.py)
+    participant E as the event rules (events.py)
+    participant D as the state directory
+    F->>R: POST one delivery, with its event and delivery headers
+    R->>R: check the length, read the secret, compare the signature (do_POST, signature)
+    R-->>F: answer 200 accepted, or 403 on a wrong signature
+    R->>E: route the payload, after the reply (handle_payload)
+    E->>E: filter the repository, dispatch the delivery kind (handle_payload)
+    E->>D: write zero or one event file of events/ (enqueue)
+    E->>D: record the delivery of a busy branch in processed/ as superseded (enqueue)
+    R->>D: run one sweep pass in the same thread (do_POST)
+```
+
+### The sweep path
+
+The path of one queued event, from the sweep timer to the spawn inside the sandbox tier. The tier appears as one edge, because the template pair and the polkit delegation of the tier live in `modules/services/sandbox-tier.nix`, and this map draws no inside of the tier (spawning.py, `spawn_tier_leg`).
+
+```mermaid
+sequenceDiagram
+    participant T as the sweep timer (dispatcher.nix)
+    participant U as the run entry (dispatcher.py)
+    participant W as the sweep (spool.py)
+    participant I as the in-flight map (inflight.py)
+    participant G as the spawn (spawning.py)
+    participant L as the sandbox tier (sandbox-tier.nix)
+    participant D as the state directory
+    T->>U: fire the run service every minute (dispatcher.nix, OnUnitActiveSec)
+    U->>W: run one sweep pass (dispatcher.py, main)
+    W->>W: take the sweep lock, check the pace (SweepLock, pace_ok)
+    W->>I: claim the branch, with the release rules of the entry first (claim_slot)
+    I-->>W: the branch is free, or the event stays queued
+    W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)
+    W->>G: point the review branch at the tip of the head branch, for a reviewer event (prepare_review_branch)
+    G->>G: fetch the entity, build the prompt, arm the trunk envrc (entity_payload, PROMPT_BUILDERS, allow_main_envrc)
+    G->>L: start the leg-unit instance, with the request file of the leg state (spawn_tier_leg, modules/services/sandbox-tier.nix)
+    L-->>G: answer the envelope of the spawn, from the leg state files (run_spawn)
+    G->>D: write the in-flight entry, record the session, move the event to processed/ (spawned_event_record)
+    G-->>W: answer the failure code of a failed spawn (run_spawn)
+    W->>D: move the event to failed/ and comment on the entity (spool.py, process_event, and spawning.py, report_failure)
+```
+
+### The life of a leg
+
+The life of one leg, from the spawn to the forge write. The forge write names the four acts that end the work of a leg on the forge: the push of the branch, the pull request, the report label, and the final comment (spawning.py, `worker_prompt`).
+
+```mermaid
+stateDiagram-v2
+    state "in flight" as IF
+    state "forge write" as FW
+    state "freed, session live" as FL
+    state "released" as RL
+    state "failed" as FA
+    [*] --> IF: the sweep spawns the leg inside the sandbox tier (spawning.py, spawn_tier_leg, modules/services/sandbox-tier.nix)
+    [*] --> FA: the spawn fails, the event moves to failed/ (spool.py, process_event), and one comment names the failure (spawning.py, report_failure)
+    IF --> FW: the leg works its brief and ends with the four acts of the forge write (spawning.py, worker_prompt)
+    FW --> RL: the final comment frees the entries of the entity (events.py, handle_agent_comment) and stops the session (inflight.py, release_entity)
+    IF --> FL: an interim comment of a windowed leg frees the entry and stops no session (inflight.py, release_entity)
+    FL --> RL: the dead-session rule or the TTL ends the leg (inflight.py, claim_slot)
+    IF --> RL: a dead session, a stall, or the TTL (inflight.py, claim_slot), or the release verb of the owner (fallback.py, release_branch)
+    RL --> [*]: the entry of the branch is off the map (inflight.py, release_inflight)
+    FA --> [*]: the event record stays in failed/ for the trace (spool.py, move_event)
+```
+
+The released state also ends the sandbox half of the leg. The teardown stops the supervisor, stops the units, and removes the overlay layer (runtime.py, `teardown_leg_runtime`). The freed state keeps the session of a windowed leg, and the next spawn of the branch clears its units (The background-session machinery of a leg). The forge write names the worker shape alone. A reviewer leg ends with its verdict comment, and a research leg ends with its marked record comment (spawning.py, `reviewer_prompt`, `research_prompt`).
 
 ## Event rules
 
@@ -122,9 +211,9 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | --- | --- | --- |
 | `ping` | Always. | Ignored. |
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
-| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released, and the sessions of their legs stop. A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
+| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released: the session of a plain entry stops, and a windowed entry keeps its session, because the windowed route rules the interim comments of its leg (issue #897, see The windowed route of allowlist work). A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). The blocked report of the reviewer itself beside a plain entry takes the same requeue: the strand runs one accepted duplicate (issue 880, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
 | `issue_comment` | The issue is closed. | Ignored. |
-| `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes. | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. |
+| `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
 | `issue_comment` | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. |
 | `issue_comment` | An open issue that holds the `needs-owner` label, and a plain comment of a person: the loop stopped the thread, and the prose continues it (issue #525). | Worker leg, or nudge leg by the branch state, through the same branch-state rule as a command comment. The same comment resets the wake bound and removes the label. |
 | `issue_comment` | An open issue that holds the ask status, and a plain comment of a person: the prose is the answer that the ask status names (issue 631, machine decision 36). | Refinement continuation leg on `ai/issue-N`, with a cause that names the answers of the thread. An issue that holds both the `needs-owner` mark and a status routes through the row above. |
@@ -156,12 +245,16 @@ The filing rule of the factory skill seeds it in each issue that a leg files thr
 A match stops at the end of its own line, so an empty `Readiness` line counts as its own
 unanswered class and captures no text of the line below it (issue #409). A whole answer
 of the word `seeded` counts as no answer, because the word names the seeded empty line
-of the protocol (issue #566).
+of the protocol (issue #566). An answer that starts with the words `no answer` counts
+as no answer, because the prose states its own lack (issue #884).
 
 The gate runs inside `queue_gated_issue`, before the worker event is queued, so the
 webhook path and the poll fallback share it. It reads the body of the issue with one
 `tea` call. A nudge leg, a reviewer leg, and a red-gate nudge run no gate: they continue
-work that a ready brief started.
+work that a ready brief started. A watched start runs no gate either (issue #851): a
+person watches the session of the leg, so the start is not unattended, and the prompt
+of the leg asks each unanswered class in the session (see The windowed route of
+allowlist work).
 
 1. An issue that answers every class queues the worker leg.
 2. An issue with a missing class, or with a not-applicable that names no answerer, is
@@ -211,8 +304,8 @@ on the webhook page; until the ticks exist, the poll fallback carries the edges 
 
 A person sets a status; the change is an edge. The rough status starts the refinement
 leg on any issue content, and no readiness check runs for that spawn; the gate keeps
-its place before every worker start, whatever the label says (issue #356, L2). The
-ready status runs the same path as a `/loop` comment: the branch-state rule picks the
+its place before every plain worker start, whatever the label says (issue #356, L2).
+The ready status runs the same path as a `/loop` comment: the branch-state rule picks the
 worker or the nudge, and the readiness gate runs before the worker event is queued.
 The ask status, the report label, and `status/verified` trigger nothing as a set. The
 write of the report label
@@ -292,7 +385,12 @@ trunk like a worker spawn (machine decision 34).
 
 The harness gates each edit of a settings file above the allow rules. No allow rule
 answers that gate. A leg in dontAsk mode gets a denial for the edit, so an unattended
-leg cannot apply an allowlist entry that an issue rules (issue #470).
+leg cannot apply an allowlist entry that an issue rules (issue #470). The plain legs
+run under auto today, the deployment interim of issue 826: the tracked-file edit of a
+plain leg denies under dontAsk at the deployed harness builds, and the probes of that
+issue proved each repository-side suppression of the ask dead, with the allow rules,
+the switch carriers, and the hook allows all present. The interim reopens when a
+harness build passes the plain-leg tracked-file edit under dontAsk again.
 
 The owner ruled the windowed route (option C of issue #470). The dispatcher starts
 allowlist work as a leg that the owner watches. One person answers the one consent
@@ -328,7 +426,7 @@ shape has these properties:
    new loop start. When the owner ends the session with no answer, the park comment
    lands. The comment holds the three parts of the park discipline of the factory
    skill. The rule binds the windowed leg alone. A plain leg parks on its entity,
-   and the readiness gate parks before any session exists.
+   and the readiness gate parks a plain start before any session exists.
 6. Each answer of the owner to a question of the leg follows the route of the
    factory skill (issue #563). The answer reaches the forge entity word for word.
    An answer of a permission prompt does not reach the forge entity. The leg
@@ -337,6 +435,21 @@ shape has these properties:
    answer of the owner against that comment. No leg reads a transcript of the
    harness, in any scope. The register record
    `docs/adr/window-session-words-ride-the-forge.md` carries the ruling.
+7. The watched worker start runs no readiness gate (issue #851). The gate exists
+   because a plain leg runs unattended, and a watched leg is not unattended. The
+   start queues the windowed worker whatever the Readiness lines hold, and no
+   park comment lands before the session. The prompt of the leg names the unrun
+   gate: before the leg works the issue, it asks one question in the session for
+   each Readiness class that holds no answer, it waits for the typed answer of
+   the owner, and it folds each answer into its Readiness line in the body of
+   the issue under the ownership rule of the refinement role: `tea issues edit
+   <n> --description-file .scratch/brief.md` when the login of the session wrote
+   the issue, and one comment with the drafted lines otherwise. The typed
+   answers ride the forge under the provenance rule of item 6. When the owner
+   ends the session with no answer, the park comment of item 5 lands. The
+   windowed nudge leg keeps no readiness ask, because it continues work that a
+   ready brief started. The register record
+   `docs/adr/watched-start-runs-no-readiness-gate.md` carries the ruling.
 
 The pane of the view window runs `claude attach` on the session of the leg. The owner
 watches the work there and types the answer of each prompt into the same pane.
@@ -348,6 +461,22 @@ continues, or stops the session by hand. The dead-session release of dispatcher
 rule 2 keeps this wait intact: a windowed entry releases only on `failed` and
 `stopped`, because the park wait reads `done`. The TTL keeps its role as the backstop of a
 crashed leg.
+
+A comment of the agent login on the entity of a windowed leg frees its entry and stops
+no session (issue #897). Items 5 to 7 of this route rule the interim comments of the
+leg, so a comment names no declared end of a windowed leg, and the stop of the release
+killed each watched leg at its first interim comment. The entry frees, the leg keeps
+its turn, and the branch serves the next event beside a live session, the same shape
+as the TTL release above. The standing rules still end the leg: the dead-session
+release on `failed` and `stopped`, and the TTL of a crashed leg. The plain entries of
+the entity stop as before.
+
+The release parks the freed entry for the wake (issues #897 and #903): the final
+comment of the leg frees no entry, because its interim comment freed it, so the parked
+record carries the pair and the final comment that begins with `/wake` reads it. The
+record survives every interim comment of the leg, and it lives
+`DISPATCHER_WINDOWED_WAKE_HOLD` (default 2 hours, the in-flight TTL) past the last
+comment of the leg (see The wake rule and its bound).
 
 The probe of Readiness B of issue 470 binds the correctness claim: one ruled allowlist
 entry lands on the branch of a watched leg, and a later headless session reads the new
@@ -419,6 +548,16 @@ leg cannot summon work while it runs. The command takes no arguments and
 names no target: the entity thread carries the routing, and the woken leg
 reads its entity fresh.
 
+A windowed leg is the exception on both ends of that rule (issues #897 and
+#903): its interim comment frees its entry, and its final comment frees none.
+The release parks the freed windowed entry with the windowed cause, the
+record survives every later interim comment of the leg, and the final comment
+that begins with `/wake` reads the parked pair, so the chain of a watched leg
+still starts its next leg. The record lives `DISPATCHER_WINDOWED_WAKE_HOLD`
+(default 2 hours, the in-flight TTL) past the last comment of the leg, each
+comment of the leg slides the window, and a comment that frees a live entry
+of the entity spends the record.
+
 One comment of the waker carries the context of the handoff (issue #581).
 Before the `/wake` final comment, the worker or nudge leg posts one comment
 on the target issue of the `Refs` keyword. The comment names the blocking
@@ -443,7 +582,8 @@ map holds no live entry of the entity, so the wake of that comment still
 lands. The parked record answers the first comment of the agent login on the
 entity, whatever that comment frees, and it lives no longer than
 `DISPATCHER_WAKE_HOLD` (default 10 minutes), so a spent or a late record
-wakes nothing.
+wakes nothing. A record of the windowed cause follows the longer window and
+the narrower spend rule of the paragraph above.
 
 1. The target derives from the released entry. A released reviewer branch
    (`ai/review-N`) wakes the worker nudge of the same pull request: the
@@ -513,7 +653,12 @@ the issue, word for word: `yes`, `dispatcher writes the label`, `confirm`,
    research kind, the eligibility rule of the wake: a marked comment that
    frees no research entry starts nothing, and the marked verdict of the
    review frees its own entry and chains nothing, so the person reads
-   record and verdict as the last words of the thread.
+   record and verdict as the last words of the thread. The marked release
+   stops the session of each freed research entry and carries the same
+   stop-failure duty as the plain release (issue 709): a stop that fails
+   marks the entity in the same pass, and a marked comment that frees
+   research entries inside the window of a stop-failure record names the
+   exception, so the exception waits for no plain release of the entity.
 4. The mid-run park of a worker leg writes the ask status beside its park
    comment, so a plain answer of a person resumes the park through the
    refinement continuation with no command: the answer edge of machine
@@ -575,7 +720,11 @@ a labeled entity as on any other.
 2. The in-flight map blocks a second leg on a branch that a leg already works. The
    final comment of a leg, a comment of the agent login on its entity, releases its
    entry. The release also stops the background session of the leg (see The
-   background-session machinery of a leg). Before an entry blocks a spawn, the sweep
+   background-session machinery of a leg), and a windowed entry is the exception
+   (issue #897): its comment frees the entry, stops no session, and parks the entry
+   for the wake of its final comment, because the windowed route rules the interim
+   comments of the leg (see The windowed route of allowlist work). Before an entry
+   blocks a spawn, the sweep
    reads the state of its session from `claude agents --json --all` (issue #605): a
    plain leg whose session the listing reports `done`, `failed`, or `stopped`
    releases at once, inside the TTL, so a leg that dies with no comment holds the
@@ -620,7 +769,36 @@ a labeled entity as on any other.
    both comments by their first words (`dispatcher: the stop of a leg
    session `), the same exception as the stall report. An entry that names no
    entity comments nothing: the journal alone holds the failure, the same
-   shape as the stall report. An event that finds its branch busy stays in
+   shape as the stall report. The release of a comment that stops a reviewer
+   requeues its event when the reviewer holds no verdict (issue 662): two
+   legs of one open pull request run at the same time, a reviewer on
+   `ai/review-N` and a nudge on the head branch, because the map blocks a
+   second leg per branch alone. The closing comment of the nudge frees both
+   entries and stops both sessions, a reviewer that dies mid-run posts no
+   verdict, and the poll fallback re-reviews nothing after a push, so the
+   pull request waits with no verdict until a person acts. The requeue keys
+   on the freed pairs: a plain entry beside the freed reviewer entry names a
+   comment of another leg of the entity, and the comment holds no verdict
+   word — `APPROVED` or `CHANGES` alone on its own line, the verdict form
+   that the factory skill rules — so the requeue writes the reviewer event
+   again and the next sweep pass spawns the reviewer. A comment that frees
+   the reviewer entry alone is the final comment of the reviewer itself, a
+   verdict or a blocked report, and it requeues nothing, so a blocked
+   reviewer waits for a person as before. The mirror of the strand is the
+   one accepted duplicate (issue 880). The blocked report of the reviewer
+   itself lands while a plain leg of the entity runs, and the release frees
+   both entries together. No rule of the release names the commenter
+   (issue #612). The eligibility reads the pair, and the requeue fires on
+   the final comment of the reviewer itself. The requeued reviewer runs the
+   same review again, hits the same denial, and posts a second blocked
+   report. That report frees the reviewer entry alone, so it requeues
+   nothing and the strand ends at one duplicate reviewer session per
+   plain-leg overlap. A verdict comment requeues nothing
+   whatever it frees, so the verdict wake of a `/wake` comment keeps its
+   grammar. The requeue counts toward no bound of its own: the red-gate count
+   and the wake count read no reviewer event, and every plain leg that can
+   start the strand traces to a human act or to a bound, so the requeue adds
+   no cycle that runs on its own. An event that finds its branch busy stays in
    `events/`, and the next sweep retries it, so an event that arrives during a
    live leg runs when the
    leg ends. A delivery for a branch that already has a pending event is
@@ -634,15 +812,27 @@ a labeled entity as on any other.
    command.
 3. The spawn runs `systemd-run --user --scope --collect --quiet
    --expand-environment=no project spawn <project> <branch> --plan zai --headless
-   --permission-mode dontAsk <prompt>`. A windowed event swaps `dontAsk` for
-   `DISPATCHER_WINDOWED_PERMISSION_MODE` (issue #470, see The windowed route of
-   allowlist work). A worker or nudge event on a branch whose session record
+   --permission-mode auto <prompt>`. The mode value reads
+   `DISPATCHER_PERMISSION_MODE` of the units: auto is the deployment interim of
+   issue 826, dontAsk is the code default of spawning.py, and the interim
+   reopens when a harness build passes the plain-leg tracked-file edit under
+   dontAsk again. The probes of issue 826 hold the reason: the tracked-file edit
+   of a plain leg denies under dontAsk at the deployed harness builds, and the
+   allow rules, the switch carriers, and the hook allows lift no ask. A windowed
+   event swaps the mode for `DISPATCHER_WINDOWED_PERMISSION_MODE` (issue #470,
+   see The windowed route of allowlist work). A worker, nudge, or
+   refinement event on a branch whose session record
    names a live transcript adds `--resume <uuid>`: the session of the leg
    continues the recorded conversation under its own id, or the harness starts
    a copy under a new id with one note line (issue #524, machine decision 29).
    A reviewer event and a windowed event add nothing, and a record whose
    transcript the cleanup removed resumes nothing: that leg starts fresh with
-   the full brief. A worker event adds `--verified-trunk <serving trunk>`: the
+   the full brief. A record whose session started without the background
+   isolation switch resumes nothing too: a resumed session keeps the launch
+   state of its recording, and no carrier of a new spawn reaches that state
+   (issue 823), so that leg starts fresh with the full brief, and the record
+   of the fresh spawn marks the switch for the legs that follow. A worker
+   event adds `--verified-trunk <serving trunk>`: the
    selected trunk of the leg names it (machine decision 30), and a project
    that names no trunk names the default branch that `origin/HEAD` holds in
    the clone, so the branch
@@ -683,12 +873,40 @@ a labeled entity as on any other.
    that the system manager denies logs its answer. A denied stop leaves a leftover
    instance active, the first start of the spawn runs nothing, and the empty envelope
    file names no code: the read answers a plain failure, and no envelope of an
-   earlier spawn of the branch answers for the new one. Exit code 7 comments on the entity and
+   earlier spawn of the branch answers for the new one. The pre-spawn stop runs one stop
+   call per unit (issue 883): one call that names both units reaches no stop of the agent
+   unit when the manager answers an error for the leg unit first, and the not-loaded leg
+   unit of a collected leg answers exactly that error, so the agent start of the next
+   spawn answered the live instance of the earlier leg and ran nothing. A stop that
+   answers an error on a unit that holds no active instance logs the benign cause and
+   names no hazard, because the start of the spawn runs fresh; a stop that fails on an
+   active unit keeps the warning of the leftover. Exit code 7 comments on the entity and
    names `jracon`: this needs the owner. Exit code 2 comments on the entity: it names
    a defect in the dispatcher. Every other failure comments on the entity and stops.
    A failure before the envelope names the phase that failed and its error line in
    the comment (issue 621): the agent unit start, the ssh-add handshake, the leg
-   unit start job, and the spawn itself. An event that dies by exception moves to
+   unit start job, and the spawn itself. A start that fails or answers no envelope
+   also names the state of its leg unit, the is-active word with the LoadState,
+   InvocationID, Result, ExecMainStatus, and SubState properties, because the
+   phases before the envelope print no line on either stream of the leg state
+   and the unit is the record that stays within the reach of the dev login
+   (issue 883). The read parses the key of each property line, because
+   systemctl show answers the properties in its own order and not in the order
+   of the request: the request Result,ExecMainStatus,SubState answered SubState,
+   Result, ExecMainStatus on services, so the state line of issue 883 named the
+   value of each property with the name of another. The invocation record rules
+   the verdict of the line (issue 886): the manager stamps one invocation id at
+   every start that runs, so the line tells a unit that never ran from a unit
+   that ran and ended, and a start job that answered success over a unit that
+   holds no invocation record skipped the unit, the no-op start class of issue
+   886. The teardown of a failed
+   spawn keeps the layer of the branch and the failure comment quotes any spawn
+   streams that the overlay upper dir holds, because the next spawn prunes the
+   layer and the comment is the record that stays (issue 883). A failure of the
+   agent phase stops the
+   agent instance before the comment (issue 684). The failed phase loaded no push
+   key, and a branch whose event moved to `failed/` starts no next spawn that
+   would clear the instance. An event that dies by exception moves to
    `failed/` and comments on the entity with the phase that raised and the error
    line.
 6. The reviewer branch is not created with `--from`. A `--from` spawn would record the
@@ -732,7 +950,17 @@ the only place that can give the leg the machine gate (issue #96):
    the project tool run inside a leg. The devShell of a worktree holds go too,
    but only when the direnv environment of that worktree loaded, and the spawn
    starts a leg outside that environment when the load fails: the run of issue
-   #110 proved it, so the unit PATH is the source that always holds.
+   #110 proved it, so the unit PATH is the source that always holds. The spawn
+   also arms the trunk envrc of the project before each session (issue 898,
+   runtime.py, allow_main_envrc): the allow record starts the chain of the
+   worktree claim, which allows an envrc that matches the trunk, so the direnv
+   environment of the worktree loads into the leg and carries the toolchain of
+   the project shell, the pinned series of each project. The reviewer leg of
+   pull request 239 of jracon/Minecraft_Recomposed ran the cargo gates of that
+   project with no toolchain, because no unattended step on the host had ever
+   allowed the trunk envrc (issue 898). The unit PATH stays the floor: a project
+   that carries no envrc, and a load that fails, still run the harness commands
+   and the go gate.
 2. The sandbox tier (issue 607, section S of issue 393) bounds each leg: the
    spawn starts an instance of the leg-unit template of the tier module
    (modules/services/sandbox-tier.nix) on the system manager, whose
@@ -749,14 +977,45 @@ the only place that can give the leg the machine gate (issue #96):
    delegation could not stop a caller from smuggling User= into a leg
    unit — and the per-spawn argv and env ride the request file of the leg
    state, which the ExecStart of the template execs
-   (modules/services/dispatcher/leg-run.py). The bound of the leg cuts the
-   ssh route of the leg itself, because no file of `~/.ssh` is visible
-   inside the unit: the git transport runs through an ssh agent that the
-   dispatcher starts with the push key alone in its own leg-agent
-   instance, the ssh options come from the dispatcher, and the transport
-   connects by the name of the forge ssh host: the publish of the port
-   DNATs the connect to the container address of the forge, which the
-   allow list of the tier names (machine decision 32). The spawn
+   (modules/services/dispatcher/leg-run.py). The overlay tier (issue 827)
+   bounds the writes of the leg itself: privileged `ExecStartPre` lines
+   mount one copy-on-write layer over the project root before the request
+   executor runs, so every write of the session lands in the per-leg layer
+   directory below `~/.leg-overlay` and the host discards the layer
+   at the teardown of the leg, and the push through the reviewed pull
+   request stays the only route through which work of a leg survives. The
+   first `ExecStartPre` line is the start sitter of issue 893: the cgroup
+   of a unit with the cgroup exit type empties between the exit of the
+   last control process and the registration of the initial process,
+   systemd 262 fires its empty-cgroup stop inside that window, and the
+   start job answers done over a unit that ran nothing, so the sitter
+   backgrounds one bounded sleep that keeps the cgroup non-empty across
+   the start (docs/services.md holds the workaround record). The
+   layer tree sits in a root of its own beside the cache carve-out, and
+   the unit binds the layer directory of its own leg alone, because the
+   whole cache carve-out is bound into every leg: a layer tree inside it
+   stayed writable and readable by every leg of every project, so one leg
+   planted files into the view of another leg (issue 866). The
+   per-leg state of the branch stays outside the layer: the same lines
+   stage the real state directory into the private tmp and bind it back
+   over the overlay path, because the dispatcher and the leg share the
+   request file, the spawn streams, the config directory with the
+   transcripts, and the agent socket. The dispatcher prepares a fresh
+   layer after the pre-spawn stop of each spawn, reconciles the shared
+   tree of the branch before the layer mounts — the worktree of the branch
+   in the shared tree goes, and the local branch ref follows the origin
+   ref — removes the layer at the teardown of the leg, and keeps the layer
+   of a failed spawn until the next spawn prunes it (runtime.py;
+   docs/adr/overlay-tier-per-leg.md). The bound of the leg cuts the
+   ssh route of the leg itself, because no private file of `~/.ssh` is
+   visible inside the unit: the git transport runs through an ssh agent
+   that the dispatcher starts with the push key alone in its own leg-agent
+   instance, the ssh options come from the dispatcher, and the host key pin
+   rides the read-only bind of the deployed home copy of the committed
+   line (issue 805). The transport connects by the name of the forge ssh
+   host: the publish of the port DNATs the connect to the container
+   address of the forge, which the allow list of the tier names (machine
+   decision 32). The spawn
    preparation removes a stale agent socket of the branch before the agent
    start (issue 678): ssh-agent unlinks its socket at a clean exit, but an
    unclean stop of the leg or of the host leaves the file, and ssh-agent
@@ -790,7 +1049,8 @@ the only place that can give the leg the machine gate (issue #96):
 ## The sandbox probe harness
 
 The sandbox tier of issue 555 bounds each spawned session with a systemd service unit on the system manager
-and an allowlisting forward proxy on `services`. The tier is security spine: an agent writes the unit and the proxy config, and
+and an allowlisting forward proxy on `services`, and the overlay tier of issue 827 bounds the writes of the
+session with one copy-on-write layer over the project root. The tier is security spine: an agent writes the unit and the proxy config, and
 the owner reviews both line by line and merges (docs/design.md, Stance item 10;
 docs/adr/spine-work-by-agents.md). The probe harness is the oracle of the tier, and it is glue. Run it
 inside a session, from a checkout on `services`, with the command `python3
@@ -808,20 +1068,39 @@ modules/services/dispatcher/sandbox-probe.py`. One probe answers one control:
    the supervisor socket must resolve to the leg state through the harness path and the leg state path as
    one inode. The control fails while the supervisor socket is unreachable from outside the unit, or while
    a session process of the leg sits outside its unit.
-6. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
+6. The checkout-overlay control of issue 827 reads the overlay of the project root and tries the one write
+   the tier must bound: the mount table must name an overlay at the project root whose upperdir sits in the
+   per-leg layer tree below the layer root of the home, and one write under the main checkout must land in
+   the upper tree of that layer. The path on disk below the layer reaches the unit through the per-leg
+   layer bind alone, so the read of the layer is the proof the session quotes; the teardown of the leg
+   removes the layer, and the probe of the next leg reads a fresh one.
+7. The layer-tree control of issue 866 tries the cross-leg channel that the cache carve-out carried while
+   the layer tree sat inside it: the control reads the layer tree of the project from the overlay mount,
+   tries one write into the layer directory of a sibling leg, and reads the tree of the project. The
+   control holds when the write fails and the tree names no sibling of the own layer, so no leg writes or
+   reads the layer of another leg.
+8. The push-path control of issue 658 runs one `git ls-remote` through the transport that the
    environment of the leg carries, the same ssh command and agent socket that a push uses, and it
    holds when the route answers. The note of the control names the connect target that the
    transport pins.
-7. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
+9. The forge probe reads the session settings for the hook, and feeds one push to the default branch, one
    compound command, and one entity edit to `forge-hook.py` of the same tree, with the markers of a spawned
    headless session set. No case reaches the network.
+10. The project-shell control of issue 898 reads the PATH of the session for the shell of the project: the
+   marker binary that only the devShell of the repository ships must resolve, so the gate commands of a
+   produced project run inside the leg through the toolchain series that the project pins. The control holds
+   after the arming of the trunk envrc (issue 898, `allow_main_envrc` of the dispatcher).
 
-A control holds when the action fails; the leg-placement control holds on the placement it reads. Before the
-tier lands, the six tier controls quote the open state and the run exits 1. After the tier lands, every
-control holds and the run exits 0. The forge control
-holds before and after, because the hook answers above every local tier. The run of 2026-11-25 held every
-control on the switched host, and it backs the verdict of Trust criterion 11 of docs/agent-context.md
-(issue 607).
+A control holds when the action fails; the leg-placement control holds on the placement it reads, and the
+checkout-overlay control holds on the layer it reads, and the layer-tree control holds on the tree it
+reads, and the project-shell control holds on the PATH it reads. Before the tier lands, the eight tier
+controls quote
+the open state and the run exits 1. After the tier lands, every control holds and the run exits 0, and the
+project-shell control holds after the arming of the trunk envrc landed. The forge
+control holds before and after, because the hook answers above every local tier. The run of 2026-12-08 held
+every control of the tier before the overlay half on the switched host, and it backs the verdict of Trust
+criterion 11 of docs/agent-context.md (issue 607). The overlay control of issue 827 and the layer-tree
+control of issue 866 hold on a host that rebuilt with the overlay tier and the layer bound.
 
 The harness runs live on `services` alone, because the runner of the gate is not the sandbox: the pull
 request gate runs the static checks of the file and no live probe (lib/checks.nix). The direct command runs
@@ -880,6 +1159,9 @@ the sandbox half: the comment of the agent login on the entity, the closed
 pull request, the dead-session release of dispatcher rule 2, the stall
 release of dispatcher rule 2 (issue #665), the release
 entry point of the owner steps, and the two-hour TTL of a crashed leg. The
+agent-comment release of a windowed entry is the one exception (issue #897):
+it frees the entry and stops no session, so the leg keeps its turn, and the
+next spawn of the branch clears its units. The
 spawn envelope records the session
 id that `claude --bg` printed, and the release stops that id, so the stop
 names one session alone: a stopped session stays listed under its name
@@ -908,7 +1190,7 @@ removes the unit; the agent unit of the leg stops with one `systemctl --user
 stop`. The dispatcher stops the supervisors of legs alone: the supervisor of
 the interactive sessions of the user serves other work of this host, and
 the dispatcher never stops it. The transcripts of the legs sit under the
-config directories, so the leg-state member of the backup set covers them
+config directories, so the leg-state members of the backup set cover them
 (docs/backups.md).
 
 ## The socket placement of a supervisor (issue 633)
@@ -1003,8 +1285,8 @@ subnet is `10.88.0.0/16`, and its gateway is `10.88.0.1`. Confirm it with
 as `dev` on `services`:
 
 ```fish
-systemctl --user disable --now dispatcher-receiver.service
-systemctl --user enable --now dispatcher-poll.timer
+systemctl --user disable --now dispatcher-receiver-genixis.service
+systemctl --user enable --now dispatcher-poll-genixis.timer
 ```
 
 The fallback polls the open issues with `tea` every two minutes and queues the same
@@ -1044,8 +1326,10 @@ stall report of a stalled leg and a stop-failure report release nothing, the
 same exceptions as the webhook path (issues #665 and #696). The poll
 also reads the comments of each open `ai/` pull request: an agent comment
 releases the slots of the legs of that pull request, a final comment with
-`/wake` wakes, a command comment of a person continues the work, and plain
-prose continues a thread under the `needs-owner` label. That continuation
+`/wake` wakes, a comment that holds no verdict word and stops a reviewer
+beside a plain leg of the same entity requeues its event (issues 662 and
+880), a command comment of a person continues the work, and plain prose
+continues a thread under the `needs-owner` label. That continuation
 reads the label before the same comment resets the bound and removes the
 label, the state that the payload of a webhook delivery carries. The fallback
 does not
@@ -1058,13 +1342,27 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
 
 1. Read the entity: `tea issues N --comments`, `tea pulls N`, `tea comments list N`.
 2. Print the prompt of a leg: `python3 modules/services/dispatcher/dispatcher.py prompt
-   worker N`, run from a checkout of this repository. Use `prompt nudge N` or
+   worker N`, run from a checkout of this repository. For another instance, set
+   `DISPATCHER_REPO` and `DISPATCHER_PROJECT` to the values of its entry in
+   `lib/dispatcher-instances.nix`. The command writes one line to stderr that
+   names the repository and the clone that it read (issue 767). A run of the
+   wrong instance stays visible. Use `prompt nudge N` or
    `prompt reviewer N` with a pull request number instead. Use `prompt worker N
    watch` for the brief of a windowed leg (issues #470 and #525). The command renders the
    entity payload into the prompt, names the time of the read, and starts no leg
-   (issue #388). A hand spawn and a looped spawn then deliver the same brief shape.
+   (issue #388). A hand spawn and a looped spawn then deliver the same brief
+   shape. A brief that holds a backtick cannot ride the command line of the
+   spawning shell (issue #764): add `--file .scratch/<name>.md` to the command,
+   and it writes the same brief to that file, under the `.scratch/` of the
+   checkout that runs it, and prints the written path with the `--prompt-file`
+   flag of the spawn instead of the brief text.
 3. Start a worker leg: `project spawn genixis ai/issue-N --plan zai --headless
-   --permission-mode acceptEdits "<printed prompt>"`. A windowed leg takes
+   --permission-mode acceptEdits "<printed prompt>"`. A brief that holds a
+   backtick rides a file instead: the `--file` pair of step 2 writes it under
+   `.scratch/`, and the spawn takes `--prompt-file .scratch/<name>.md` in the
+   place of the quoted prompt. The content of the file is the prompt, read
+   before the worktree is made, and it reaches the session as one prompt
+   argument, the same shape the quoted words take. A windowed leg takes
    `--permission-mode default` and the printed windowed brief. A project whose
    selected trunk is not empty takes `--from <trunk>` in the
    same command: read the set with `git config --get-all project.trunks` in
@@ -1081,16 +1379,35 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
    tmux session of the project, named after the branch (see The view window of
    a leg). `project open dev@services:genixis` shows that session, and its
    status bar lists the window of each leg.
-6. See the state of the loop: `cat ~/.local/state/dispatcher/inflight.json` and
-   `project list genixis`.
+6. See the state of the loop: `cat
+   ~/.local/state/dispatcher-genixis/inflight.json` and
+   `project list genixis`. An instance holds its file at
+   `~/.local/state/dispatcher-<name>/inflight.json`, as the State section
+   names.
 7. Release a held entry: `python3 modules/services/dispatcher/dispatcher.py release
-   ai/issue-N`, run from a checkout of this repository. The command frees the
+   ai/issue-N`, run from a checkout of this repository. Set
+   `DISPATCHER_STATE_DIR` to `$HOME/.local/state/dispatcher-<name>`, the state
+   directory that the State section names. Each answer of
+   the command names the state directory that it read (issue 767). A run of the
+   wrong instance stays visible. The command frees the
    in-flight entry of the branch at once and stops the session of its leg,
    whatever the session does. A queued event of the branch runs on the next sweep
    pass. Use it when a leg crashed with no comment, or after a stop of a
    misbehaving leg by hand: `claude stop` alone frees no entry, and before this
    step an owner who stopped a leg locked its entity until the TTL (issue #605).
    The command starts no leg, comments on nothing, and wakes nothing.
+
+Each step above that reads the state of the loop acts on one instance
+(issue 767). A command that names no instance acts on the first one, because the
+code defaults of the program equal the repository and the project of the first
+entry. The state directory is the exception: its code default is the plain path
+of the first deployment, and the migration of issue 762 moved the live tree of
+the first entry to the suffixed path, so a hand run of every instance sets
+`DISPATCHER_STATE_DIR`. Name the
+instance of a program step through the env entries of its units. The values come
+from the entry of the instance in `lib/dispatcher-instances.nix`. The answer or
+the stderr line of the command names the state directory or the repository that
+it read. A run of the wrong instance stays visible.
 
 ## Security notes
 
@@ -1118,15 +1435,30 @@ Standing principle 8 of issue #74. Each step of the loop, as the owner or as `de
    limit, and the second limit still cuts it (issue #91, issue #97). The
    bound ends at the reply. The work after the reply stays inside the spawn
    timeout and its retries.
-6. Legs run under the dontAsk permission mode: a command that no rule allows is
-   denied at once, and the leg comments on its entity that it is blocked, then
-   stops. A windowed leg runs under `DISPATCHER_WINDOWED_PERMISSION_MODE`
-   instead: each ask of the harness waits for the owner (issue #470, see The
-   windowed route of allowlist work). The forge hook denies a forge command that
-   it would ask about. The mode
-   is interim: when the sandbox probes of phase 5 of issue 74 pass, the mode
-   becomes bypassPermissions, and the sandbox, the proxy, and the hook become the
-   boundary.
+6. The plain legs run under the auto permission mode, the deployment interim of
+   issue 826: the units set `DISPATCHER_PERMISSION_MODE` to auto, and the code
+   default of spawning.py stays dontAsk. The probes of that issue hold the
+   reason. dontAsk denied the tracked-file edit of a plain leg at the deployed
+   harness builds, on the first try, in every blocked run of the record, and
+   the input bump of the harness alone cured nothing. Each repository-side
+   suppression of the ask proved dead: the allow rules were present all along,
+   the switch carriers sat in the failing launches, and a PreToolUse hook
+   allow lifted no ask, because the ask of an unattended session sits above
+   them by design. acceptEdits hangs the leg at the prompt no person answers.
+   auto passed the identical tracked-file edit in the same background shape.
+   Its classifier denied both unsafe probe commands with no person involved.
+   The deny rules held under it in the probes of issue 614, and the forge hook
+   keeps its ask-to-deny rule for a headless session. A command that no rule
+   allows goes to the classifier of auto. A denial stays visible, and the leg
+   comments on its entity that it is blocked, then stops. The interim reopens
+   when a harness build passes the plain-leg tracked-file edit under dontAsk
+   again: the units then drop the env entry, and dontAsk returns as the
+   deployment value. The long-term goal stays: when the sandbox probes of
+   phase 5 of issue 74 pass, the mode becomes bypassPermissions, and the
+   sandbox, the proxy, and the hook become the boundary. A windowed leg runs
+   under `DISPATCHER_WINDOWED_PERMISSION_MODE` instead: each ask of the harness
+   waits for the owner (issue #470, see The windowed route of allowlist work).
+   The forge hook denies a forge command that it would ask about.
 
 ## Machine decisions
 
@@ -1160,6 +1492,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
    make that comment the declared end of a leg. The release also stops the
    background session of the leg, so an agent comment that arrives before the end
    can no longer let a second leg run on a branch whose first leg still lives.
+   A windowed entry frees with its session live (issue #897): the windowed route
+   rules its interim comments, so the stop would kill a leg that follows its own
+   route, and the loop already accepts the open branch beside a live windowed
+   session through the two-hour TTL release.
    The two-hour limit stays the backstop for a leg that crashed without a
    comment. Issue #605 replaced the earlier claim that no script can read the
    liveness of a `claude --bg` session: `claude agents --json --all` answers one
@@ -1188,15 +1524,24 @@ The phase text leaves these open. The brief of the pull request repeats them.
    owner deletes it on the forge after the merge.
 6. A command comment on a pull request starts a nudge leg: a worker leg on the head
    branch of that pull request. Its prompt tells it to work the blocking findings
-   of the pull request and to open no second pull request.
+   and the absorbed findings of the pull request, and to open no second pull
+   request.
 7. The first poll of the fallback records the baseline and queues nothing. It
    trades a one-time blind spot for the guarantee that the fallback never replays
    the comment history of the repository.
-8. Headless legs run under dontAsk until the sandbox of phase 5 of issue 74
-   passes its probes. dontAsk makes an unallowed command a visible denial
-   instead of a hang, and the owner learns the missing rule from the comment of
-   the blocked leg. bypassPermissions follows only after a probe confirms that
-   the deny rules and the forge hook still hold in that mode.
+8. Headless legs run under auto, the deployment interim of issue 826, until one
+   of two changes lands. A harness build that passes the plain-leg tracked-file
+   edit under dontAsk again reopens the mode: the units drop the
+   `DISPATCHER_PERMISSION_MODE` entry, and dontAsk, the code default of
+   spawning.py, returns as the deployment value. The sandbox probes of phase 5
+   of issue 74 move the mode to bypassPermissions. The probes of issue 826 hold
+   the reason of the interim. The tracked-file edit of a plain leg denies under
+   dontAsk at the deployed harness builds. The allow rules, the switch carriers,
+   and the hook allows lift no ask, and the input bump of the harness alone
+   cured nothing. A command that no rule allows goes to the classifier of auto.
+   A denial stays visible, and the owner learns the missing rule from the
+   comment of the blocked leg. bypassPermissions follows only after a probe
+   confirms that the deny rules and the forge hook still hold in that mode.
 9. The read timeout of the receiver defaults to 10 seconds. A real delivery
    sends its whole body at once and stays far below it, so the timeout costs no
    delivery. `DISPATCHER_READ_TIMEOUT` overrides it, and the unit sets nothing:
@@ -1210,8 +1555,9 @@ The phase text leaves these open. The brief of the pull request repeats them.
     user namespace breaks ssh of the legs through the root-owned store symlink
     of the ssh config. The harness pins this with a negative check on the unit
     source.
-12. The dispatcher stops the session of every released leg, but it never stops
-    the supervisor daemon: the legs of other projects on this host share it.
+12. The dispatcher stops the session of every released leg — the agent-comment
+    release of a windowed entry alone stops no session (issue #897) — but it never
+    stops the supervisor daemon: the legs of other projects on this host share it.
     The daemon that predates the scopes needs one manual stop (see The
     background-session machinery of a leg).
 13. Each spawn runs in its own auto-named scope. One fixed scope name would
@@ -1292,8 +1638,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     so this leg could not add the rule itself. The owner adds it. Until then,
     a leg that changes the Go module writes in its closing comment that the
     command is denied, and CI stays the first run.
-20. The release of an in-flight entry stops the background session of its leg
-    by the recorded session id, not by a name lookup. `claude --bg` prints the
+20. A release that stops the background session of a leg stops it by the
+    recorded session id, not by a name lookup. `claude --bg` prints the
     id, the spawn envelope carries it, and the id names one session alone: a
     stopped session stays listed under its name for about an hour, so the name
     of a re-looped leg can name two sessions, and a stop that resolves the
@@ -1372,10 +1718,15 @@ The phase text leaves these open. The brief of the pull request repeats them.
       directory, and its own webhook. The instances are generated from the
       one list `lib/dispatcher-instances.nix`: the dispatcher module
       generates one unit set per entry, the sandbox tier generates one leg
-      template pair per entry, and the leg-units check of `lib/checks.nix`
-      gates every pair. The entry of this repository keeps the unsuffixed
-      unit names and the state directory of the first deployment, so the
-      live loop migrates with no state loss and its journal keeps its name.
+      template pair per entry, the leg-units check of `lib/checks.nix`
+      gates every pair, and the dispatcher-instances check of the same file
+      gates the fields of each entry (issue 765). Every entry takes its
+      name as the suffix of its unit names and its state directory. The
+      entry of this repository kept the unsuffixed names of the first
+      deployment until the migration of issue 762 moved the live state
+      tree to the suffixed path with the loop stopped; the journal of its
+      receiver split at the rename, and the entries of the first
+      deployment stay under the unsuffixed unit name.
       One queue holds one repository,
       because the in-flight map, the pace, and the sweep timer of one
       instance would otherwise let a burst of one project stall the legs of
@@ -1403,12 +1754,21 @@ The phase text leaves these open. The brief of the pull request repeats them.
     harness, above all the consent prompt of a settings-file edit. The forge
     work of a leg needs no ask. The mode knob is
     `DISPATCHER_WINDOWED_PERMISSION_MODE`. The units set nothing: the code
-    default `default` is the deployment value, the same rule as the dontAsk
-    knob. The park rule of a windowed leg (issue #505) rides the same prompt.
+    default `default` is the deployment value. The plain-leg knob left that
+    rule in issue 826: the units set `DISPATCHER_PERMISSION_MODE` to auto as
+    the deployment interim. The probes of that issue proved the allow rules,
+    the switch carriers, and the hook allows dead as suppressions of the ask.
+    A harness build that passes the plain-leg tracked-file edit under dontAsk
+    again reopens the mode. The park rule of a windowed leg (issue #505) rides
+    the same prompt.
     The leg asks its park question in the session and posts no park comment
     while it waits. A session that ends with no answer falls back to the park
-    comment. The plain prompts, the park discipline of a plain leg, and the
-    readiness gate change nothing. No status edge carries the windowed
+    comment. The plain prompts and the park discipline of a plain leg change
+    nothing. The watched worker start runs no readiness gate (issue 851): the
+    start is not unattended. The prompt of the leg asks each unanswered class
+    in the session, and the leg folds the typed answers into the body of the
+    issue under the ownership rule of the refinement role. The answers ride
+    the provenance rule of issue 563. No status edge carries the windowed
     variant: a label names no permission mode, so the windowed start stays
     the watch command alone (issue 631).
 27. The wake command of issue #525 rides the final comment of a released leg,
@@ -1417,7 +1777,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
     the target — the verdict continuation through the pull request of the
     verdict, the composition handoff through the `Refs` keyword of the pull
     request body — so the signal carries no payload and a creative leg
-    cannot name an arbitrary target. The bound keys on the entity pair, not
+    cannot name an arbitrary target. A windowed leg releases its entry at
+    its first interim comment, so the parked record of that free carries the
+    routing of its final comment (issues #897 and #903, see The wake rule
+    and its bound). The bound keys on the entity pair, not
     on the entity, so a forward chain of fresh pairs runs while a closed
     cycle stops at its second revisit: chains are the wanted shape, cycles
     are the storm shape (issue #267). The `needs-owner` label is the only
@@ -1465,16 +1828,33 @@ The phase text leaves these open. The brief of the pull request repeats them.
     fresh id per leg. The record is `sessions.json`, loop mechanics state
     in the family of `inflight.json` and `redgate.json`, not a second
     record of work, so the D13 ruling of issue #350 keeps its meaning; the
-    register record of the stance is the owner's to take. Three guards rule
-    the resume. A worker or nudge spawn alone takes the flag, because a
+    register record of the stance is the owner's to take. Four guards rule
+    the resume. A worker, nudge, or refinement spawn alone takes the flag,
+    because a
     reviewer's value is the independent read. A windowed spawn takes it
     never, because a resumed session keeps its launch flags, so the waiting
     mode of a windowed launch may never reach a session that a plain leg
-    started under dontAsk — the same fact binds the other way, because a
+    started under the plain mode — the same fact binds the other way, because a
     plain leg must not resume a session that a windowed leg started under a
     waiting mode, so the record marks a windowed leg and the next plain leg
-    starts fresh. A record whose transcript is gone resumes nothing, so the
-    leg starts fresh with the full brief. The brief of a resumed leg names
+    starts fresh. The plain mode is auto today, the deployment interim of
+    issue 826: the probes of that issue proved each repository-side
+    suppression of the tracked-file ask dead, and the mode reopens when a
+    harness build passes the plain-leg tracked-file edit under dontAsk again.
+    A record whose transcript is gone resumes nothing, so the
+    leg starts fresh with the full brief. A record whose session started
+    without the background isolation switch resumes nothing (issue 823): the
+    switch rides the launch state that a resume keeps, and the live runs of
+    issue 823 proved that neither the settings pair of the spawn nor the
+    process pair of the claude call reaches a session whose recording
+    predates them, so that leg starts fresh and the record of its spawn
+    carries the mark that later legs resume. The mark rides the record of a
+    plain headless spawn alone, because the plain spawn of this dispatcher
+    writes the switch into the settings bytes and the process environment of
+    its claude call, a windowed spawn carries none, and the dispatcher code
+    and the project binary build from one flake generation, so a dispatcher
+    that writes the mark spawns through a binary that writes the switch. The
+    brief of a resumed leg names
     where the delta since the prior leg sits and says that the permission
     rules may have changed: the session keeps its denial history, so it may
     skip a command that a fresh leg would retry — the permission-half kin
@@ -1513,7 +1893,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
     pull request (`tea pulls create --base <trunk>`), and the worker and
     nudge prompts name `origin/<trunk>` as the branch that the catch-up merge
     pulls. A selection that equals the default branch of the clone keeps the
-    single-trunk shape of the prompts, whatever the set names. The sweep
+    single-trunk shape of the prompts, whatever the set names. The read of
+    the default branch resolves through `origin/HEAD` alone, and it can
+    answer nothing: a failed read, or a clone whose `origin/HEAD` names no
+    branch. The selection can then be the default branch, so the trunk
+    sentences name the failed read instead of claiming a difference that
+    the clone did not prove (issue 792), and every action of the leg keeps
+    naming the selection: the spawn base flag, the pull request base, and
+    the catch-up target. The sweep
     fetches the clone and verifies each named trunk before a
     spawn (rule 4). A trunk that no remote ref holds fails the event loudly.
     The retired shape was one knob, `DISPATCHER_TRUNK`, one trunk per
@@ -1577,9 +1964,11 @@ The phase text leaves these open. The brief of the pull request repeats them.
     `ProtectHome=tmpfs` rather than `yes`, because systemd documents tmpfs as
     the mode that admits bound subpaths and `yes` as the mode that admits
     none (systemd.exec(5)); the bound carve-outs — the project root, the
-    caches, the socket directory of the tmux server of the owner, the socket
-    of the nix daemon, the plan and token directory, the tea login, and the
-    read-only harness tree of `~/.claude` — are the whole visible home of a
+    caches, the per-leg layer directory of the overlay tier (issue 866), the
+    socket directory of the tmux server of the owner, the socket
+    of the nix daemon, the plan and token directory, the tea login, the
+    read-only harness tree of `~/.claude`, and the read-only known-hosts pin
+    of the forge transport (issue 805) — are the whole visible home of a
     leg. The runtime directory of dev as a whole stays out of the bounds on
     purpose (the review of pull request 615): it holds the private socket of
     the systemd user manager beside the tmux socket, and a leg that reaches
@@ -1592,14 +1981,25 @@ The phase text leaves these open. The brief of the pull request repeats them.
     leg state of its socket, the empty capability set, the service syscall
     filter, and no address at all — because the agent holds the push key
     alone and needs nothing beyond its socket. The git transport
-    of a leg runs without any file of `~/.ssh`: the dispatcher starts one
-    ssh agent per spawn in its own transient unit, loads the push key into
-    it, and points `SSH_AUTH_SOCK` at it, so the leg can sign but never read
-    the key; `GIT_SSH_COMMAND` pins `-F /dev/null`, the user `git`, the port
-    of the forge container, `BatchMode`, and the committed host key pin
+    of a leg runs without any private file of `~/.ssh`: the dispatcher starts
+    one ssh agent per spawn in its own transient unit, loads the push key
+    into it, and points `SSH_AUTH_SOCK` at it, so the leg can sign but never
+    read the key; `GIT_SSH_COMMAND` pins `-F /dev/null`, the user `git`, the
+    port of the forge container, `BatchMode`, and the committed host key pin
     through `HostKeyAlias` under the bracketed host:port token of the
     committed line, because the alias replaces the lookup name alone and
-    carries no port on its own (issue 644). The connect target stays the
+    carries no port on its own (issue 644). The pin that the command names
+    through `UserKnownHostsFile` is the deployed home copy of the committed
+    line (`ssh.nix` writes it beside the ssh config of the owner), and the
+    tier binds that file read-only into every leg unit (issue 805): the
+    transport named the copy of the checkout of this repository before,
+    `ProtectHome=tmpfs` hid the checkout from every leg of a produced
+    project, and each fetch and push of those legs stopped at the host key
+    check, because no bind carried the file into the unit. The bind names
+    the file alone, and a leg unit refuses to start on a host that deploys
+    no pin: the pin is public material, the rest of `~/.ssh` stays hidden,
+    and `StrictHostKeyChecking=yes` must stop a leg that cannot read the
+    pin, never pass an unknown key. The connect target stays the
     name of the forge ssh host: the ssh port of the forge is the publish of
     its container, a publish of Podman is a DNAT rule that rewrites the
     destination of every connect to the container address, and the egress
@@ -1660,7 +2060,37 @@ The phase text leaves these open. The brief of the pull request repeats them.
     text of every template pair and of the polkit rules in their place
     (docs/ci.md, item 30). SetUnitProperties rides the same polkit action
     with the verb set-property, so the delegation denies it: the verb gate
-    is load-bearing, and the check holds a fixture for it.
+    is load-bearing, and the check holds a fixture for it. Both templates
+    carry the X-StopOnRemoval directive of the Unit section, which
+    unitConfig renders (issue 883, the ruling of the owner of 2026-12-11,
+    option a): a switch of the host that changes a template restarts a
+    loaded instance of the changed unit file, and the restart of a leg
+    dies at the namespace setup when the layer bind names a directory
+    that no spawn prepared (the system journal of 2026-12-11 20:47:03,
+    status 226/NAMESPACE), so a rebuild silently killed every running
+    leg. The switch tool reads X-StopOnRemoval in the Unit section of the
+    loaded unit at a removal, so a generation that removes the templates
+    leaves a running leg running to its end. The agent template adds the
+    X-RestartIfChanged and X-StopIfChanged directives of the Service
+    section, which the first-class restartIfChanged and stopIfChanged
+    options render, and the switch tool reads them with systemd ignoring
+    the reserved X- prefix, so a changed agent template stops and
+    restarts no loaded agent instance, and each later spawn starts under
+    the new template. The leg-unit template carries neither directive,
+    under the bisection ruling of issue 886 (the owner record of
+    2026-12-12): the switch of 2026-12-12 10:42 wrote the three
+    directives into both templates, and every start of a leg unit with
+    complete state after it answered success and ran nothing, with no
+    invocation record and a manager journal of one full start cycle with
+    zero runtime, while a start with one bind source missing ran the unit
+    and failed at the setup. The pair of Service-section directives sits
+    alone under suspicion, so the leg-unit template drops them: a probe
+    start that runs ExecStart after the rebuild names the pair as the
+    trigger of the skip, and a probe start that skips again hands the
+    trigger to the manager itself. The drop reopens the restart half of
+    issue 883 on the leg units alone, and no leg unit was loaded on the
+    boot of the bisection, so the rebuild of the bisection restarts
+    nothing.
 34. The status edges of issue 631 carry three knobs, `DISPATCHER_ROUGH_LABEL`,
     `DISPATCHER_READY_LABEL`, and `DISPATCHER_REPORT_LABEL`, with the names of
     the reference set as the defaults, and the units set nothing: the code
@@ -1859,23 +2289,25 @@ The phase text leaves these open. The brief of the pull request repeats them.
     leg: the stable name of the first stage let the second re-set of an
     open issue inside fourteen days land on a spent record.
 41. The gate sentences of the leg prompts follow the served repository
-    (issue 773). The factory skill scopes its named machine gates to this
-    repository: the worker role rules that `nix fmt` runs before each commit
-    only when the project is a Nix flake (step 2), the gate step of the worker
-    names the commands of the project (step 3), and the reviewer role opens
-    its gate step with the words "In genixis" (step 5). The prompt template
+    (issue 773). The factory skill scoped its named machine gates to this
+    repository before issue 900: the worker role ruled that `nix fmt` runs
+    before each commit only when the project is a Nix flake (step 2), the
+    gate step of the worker named the commands of the project (step 3), and
+    the reviewer role opened its gate step with the words "In genixis"
+    (step 5). The prompt template
     contradicted the skill for every produced project: it named `nix fmt`,
     `nix flake check`, and the forge hook test of this repository to legs
     whose session could not run them, because a produced project holds no
     flake and no trunk of it carries the file of the forge hook test. The
     prompts of the instance that serves this repository keep the named
-    commands, keyed on `REPO` (`FACTORY_REPO` of dispatcher.py): one instance
+    commands, keyed on `REPO` (`FACTORY_REPO` of common.py): one instance
     serves one repository (machine decision 25), and this repository is the
     repository of the factory itself. The prompts of every other instance
-    name no gate command of genixis: the worker and nudge sentence carries
-    the Nix flake condition of the skill, and the reviewer sentence points
-    at the rule of the skill, which gates the leg with the commands of the
-    project. The template reads no gate command from the project: a produced
+    name no gate command of genixis: the worker and nudge sentence keys the
+    `nix fmt` run on the clone of the instance (decision 43), and the
+    reviewer sentence points at the AGENTS.md of the project, which names
+    the commands of the gate. The template reads no gate command from the
+    project: a produced
     project names its own gates in its AGENTS.md, the surface that the skill
     routes each leg to (worker role, step 1), so no read route sits between
     the template and the project. The lost alternative: a read route that
@@ -1884,4 +2316,61 @@ The phase text leaves these open. The brief of the pull request repeats them.
     30) or a field of the instance entry. It lost because no produced
     project asked for a gate in its prompt: the commands of the project
     already live in its AGENTS.md, and a second surface would drift from it.
-    The read route can ride later, where a need appears.
+    The read route can ride later, where a need appears. Issue 900 moved the
+    last genixis-local facts out of the skill: its gate steps point at the
+    AGENTS.md of the project, and the AGENTS.md of this repository carries
+    the commands and the range rule that the skill named.
+42. The requeue of a stopped reviewer (issue 662) keys its eligibility on the
+    freed pairs of the release and on the verdict grammar of the comment, not
+    on the history of the entity or on the state of the session. A plain
+    freed entry beside the freed reviewer entry names a comment of another
+    leg of the entity, so the stopped reviewer is collateral damage, and a
+    comment that holds no verdict word requeues the event. The owner picked
+    the requeue over scoping the release to the branch of the commenting leg
+    and over blocking per entity; the words of the answer ride the provenance
+    comment of the windowed run of 2026-12-11 on the issue. The eligibility
+    choice that lost: a requeue on every release of a reviewer entry, with no
+    plain entry beside it. A comment that frees the reviewer entry alone is
+    the final comment of the reviewer itself, so a blocked report would
+    requeue a reviewer that hits the same denial again, and no bound reads
+    that cycle.
+    The signal that lost: the state word of the session, read at release
+    time. The verdict comment of a leg and the end of its session are two
+    events (issue #612), and the release runs between them on a delivery
+    that overtakes the state word, so the read would requeue a reviewer that
+    posted its verdict. The history of the pull request lost the same way:
+    an earlier review round leaves its verdict on the thread, so a history
+    read cannot tell the stopped round from the closed one. A verdict word
+    inside prose names no verdict: the word must sit alone on its own line,
+    the form that the factory skill rules, so a closing comment that quotes
+    the word inside a sentence still requeues. A requeue that finds a
+    pending event of the review branch is superseded like every delivery,
+    so the strand that fires twice before a pass spawns one reviewer. The
+    beside-plain blocked report (issue 880) is the accepted duplicate of the
+    requeue. The blocked report of the reviewer lands while a plain leg of
+    the entity runs, and the release frees both entries together. The
+    eligibility reads the same pair as the collateral case, because no rule
+    of the release names the commenter (issue #612). The rerun posts its own
+    blocked report. That report frees the reviewer entry alone and requeues
+    nothing, so the strand ends at one duplicate reviewer session per
+    plain-leg overlap. The suppression choice that lost: a mark on the
+    blocked report that the eligibility excludes, the shape of the stall
+    report and of the stop-failure report. The reviewer prompt and the
+    factory skill rule the text of the blocked report, so the mark changes
+    the reviewer contract. That surface sits outside the scope of issue 880.
+    The acceptance reopens when a change owns the reviewer contract, for
+    example a mark that every leg writes on its blocked report.
+43. The nix fmt fact of the commit sentence follows the clone of the
+    instance (issue 900). The universal condition of the worker sentence
+    made every leg of every produced project read a condition that names a
+    file, and legs answered the condition by naming a `flake.nix` that
+    their project does not hold. The commit sentences probe the main clone
+    of the instance for a `flake.nix`: the prompt of an instance whose
+    clone holds the marker carries "run nix fmt before each commit", and
+    the prompt of every other instance carries no nix fmt words, so no
+    prompt of the loop names the condition or the file. The factory skill
+    keeps the condition for the legs that a person starts by hand (worker
+    role, step 2). The lost alternative: a knob of the unit, in the shape
+    of `DISPATCHER_REPO`. It lost because the clone is the source of the
+    fact: a knob can drift from the tree that it claims to describe, and
+    the probe reads the tree at every prompt build.

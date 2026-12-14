@@ -2,6 +2,7 @@ package settings
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -109,10 +110,11 @@ func TestFollowHookBytes(t *testing.T) {
 }
 
 // The marker order is part of the frozen bytes: headless first, spawn beside
-// it, plan name last.
+// it, the background isolation switch after them, plan name last.
 func TestMarkerOrder(t *testing.T) {
 	markers := headless()
-	if len(markers) != 2 || markers[0].Key != "PROJECT_HEADLESS_SESSION" || markers[1].Key != "PROJECT_SPAWN_SESSION" {
+	if len(markers) != 3 || markers[0].Key != "PROJECT_HEADLESS_SESSION" || markers[1].Key != "PROJECT_SPAWN_SESSION" ||
+		markers[2].Key != "CLAUDE_BG_ISOLATION" || markers[2].Value != "none" {
 		t.Errorf("headless markers out of order: %v", markers)
 	}
 	markers = windowed()
@@ -141,7 +143,7 @@ func TestShQuoting(t *testing.T) {
 }
 
 // A plan env key that repeats a marker keeps its first position and takes
-// the marker's value, which is jq's deep-merge behaviour.
+// the marker's value, which is jq's deep-merge behavior.
 func TestRepeatedEnvKeyTakesLaterValueInPlace(t *testing.T) {
 	plan := &Plan{
 		Env: []EnvPair{
@@ -185,14 +187,16 @@ func TestProjectRulesRideThePermissionsBlock(t *testing.T) {
 	}
 }
 
-// LoadProjectRules returns the rule strings of the tracked project layer of
-// one worktree: a missing file is no error, a readable file keeps its order,
-// and a file that holds no rule set is one error.
+// LoadProjectRules returns the permissions object of the tracked project
+// layer of one worktree. A missing file is no error, a readable file keeps
+// its key order, and a value comes back compact. A null permissions object
+// reads as no key. A file that holds no readable permissions object is one
+// error.
 func TestLoadProjectRules(t *testing.T) {
 	empty := t.TempDir()
-	allow, deny, err := LoadProjectRules(empty)
-	if err != nil || allow != nil || deny != nil {
-		t.Errorf("missing project file = %v, %v, %v, want empty with no error", allow, deny, err)
+	rules, err := LoadProjectRules(empty)
+	if err != nil || rules.Allow != nil || rules.Deny != nil || rules.Extra != nil {
+		t.Errorf("missing project file = %+v, %v, want empty with no error", rules, err)
 	}
 	tree := filepath.Join(t.TempDir(), "feat-x")
 	must := func(err error) {
@@ -203,20 +207,92 @@ func TestLoadProjectRules(t *testing.T) {
 	}
 	must(os.MkdirAll(filepath.Join(tree, ".claude"), 0o755))
 	path := filepath.Join(tree, ".claude", "settings.json")
-	must(os.WriteFile(path, []byte(`{"permissions":{"allow":["Bash(nix fmt -- --ci)","Write"],"deny":["Bash(rm *)"]}}`), 0o644))
-	allow, deny, err = LoadProjectRules(tree)
+	must(os.WriteFile(path, []byte(`{"permissions":{
+		"allow": ["Bash(nix fmt -- --ci)", "Write"],
+		"defaultMode": "acceptEdits",
+		"additionalDirectories": [ "/nix/store" , "/run/agenix" ],
+		"deny": ["Bash(rm *)"],
+		"disableBypassPermissionsMode": true}}`), 0o644))
+	rules, err = LoadProjectRules(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(allow) != 2 || allow[0] != "Bash(nix fmt -- --ci)" || allow[1] != "Write" {
-		t.Errorf("allow = %v, want the project rules in file order", allow)
+	if len(rules.Allow) != 2 || rules.Allow[0] != "Bash(nix fmt -- --ci)" || rules.Allow[1] != "Write" {
+		t.Errorf("allow = %v, want the project rules in file order", rules.Allow)
 	}
-	if len(deny) != 1 || deny[0] != "Bash(rm *)" {
-		t.Errorf("deny = %v, want the project deny rules in file order", deny)
+	if len(rules.Deny) != 1 || rules.Deny[0] != "Bash(rm *)" {
+		t.Errorf("deny = %v, want the project deny rules in file order", rules.Deny)
+	}
+	want := []RawKey{
+		{Key: "defaultMode", Value: json.RawMessage(`"acceptEdits"`)},
+		{Key: "additionalDirectories", Value: json.RawMessage(`["/nix/store","/run/agenix"]`)},
+		{Key: "disableBypassPermissionsMode", Value: json.RawMessage(`true`)},
+	}
+	if len(rules.Extra) != len(want) {
+		t.Fatalf("extra = %v, want %v", rules.Extra, want)
+	}
+	for i, key := range want {
+		if rules.Extra[i].Key != key.Key || string(rules.Extra[i].Value) != string(key.Value) {
+			t.Errorf("extra[%d] = %s: %s, want %s: %s", i, rules.Extra[i].Key, rules.Extra[i].Value, key.Key, key.Value)
+		}
+	}
+	must(os.WriteFile(path, []byte(`{"permissions":null}`), 0o644))
+	if rules, err = LoadProjectRules(tree); err != nil || rules.Allow != nil || rules.Deny != nil || rules.Extra != nil {
+		t.Errorf("null permissions object = %+v, %v, want empty with no error", rules, err)
+	}
+	must(os.WriteFile(path, []byte(`{"permissions":[]}`), 0o644))
+	if _, err := LoadProjectRules(tree); err == nil {
+		t.Errorf("a permissions value that is no object must be one error")
 	}
 	must(os.WriteFile(path, []byte("{not json"), 0o644))
-	if _, _, err := LoadProjectRules(tree); err == nil {
+	if _, err := LoadProjectRules(tree); err == nil {
 		t.Errorf("an unreadable project file must be one error")
+	}
+}
+
+// The copy carries every key of the permissions object of the project
+// layer, not the rule lists alone (issue 648). A key beside allow and deny
+// rides into the settings bytes after the rule lists and the spawn rules,
+// in file order. A session that lost its working-directory layer keeps
+// every permissions key that the file holds.
+func TestProjectPermissionsObjectRidesTheCopy(t *testing.T) {
+	tree := filepath.Join(t.TempDir(), "feat-x")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(tree, ".claude"), 0o755))
+	must(os.WriteFile(filepath.Join(tree, ".claude", "settings.json"), []byte(
+		`{"permissions":{"allow":["Write"],"defaultMode":"acceptEdits","additionalDirectories":["/nix/store","/run/agenix"],"deny":["Bash(rm *)"],"disableBypassPermissionsMode":true}}`), 0o644))
+	rules, err := LoadProjectRules(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Build(Settings{
+		MemoryDir: "/m",
+		Permissions: &Permissions{
+			Allow:  rules.Allow,
+			Deny:   rules.Deny,
+			Extra:  rules.Extra,
+			Reads:  []string{fixtureGitDir},
+			GitDir: fixtureMain + "/.git",
+		},
+		PlanName: "",
+	})
+	want := `{"autoMemoryDirectory":"/m","permissions":{"allow":["Write",` +
+		`"Read(/` + fixtureGitDir + `)","Read(/` + fixtureGitDir + `/**)",` +
+		`"Bash(ls ` + fixtureMain + `/.git)"],` +
+		`"deny":["Bash(rm *)",` +
+		`"Edit(/` + fixtureMain + `/.git)","Edit(/` + fixtureMain + `/.git/**)"],` +
+		`"defaultMode":"acceptEdits",` +
+		`"additionalDirectories":["/nix/store","/run/agenix"],` +
+		`"disableBypassPermissionsMode":true},` +
+		`"env":{"PROJECT_PLAN":""},` +
+		`"hooks":{"PostToolUse":[{"matcher":"Write|Edit|NotebookEdit","hooks":[{"type":"command","command":"project ide follow"}]}]}}`
+	if string(got) != want {
+		t.Errorf("copy shape drift\n got: %s\nwant: %s", got, want)
 	}
 }
 

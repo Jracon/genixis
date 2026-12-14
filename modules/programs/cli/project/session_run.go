@@ -85,7 +85,22 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		branch = positionals[1]
 	}
 	prompt := ""
-	if len(positionals) > 2 {
+	if args.promptFile != "" {
+		// the file is read before any worktree work, so a missing file
+		// leaves no claim behind, and a trailing newline of the file is
+		// no part of the brief (issue #764)
+		raw, readErr := os.ReadFile(args.promptFile)
+		if readErr != nil {
+			if os.IsNotExist(readErr) {
+				return nil, errNotFound("--prompt-file %s doesn't exist", args.promptFile)
+			}
+			return nil, wrapGeneral(readErr)
+		}
+		prompt = strings.TrimRight(string(raw), "\r\n")
+		if strings.TrimSpace(prompt) == "" {
+			return nil, errArg("--prompt-file %s holds no prompt", args.promptFile)
+		}
+	} else if len(positionals) > 2 {
 		prompt = strings.Join(positionals[2:], " ")
 	}
 
@@ -164,6 +179,9 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		return nil, wrapGeneral(err)
 	}
 	memoryDir := filepath.Join(dir, ".claude", "memory")
+	// every checkout that a session command touches starts with its
+	// .scratch, main/ here and the worktree of the claim below (issue 661)
+	ensureScratch(mainDir)
 
 	// --print-settings prints the settings value on stdout and stops before
 	// any session starts: every path below builds its settings and then asks
@@ -232,6 +250,9 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		pullBehind(tree)
 	}
 	result.claim = coord.Claim{Branch: branch, Worktree: tree}
+	// the worktree of the claim starts with its .scratch, made or opened
+	// (issue 661)
+	ensureScratch(tree)
 
 	// the identity is also applied to a worktree that already exists. Git
 	// then applies it to every process in the worktree, not only to the
@@ -270,7 +291,11 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 			// id. It can also start a copy under a new id with one note line
 			// (harness build 2.1.257 or newer). The session keeps its launch
 			// flags, so the settings and the mode ride along as they were
-			// (issue #524)
+			// (issue #524). The kept launch state holds the isolation switch
+			// with them: neither the settings pair nor the process pair of
+			// this call reached a session whose recording predates the switch
+			// on the runs of record (issue 823), so the dispatcher resumes
+			// only recordings whose session started under the switch
 			claudeArgs = append(claudeArgs, "--resume", args.resume)
 		}
 		if !args.headless {

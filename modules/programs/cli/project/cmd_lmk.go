@@ -189,10 +189,13 @@ func askNoun(kind string) string {
 }
 
 // askStdinContext reads piped stdin as the context of the question and
-// writes it under <root>/.scratch/. A terminal gives false, and so does
-// empty input: nvim calls this command with --context while its own stdin is
-// a closed pipe, which reads as empty here. The return is the path as the
-// prompt names it, relative to the working directory.
+// writes it under <root>/.scratch/. The write also gives the directory its
+// .gitignore when the file does not exist, so a repository with no ignore
+// entry of its own shows no scratch file (issue 660). A terminal gives
+// false, and so does empty input: nvim calls this command with --context
+// while its own stdin is a closed pipe, which reads as empty here. The
+// return is the path as the prompt names it, relative to the working
+// directory.
 func askStdinContext(stdin io.Reader, root, kind string) (string, bool) {
 	if f, ok := stdin.(*os.File); ok && isTerminal(f) {
 		return "", false
@@ -208,6 +211,7 @@ func askStdinContext(stdin io.Reader, root, kind string) (string, bool) {
 	if err := os.MkdirAll(filepath.Join(dir, ".scratch"), 0o755); err != nil {
 		return "", false
 	}
+	writeScratchIgnore(dir)
 	rel := kind + "-" + time.Now().Format("2006-01-02-150405") + ".md"
 	if err := os.WriteFile(filepath.Join(dir, ".scratch", rel), bytes.TrimRight(data, "\n"), 0o644); err != nil {
 		return "", false

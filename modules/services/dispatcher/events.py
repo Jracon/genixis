@@ -3,7 +3,7 @@ sit before a spawn.
 
 This module turns one verified forge delivery into zero or one queued
 event, routes the status edges and the comment classes, runs the readiness
-gate before a worker start, and holds the breed bound of the ruled
+gate before a plain worker start, and holds the breed bound of the ruled
 agent-chained starts. The routers of the loop call each other in cycles,
 so the names this module borrows from its siblings bind at the end of the
 module body, after every definition, and every call resolves at call time.
@@ -98,6 +98,12 @@ BREED_LIMIT = int(os.environ.get("DISPATCHER_BREED_LIMIT", "2"))
 # breed bound. The mark rides the login of the agent, so the sender check of
 # the comment rule comes first and a person writing the word starts nothing
 RESEARCH_MARK = os.environ.get("DISPATCHER_RESEARCH_MARK", "/research")
+# the verdict words of a reviewer verdict comment (issue 662): the word
+# alone on its own line closes the verdict, the form that the reviewer role
+# of the factory skill rules. The requeue of a stopped reviewer reads the
+# grammar, so the verdict comment of the reviewer itself requeues nothing,
+# whatever entries of the entity the release of that comment frees
+VERDICT_WORDS = ("approved", "changes")
 # the conclusion words of a gate delivery. A status delivery of the forge
 # family (api.CommitStatusPayload: sha, state, context, repository, sender)
 # carries them in state, with the words pending, success, error, failure. A
@@ -143,6 +149,14 @@ READINESS_LINE = re.compile(
 # word names the seeded empty line of the protocol, so the gate reads the
 # form of that one word and no other content of an answer
 SEEDED_ANSWER = re.compile(r"^seeded$", re.IGNORECASE)
+# An answer that starts with the words no answer counts as no answer
+# (issue #884): the Readiness C line of issue 883 read "no answer yet: the
+# owner has not ruled", that prose states its own lack, and the gate counted
+# it as an answer, so a worker leg started on an issue whose brief held an
+# open class. The rule reads the start of the answer and no other place of
+# it, so prose that holds the words in another place keeps the class
+# answered
+NO_ANSWER = re.compile(r"^no[\s-]+answer\b", re.IGNORECASE)
 NOT_APPLICABLE = re.compile(r"^not[\s-]+applicable\b", re.IGNORECASE)
 ANSWERER = re.compile(r"\bby\s+(\S+)", re.IGNORECASE)
 READINESS_CLASSES = {
@@ -214,6 +228,20 @@ def is_research_record(body: str) -> bool:
     """
     words = body.split()
     return bool(words) and words[0].lower() == RESEARCH_MARK.lower()
+
+
+def is_verdict_comment(body: str) -> bool:
+    """True when one line of the body is a verdict word alone (issue 662):
+    APPROVED or CHANGES on a line of its own, whatever its case, the
+    closing word of the verdict comment that the reviewer role of the
+    factory skill rules. The findings sit above the word, so a word that
+    shares its line with other text is prose and names no verdict. The
+    wake command in front of a CHANGES verdict sits above the word too:
+    the word still closes the body.
+    """
+    return any(
+        line.strip().lower() in VERDICT_WORDS for line in (body or "").splitlines()
+    )
 
 
 def is_stall_report(body: str) -> bool:
@@ -372,7 +400,7 @@ def handle_agent_comment(number, comment: str, delivery: str) -> None:
         # worker leg of the same issue keeps its slot and its session
         research_record_comment(number, delivery)
         return
-    freed = release_entity(number)
+    freed = release_entity(number, comment, delivery)
     if freed and is_wake_command(comment):
         wake_released(number, freed, delivery)
 
@@ -761,16 +789,18 @@ def readiness_report(body: str) -> tuple[list[str], list[str]]:
     """The unanswered classes of a brief, as (missing, anonymous). A class
     counts as answered when one line of the body names it with a non-empty
     answer. A whole answer of the word seeded counts as no answer, because
-    the word names the seeded empty line of the protocol (issue #566). The
-    first answered line of a class counts. An empty Readiness line holds no
-    match, so it counts as its own unanswered class, and it captures no
-    text of the line below it (issue #409). A not-applicable that names no
-    answerer counts as anonymous, because the record must hold who
-    dismissed the class (issue #356, L12).
+    the word names the seeded empty line of the protocol (issue #566). An
+    answer that starts with the words no answer counts as no answer,
+    because the prose states its own lack (issue #884). The first answered
+    line of a class counts. An empty Readiness line holds no match, so it
+    counts as its own unanswered class, and it captures no text of the line
+    below it (issue #409). A not-applicable that names no answerer counts
+    as anonymous, because the record must hold who dismissed the class
+    (issue #356, L12).
     """
     answered = {}
     for letter, value in READINESS_LINE.findall(body or ""):
-        if SEEDED_ANSWER.match(value):
+        if SEEDED_ANSWER.match(value) or NO_ANSWER.match(value):
             continue
         answered.setdefault(letter.lower(), value)
     missing = []
@@ -954,7 +984,10 @@ def queue_issue_leg(
     (issue #110). The worker leg serves a branch that holds no open pull
     request: the worker prompt tells the leg to open one, and the readiness
     gate runs first, so an issue whose brief answers no class is parked and
-    queues nothing. The nudge leg continues the open pull request of the
+    queues nothing. A windowed start (issue #851) runs no gate: a person
+    watches the session of the leg, so its prompt asks each unanswered class
+    in the session, and the start queues whatever the Readiness lines hold.
+    The nudge leg continues the open pull request of the
     branch, because the forge refuses a second pull request on one branch.
     nudge_cause builds the opening sentence of the nudge prompt from the
     issue number and the pull request number. Returns True when a leg was
@@ -963,7 +996,7 @@ def queue_issue_leg(
     branch = WORKER_BRANCH.format(n=number)
     linked, head = open_ai_pull_on_branch(branch)
     if linked is None:
-        if not readiness_gate(number):
+        if not windowed and not readiness_gate(number):
             return False
         return enqueue(
             delivery,
@@ -1052,9 +1085,9 @@ def queue_refinement_issue(delivery: str, number: int) -> None:
     """Queue the refinement leg for one rough-status edge of a person (issue
     631). The refinement leg works the brief of the issue on any content, so
     the readiness gate does not run for that spawn. The gate keeps its place
-    before every worker start, whatever the label says. The spawn names the
-    verified trunk like a worker spawn, and the tool applies a base to a new
-    branch alone, so the state of the branch needs no read here.
+    before every plain worker start, whatever the label says. The spawn names
+    the verified trunk like a worker spawn, and the tool applies a base to a
+    new branch alone, so the state of the branch needs no read here.
     """
     enqueue(
         delivery,

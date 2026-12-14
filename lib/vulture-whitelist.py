@@ -26,6 +26,7 @@ error
 escalated
 exit_code
 head_branch
+isolation_switch
 issue
 issues
 kind

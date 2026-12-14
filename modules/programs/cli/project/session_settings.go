@@ -18,20 +18,22 @@ func sessionSettings(memoryDir string, permissions *settings.Permissions, plan *
 
 // treePermissions is the permissions object of one worktree session: the
 // spawn rules of the git metadata beside a copy of the tracked project layer
-// of the worktree (issue 627). The copy puts the gate rules of the repository
-// into the settings file, the one layer that every session kind on record
-// loaded. The gate commands of a leg no longer depend on the
-// working-directory layer alone. When the project file exists but reads as
-// no rule set, the caller warns and copies nothing.
+// of the worktree (issues 627 and 648). The copy carries the rule strings
+// and every other key of the file. The settings file, the one layer that
+// every session kind on record loaded, then holds the whole permissions
+// object of the project layer. The gate commands of a leg no longer depend
+// on the working-directory layer alone. When the project file exists but
+// reads as no permissions object, the caller warns and copies nothing.
 func treePermissions(tree string, reads []string, mainGit string, result *sessionResult) *settings.Permissions {
 	permissions := &settings.Permissions{Reads: reads, GitDir: mainGit}
-	allow, deny, err := settings.LoadProjectRules(tree)
+	rules, err := settings.LoadProjectRules(tree)
 	if err != nil {
 		warn(result, "PROJECT_RULES_UNREADABLE",
-			"the project settings file of the worktree reads no rule set, so it rides the working-directory layer alone: %v", err)
+			"the project settings file of the worktree reads no permissions object, so it rides the working-directory layer alone: %v", err)
 		return permissions
 	}
-	permissions.Allow = allow
-	permissions.Deny = deny
+	permissions.Allow = rules.Allow
+	permissions.Deny = rules.Deny
+	permissions.Extra = rules.Extra
 	return permissions
 }

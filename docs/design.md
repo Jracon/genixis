@@ -77,6 +77,10 @@ A workaround without a record is a defect. A stated design without a reason is a
     d. Enable: a change can cite the statement.
     e. Use: the owner walks the steps with no code open.
 14. The register of a comment sentence, a sentence of a code comment or a docstring, follows the function of the sentence. A sentence that explains reads as conventional English under the sentence-rule core of the `technical-english` skill. A sentence that instructs, rules, or states a contract follows the full rule set of that skill. The deciding test of that skill places each sentence in one register, and the record of the law sits in docs/adr/comment-register-by-function.md. Standing comments migrate per module, and each new sentence follows this item at once.
+15. Prose that restates a machine fact follows the drift-free prose standard. The standard binds the docs tree, the comments of the code, and AGENTS.md. A machine fact is a fact that a machine derives, for example a count, a name, or a list. Three disposition classes rule a restatement:
+   a. A decorative restatement, a sentence that restates a machine fact which an adjacent line or list enumerates, states no number. The enumeration stays, and the sentence names the machine source that derives the fact.
+   b. A functional twin is a restatement whose two sides machines consume, for example paths, unit names, and file lists. A functional twin takes a gate row or a shared derivation. No prose cure serves it.
+   c. A teaching restatement that must stay keeps the fact, names the machine source beside it, and rides review. Where a standing signal is wanted, the report posture serves, never a failing gate (docs/ci.md).
 
 ## Criteria Map
 
@@ -86,7 +90,7 @@ Each topic file holds the criteria of its topic:
 - `docs/containers.md`: the Service Law. Ports earn a firewall rule, bind mounts under /mnt, one directory per service group, private traffic, image pulls only on a newer image.
 - `docs/cli.md`: text as the interface, and one login shell.
 - `docs/keymap.md`: one modifier per layer, one universal chord per layer, one row list of the bindings.
-- `docs/terminal-aesthetic.md`: ANSI colours, with no literal hex outside the themes flake.
+- `docs/terminal-aesthetic.md`: ANSI colors, with no literal hex outside the themes flake.
 - `docs/project.md`: the Workflow Law, and the destructive-command threshold of the Security Law.
 - `docs/secrets.md`: the Security Law of key channels, tokens, and secret files.
 - `docs/threads.md`: the Store Law of the thread store, and the content rule of a capture of coordination text.

@@ -6,10 +6,10 @@ names your command before you run it.
 
 ## The four answers
 
-The hook is `forge-hook.py`. The policy lives in `tea-wrapper.py`, and the hook delegates each plain `tea`, `gh`, and
-`git push` command to the wrapper under a 60-second bound. When the wrapper crashes or times out, the hook gives no
-answer, and the permission rules decide. A person at a terminal runs the same policy under the name `tea-wrapper`
-(docs/runbook.md). The hook gives one of four answers:
+The hook is `forge-hook.py`. The policy lives in `tea-wrapper.py`, and the hook delegates each plain `tea`, `gh`,
+`git push`, and `git commit` command to the wrapper under a 60-second bound. When the wrapper crashes or times out,
+the hook gives no answer, and the permission rules decide. A person at a terminal runs the same policy under the
+name `tea-wrapper`. The hook gives one of four answers:
 
 1. Allow: the command runs with no prompt.
 2. Ask: the command stops at a permission prompt.
@@ -38,6 +38,8 @@ The hook allows these commands in the working repository. The working repository
 11. `gh issue list`, `gh issue status`, and `gh issue view`.
 12. `gh pr checks`, `gh pr diff`, `gh pr list`, `gh pr status`, and `gh pr view`.
 13. A `tea` or `gh` command that ends in `--help`, when no flag stands before `--help`.
+14. `git commit` with a message flag, when the subject passes the script of the working directory. See
+    "`git commit`" below.
 
 Two commands are the exceptions to the working repository: the hook allows `tea issues create --repo
 jracon/genixis` and `tea comments add <n> "<body>" --repo jracon/genixis` in every project, also when the working
@@ -78,6 +80,9 @@ that the session can read, so the hook keeps the upload inside the scratch direc
     below.
 14. A `--description-file` path outside `.scratch/` of the worktree, also `-` for stdin, in `tea issues create`,
     `tea pulls create`, or the edit of an owned entity.
+15. A `git commit` with a message flag and a `$` in one of the words after the word commit, in a working
+    directory that holds the script. The words before the subcommand, for example the value of a `-c` pair,
+    stay outside the ask. See "`git commit`" below.
 
 ## Commands that the hook denies
 
@@ -92,6 +97,8 @@ that the session can read, so the hook keeps the upload inside the scratch direc
    `--prune`.
 7. `git push` with a refspec that starts with `+`.
 8. A compound command in a session of `project spawn`. See "Sessions of `project spawn`" below.
+9. `git commit` with a message flag, when the subject breaks a rule of the script of the working directory. See
+   "`git commit`" below.
 
 ## Human-only labels
 
@@ -216,3 +223,24 @@ forge denies force push and deletion. On every other branch, the forge denies fo
 
 A push that passes the hook can still fail at the forge. Treat that failure as a stop. Report it. Do not retry with
 other flags.
+
+## `git commit`
+
+The wrapper reads the message flags of the command and takes the first value as the subject. It reads `-m` with the
+next word, a value that glues to the `-m`, a short flag bundle that holds the letter `m`, for example `-am`, and
+`--message` with its `=` form. A word after `--` is a path, so the read stops there.
+
+The check runs only when the root of the working directory holds the script
+`.forgejo/scripts/check-commit-subjects.sh`. The wrapper runs `bash` on the script with `--subject` and the subject,
+under a five-second bound that sits inside the 60-second delegation bound of the hook. The script is the one home of
+the subject rules (issue 439), so the wrapper holds no copy of them.
+
+The wrapper answers by the exit of the script. Exit 0 allows the command. Exit 1 denies the command, and the reason
+names the rule that the script states. Each other answer leaves no opinion. A run that fails or times out also
+leaves no opinion, so the permission rules decide.
+
+A form with no message flag gets no answer: the merge conclusion `git commit --no-edit` of the factory skill and an
+amend with no edit keep their standing path, and the range walk reads their subjects. The `-F` form and the editor
+form carry no message flag, so they get no answer. A working directory that holds no script gets no answer. A
+`git commit` that redirects the working directory, for example through `-C`, also gets no answer, because the script
+sits in the working directory.

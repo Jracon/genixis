@@ -33,7 +33,7 @@ in
   # (modules/programs/cli/fish.nix, issue #297). Every host and every
   # standalone home installs the package (issue #131). The panel follows
   # the aesthetic document: exactly these modules in this order, glyph keys
-  # on the stock colours and the stock separator, one aligned column of
+  # on the stock colors and the stock separator, one aligned column of
   # values, the root file system only, IPv4 only, and no network call
   # (docs/terminal-aesthetic.md)
   programs.fastfetch = {

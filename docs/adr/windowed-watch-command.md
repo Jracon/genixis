@@ -10,7 +10,7 @@ Made: the owner, 2026-11-19, issue 525, the windowed session of the worker leg.
 
 ## Context
 
-the windowed route of issue 470 rode the loop command as the reserved word `window` behind it, in the form `/loop window`, and machine decision 26 of the dispatcher README recorded that form. The owner ruled the vocabulary of the loop: a command takes no word arguments, and each variant is its own command. The word `window` also named the mechanism, not the behaviour, and the name `/interactive` would collide with the interactive-leg concept of issue 473, a session that a person drives mid-run, while a windowed leg drives itself and only its prompts wait.
+the windowed route of issue 470 rode the loop command as the reserved word `window` behind it, in the form `/loop window`, and machine decision 26 of the dispatcher README recorded that form. The owner ruled the vocabulary of the loop: a command takes no word arguments, and each variant is its own command. The word `window` also named the mechanism, not the behavior, and the name `/interactive` would collide with the interactive-leg concept of issue 473, a session that a person drives mid-run, while a windowed leg drives itself and only its prompts wait.
 
 ## Decision
 

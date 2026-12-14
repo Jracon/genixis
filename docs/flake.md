@@ -56,7 +56,7 @@ Two fallbacks keep the evaluation running with no machine state:
 
 An optional file `users/<name>.nix` adds Home Manager settings for one user, and it loads when it exists. This repository commits no such file today.
 
-Colours come from the themes flake. Input `themes` is the only input over `git+https` to the forge of the owner. Option `genixis.palette` in modules/programs/cli/palette.nix resolves the palette of that flake, and starship, tmux, lazygit, neovim, and wezterm consume the result.
+Colors come from the themes flake. Input `themes` is the only input over `git+https` to the forge of the owner. Option `genixis.palette` in modules/programs/cli/palette.nix resolves the palette of that flake, and starship, tmux, lazygit, neovim, and wezterm consume the result.
 
 ## Declarative Law
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 )
 
 // spawnWindowDiag is the first line that a windowed spawn prints. It names
@@ -60,6 +61,13 @@ func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branc
 		printfDiag(stderr, "%s/.envrc isn't allowed, so the agent starts without its environment", tree)
 	}
 	cmd.Dir = tree
+	// the background isolation switch rides the process environment of the
+	// claude call beside the settings bytes. Both carriers reach a fresh
+	// session alone: a session resumed from a recording that predates the
+	// switch kept its guarded launch state on the live runs of the rebuilt
+	// host (issue 823), so the dispatcher starts the legs of such recordings
+	// fresh by rule, and the pair here serves the fresh start
+	cmd.Env = envWith("CLAUDE_BG_ISOLATION", "none")
 	// `claude --bg` prints the id of the session on its way out, and that id
 	// is the one handle that attaches and stops exactly this session (issue
 	// #208). The print names no stream the docs pin, so both streams land in
@@ -97,4 +105,19 @@ func argsHasPermissionMode(claudeArgs []string) bool {
 		}
 	}
 	return false
+}
+
+// envWith answers the environment of the claude call: the environment of
+// this process, with the entry of the key set to the value. An inherited
+// entry of the same key leaves the answer, so the answer holds each key
+// once and the named pair wins.
+func envWith(key, value string) []string {
+	out := make([]string, 0, len(os.Environ())+1)
+	prefix := key + "="
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, prefix) {
+			out = append(out, entry)
+		}
+	}
+	return append(out, prefix+value)
 }

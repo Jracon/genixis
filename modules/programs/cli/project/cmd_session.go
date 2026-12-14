@@ -24,6 +24,7 @@ type sessionArgs struct {
 	headless       bool
 	permissionMode string
 	resume         string // the full session UUID that a headless spawn continues (issue #524)
+	promptFile     string // the --prompt-file value, "" when the flag is absent: spawn reads the whole prompt from this file instead of the trailing words (issue #764)
 	identity       string
 	printSettings  bool
 	// target and remoteDir are set when the dir argument delegates over
@@ -72,7 +73,7 @@ func parseSessionArgs(argv []string) (*sessionArgs, []string, *toolError) {
 		case "--print-settings":
 			args.printSettings = true
 			continue
-		case "--from", "--verified-trunk", "--as", "--plan", "--permission-mode", "--resume", "--identity":
+		case "--from", "--verified-trunk", "--as", "--plan", "--permission-mode", "--resume", "--prompt-file", "--identity":
 			if i+1 >= len(argv) {
 				return nil, nil, errArg("%s needs a value", arg)
 			}
@@ -103,6 +104,8 @@ func parseSessionArgs(argv []string) (*sessionArgs, []string, *toolError) {
 			args.permissionMode = value
 		case "--resume":
 			args.resume = value
+		case "--prompt-file":
+			args.promptFile = value
 		case "--identity":
 			args.identity = value
 		}
@@ -191,6 +194,16 @@ func validateSessionArgs(action string, args *sessionArgs, positionals []string)
 	if args.resume != "" && !args.headless {
 		return errArg("--resume needs --headless: a resumed session keeps its launch flags, so a windowed route must not resume")
 	}
+	// --prompt-file (issue #764) carries a brief that a command line cannot
+	// hold, for example one with a backtick. spawn alone takes it, because
+	// open and add start no session from prompt words, and the file and the
+	// trailing words name one prompt, so the two forms never mix.
+	if args.promptFile != "" && action != "spawn" {
+		return errArg("%s takes no --prompt-file; spawn alone reads its prompt from a file", action)
+	}
+	if args.promptFile != "" && len(positionals) > 2 {
+		return errArg("--prompt-file and the prompt words name one prompt; pass one of them")
+	}
 	// --verified-trunk (issue #637) asserts a base that the caller verified
 	// against origin with its own fetch: the dispatcher sweep does so before
 	// every spawn. spawn alone takes it, because a person runs add and open
@@ -213,8 +226,8 @@ func validateSessionArgs(action string, args *sessionArgs, positionals []string)
 	if action != "open" && len(positionals) < 2 {
 		return errArg("%s needs a <dir> and a <branch>; run `project help %s`", action, action)
 	}
-	if action == "spawn" && len(positionals) < 3 {
-		return errArg("spawn needs a prompt after the branch")
+	if action == "spawn" && len(positionals) < 3 && args.promptFile == "" {
+		return errArg("spawn needs a prompt after the branch, or a --prompt-file")
 	}
 	return nil
 }

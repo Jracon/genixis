@@ -13,7 +13,7 @@ Origin of this repository is a self-hosted Forgejo server (`git+https://forgejo.
 >
 > Update README.md in the same commit if install or rebuild steps change. If the code and this file disagree, fix whichever is wrong. Do not work around the disagreement.
 >
-> **Writing rules.** Write every change to this file in Simplified Technical English (ASD-STE100). Use short sentences, active voice, and one word for one meaning. Put one instruction in each sentence. Its text must also read fluently. Do not use sentence fragments or long chains of clauses. Use the `technical-english` skill when you write or rewrite a section. Compare each rewrite with its original through the `semantic-diff` skill. Code comments follow the comment register criterion of the Documentation Law (docs/design.md).
+> **Writing rules.** Write every change to this file in Simplified Technical English (ASD-STE100). Use short sentences, active voice, and one word for one meaning. Put one instruction in each sentence. Its text must also read fluently. Do not use sentence fragments or long chains of clauses. Use the `technical-english` skill when you write or rewrite a section. Compare each rewrite with its original through the `semantic-diff` skill. Code comments follow the comment register criterion of the Documentation Law (docs/design.md). Prose that restates a machine fact follows the drift-free prose standard of the Documentation Law (docs/design.md).
 
 ---
 
@@ -21,6 +21,8 @@ Origin of this repository is a self-hosted Forgejo server (`git+https://forgejo.
 
 - `nix fmt` formats the repository. Use it, not `nixfmt` directly. `nixd` is the Nix language server.
 - `gofmt -l modules/programs/cli/project` lists the Go files with formatting drift. `gofmt -w` with the same path fixes the drift. The rules cover the module path only, and the check phase of the project package runs the same gate (lib/project-package.nix).
+- `go test -C modules/programs/cli/project ./...` runs the tests of the Go module. Run it beside the worker gate when a diff touches the Go module. When `go` is not on `PATH`, or the command is denied, write that in the closing comment and leave the run to CI.
+- `python3 modules/programs/cli/claude/forge-hook-test.py` runs the harness of the forge hook and of the tea wrapper. Run it beside the gate when a diff touches the forge hook (docs/agent-context.md holds the harness rules).
 - `python3 --version` probes whether the session holds a `python3`. Run it before you leave a harness run to CI (docs/ci.md).
 - `python3 -m py_compile <python file>` compiles one file as a syntax probe. The command runs no code of the file, and it writes `__pycache__` beside the source. The user layer allows the form.
 - `nix build .#checks.x86_64-linux.<check> --no-link` builds one check of the gate alone, so a session verifies a change without the full nix flake check run. The allow rule matches each command that starts with `nix build .#checks.x86_64-linux.`.
@@ -28,14 +30,15 @@ Origin of this repository is a self-hosted Forgejo server (`git+https://forgejo.
 - modules/services/dispatcher/README.md holds the deep reference of the factory loop, and the gate sweeps it (docs/adr/deep-homes-of-subsumed-products.md).
 - `.claude/settings.json` is the command allowlist of this repository. Git tracks the file, so every worktree gets it. Read the file for the exact allowed forms, and run each allowlisted command in that exact form. docs/agent-context.md holds the hook behavior and the settings layers. The command inventory of docs/agent-context.md maps each command that this repository names for agent work to its allowing layer.
 - On services, a sandboxed Bash command cannot read origin over ssh. No key file answers inside the sandbox, and ssh stops at the owner check of a root-owned config include. Read origin over https instead. The section Reads of origin inside a sandbox (docs/agent-context.md) names the failure lines and the two commands of the path.
-- `bash .forgejo/scripts/check-commit-subjects.sh` with one commit range checks each subject of the range against the rules of section COMMITS. The worker gate of the factory skill runs it with the range `origin/main..HEAD`. The allow rule covers each range argument, so a branch with another base keeps the rule.
+- `printenv CARGO_HOME` answers the path of the cargo home of a leg. The cargo home sits inside the cache tree of the sandbox tier. The user layer allows the exact form, and each other variable stays a rule of a project layer.
+- `bash .forgejo/scripts/check-commit-subjects.sh` with one commit range checks each subject of the range against the rules of section COMMITS. The worker gate of a leg runs it with the range `origin/main..HEAD`. The range names `origin/main` because the local `main` of the clone can sit behind the merges of the forge. The allow rule covers each range argument, so a branch with another base keeps the rule. Pass `--subject <subject>` to check one subject. The tracked hook of `.forgejo/hooks/` calls this mode at commit time. The project tool points `core.hooksPath` at that directory where the tree of the main checkout tracks it (docs/ci.md, section Commit Subject Check).
 - `git reset --soft <commit>` moves the branch pointer to the named commit, and keeps the tree and the index. Use it to reword a commit below the head of your unpushed branch. Rebuild the commits above it with `git commit`. The user layer allows the form, and it destroys no content.
 - Post a comment with `tea comments add <n> "<body>"`: the double quotes carry an apostrophe, parentheses, and a multi-line span in the body. The forgejo skill holds the verb tables, the hook answers, and the pull request conventions.
 - An issue filed on this forge carries the six `Readiness` lines of the issue template (.forgejo/ISSUE_TEMPLATE/issue.md), filled or seeded.
 - `git rm` with one or more paths removes tracked files of the worktree. Its allowlist holds no rule for `rm`.
 - `git config branch.NAME.projectBase` reads the projectBase entry of a branch. Convention 1 of the forgejo skill uses the entry as the base of a pull request.
 - `git config --get-all forge.humanLabels` reads the human-only labels of the repository. The Human-only labels section of the forgejo skill names the form.
-- `claude -p --settings .scratch/*` starts a nested print-mode session, for a probe of the settings behaviour. Write the settings file under `.scratch/` of the worktree, and name the path relative to the worktree root. Put the commands of the probe in a command file under `.scratch/`, and name that file in the prompt. The nested session runs each line of the file as one command. No probe names a command in prompt prose. A background session runs its probe in a worktree: the isolation guard blocks its `.scratch/` writes in the main checkout (docs/agent-context.md).
+- `claude -p --settings .scratch/*` starts a nested print-mode session, for a probe of the settings behavior. Write the settings file under `.scratch/` of the worktree, and name the path relative to the worktree root. Put the commands of the probe in a command file under `.scratch/`, and name that file in the prompt. The nested session runs each line of the file as one command. No probe names a command in prompt prose. A background session runs its probe in a worktree: the isolation guard blocks its `.scratch/` writes in the main checkout (docs/agent-context.md).
 - `mkdocs serve` at the root of a checkout serves the docs tree on localhost, with Mermaid diagrams rendered. The default bind answers a browser on the same host only. docs/cli.md holds the viewer rules. The user layer allows `mkdocs serve`.
 - The `hunk session` verbs read and annotate a live diff review session: `list`, `get`, `context`, `review`, `navigate`, `reload`, `comment add`, `comment apply`, `comment list`, `highlight add`, and `highlight clear`. The user layer allows each session verb. The destructive verbs (`comment rm`, `comment clear`, `daemon restart`, `feedback`) and the TUI commands (`diff`, `show`) hold no rule, so each call of them stops at a prompt. The hunk-review skill holds the command forms.
 - The qmd index rules and the zat command form sit in the search skill, beside the search procedure.
@@ -105,6 +108,7 @@ One file holds one topic, and each criterion lives with the concept that it gove
 - `docs/tutorial.md` — the walkthroughs, one section per lesson; the machine rebuild walkthrough comes first.
 - `docs/adr/` — the decision records of the register, one file per record, named by a slug with no number.
 - `docs/decisions.md` — the register index, the law of the register, and the rejected list.
+- `docs/standards.md` — the standards register: one row per surface, and each row names the adopted standards of that surface and the file where each standard lives.
 
 ## COMMITS
 
@@ -113,8 +117,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope
 - **Summary:** lowercase, imperative, no trailing period. A whole subject line holds at most 72 characters.
 - **Types:**
   a. `feat` — a new capability: a service, program, host, user, or option.
-  b. `fix` — a correction of wrong or unsafe behaviour.
-  c. `refactor` — a restructuring with no behaviour change (ideally identical derivations).
+  b. `fix` — a correction of wrong or unsafe behavior.
+  c. `refactor` — a restructuring with no behavior change (ideally identical derivations).
   d. `style` — `nix fmt` or layout-only changes.
   e. `chore` — dependency and lock bumps, removals, housekeeping.
   f. `ci` — `.forgejo/workflows/`.

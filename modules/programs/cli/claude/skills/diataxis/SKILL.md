@@ -61,7 +61,7 @@ A how-to guide leads a competent reader through one real task.
 3. Keep the guide on one goal. Do not explain inside it, and do not collect reference material in it for completeness. Link to both.
 4. Prefer usability over completeness. A guide starts and ends at a reasonable place, and the reader joins it to their own work.
 5. Write conditional steps: "If you want X, do Y."
-6. Count a judgement or a check as a step. A step is not only a command.
+6. Count a judgment or a check as a step. A step is not only a command.
 
 ## Reference
 
