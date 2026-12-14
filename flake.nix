@@ -467,6 +467,7 @@
               ./modules/services/reticulum.nix
               ./modules/services/syncthing.nix
               ./modules/services/tailscale
+              ./modules/virtualisation/oci-containers/actual
               ./modules/virtualisation/oci-containers/agentsview
               ./modules/virtualisation/oci-containers/caddy
               ./modules/virtualisation/oci-containers/continuwuity

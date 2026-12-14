@@ -17,6 +17,11 @@ https://*.local.jracon.xyz {
 		resolvers 1.1.1.1
 	}
 
+	@actual host actual.local.jracon.xyz
+	handle @actual {
+		reverse_proxy {$SERVICES_IP}:5006
+	}
+
 	@agentsview host agentsview.local.jracon.xyz
 	handle @agentsview {
 		reverse_proxy {$SERVICES_IP}:8790
