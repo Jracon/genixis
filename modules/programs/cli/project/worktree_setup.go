@@ -91,6 +91,20 @@ func setupWorktree(mainDir, dir, tree string) {
 // ignore entry and no repository entry (the rule of issue 660)
 const scratchIgnore = "*\n"
 
+// writeScratchIgnore writes the .gitignore of the .scratch directory of dir
+// when the file does not exist. The checkout makers write it into a fresh
+// directory, and the ask-side stdin writer runs it beside every bundle, so a
+// .scratch that predates the checkout setup, or that a hand made, still
+// ignores itself. A file that exists stays as it is, and the write is
+// best-effort, like the rest of the scratch plumbing.
+func writeScratchIgnore(dir string) {
+	ignore := filepath.Join(dir, ".scratch", ".gitignore")
+	if _, err := os.Stat(ignore); err == nil {
+		return
+	}
+	_ = os.WriteFile(ignore, []byte(scratchIgnore), 0o644)
+}
+
 // ensureScratch creates the .scratch directory of the checkout at dir, with
 // the .gitignore that makes the directory ignore itself, when the directory
 // does not exist: open, add, and spawn give every checkout that they touch
@@ -106,7 +120,7 @@ func ensureScratch(dir string) {
 	if err := os.MkdirAll(scratch, 0o755); err != nil {
 		return
 	}
-	_ = os.WriteFile(filepath.Join(scratch, ".gitignore"), []byte(scratchIgnore), 0o644)
+	writeScratchIgnore(dir)
 }
 
 // direnvStatusAllowed is the check of the fish implementation: direnv
