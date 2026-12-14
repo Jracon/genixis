@@ -163,12 +163,11 @@ in
   # the python type gate of the harnesses: basedpyright
   # type-checks the same corpus as the ruff rows, with the checking
   # level and the python version pinned in lib/pyrightconfig.json, the
-  # pattern of lib/statix.toml. The level is basic, because the
-  # standard level of basedpyright raises the missing generic type
-  # arguments and the unknown-type rules to errors, and the harnesses
-  # carry no annotations. The devShell and the nvim language server
-  # carry the same checker, so the editor and the gate use one tool
-  # and a finding shows in both
+  # pattern of lib/statix.toml. The level is standard, the ruling of
+  # the owner on issue 676, and the corpus carries the annotations
+  # that hold the level at zero errors (issue 711). The devShell and
+  # the nvim language server carry the same checker, so the editor
+  # and the gate use one tool and a finding shows in both
   basedpyright = check "basedpyright" [ pkgs.basedpyright ] ''
     basedpyright --project ${./pyrightconfig.json} \
       ${self}/modules/programs/cli/claude \
