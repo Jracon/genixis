@@ -67,6 +67,7 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-12-12 - trivial-finding-fixes-on-branch: A trivial non-blocking finding takes the fix-on-branch disposition
 - 2026-12-13 - scratch-self-ignore: The scratch self-ignore replaces the global ignore entry
 - 2026-12-13 - cache-carve-out-names-tool-caches: The cache carve-out names the tool caches of a leg
+- 2026-12-14 - leg-units-row-enumeration-rides-review: The fixture enumeration of the leg-units row rides review
 
 ## Rejected
 
