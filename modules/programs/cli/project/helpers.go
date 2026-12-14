@@ -182,8 +182,9 @@ func tmuxDisplay(target, format string) string {
 	return out
 }
 
-// writeCDFile tells the calling fish stub to change directory: close and
-// convert cannot chdir their parent, so the stub reads the path from the
+// writeCDFile tells the calling fish stub to change directory. Close,
+// convert, and the ide build in the lone-pane case cannot change the
+// directory of the shell of the caller. The stub reads the path from the
 // file named by PROJECT_CD_FILE after the binary ends. Nothing is written
 // when no stub is listening, which is the case for agent sessions.
 func writeCDFile(path string) {
