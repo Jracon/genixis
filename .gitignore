@@ -5,8 +5,8 @@
 .direnv/
 
 ### Scratch ###
-# the throwaway directory of every worktree; the global git ignore file also lists it,
-# but editor search reads only the ignore files of the repository
+# the throwaway directory of every worktree. The directory ignores itself through its
+# .gitignore, and this entry hides it in a checkout whose .scratch holds no such file yet.
 .scratch/
 
 ### Go ###
