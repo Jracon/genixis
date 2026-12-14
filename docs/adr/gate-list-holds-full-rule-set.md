@@ -10,7 +10,7 @@ Made: the worker leg of issue 946, inside the brief of the issue. The owner rule
 
 ## Context
 
-The step list of docs/ci.md names each step of the pull request gate. Documentation Law item 1 binds the list to Simplified Technical English with the writing skills (docs/design.md). The full rule set of the technical-english skill holds the word limits: 20 words for an instruction sentence and 25 words for a description sentence. The review of pull request 944 flagged item 33 (issue 946): its opening sentence holds 80 words. Each standing item shares the shape of long chained spans. The gate enforces two writing rules alone, and each further writing rule stays deferred until it holds a machine-checkable form (docs/adr/gate-writing-rules.md). No record named the register of the gate-list items, so review held no word-limit rule for the list.
+The step list of docs/ci.md names each step of the pull request gate. Documentation Law item 1 binds the list to Simplified Technical English with the writing skills (docs/design.md). The full rule set of the technical-english skill holds the word limits: 20 words for an instruction sentence and 25 words for a description sentence. The review of pull request 944 flagged item 33 (issue 946): its second sentence held 80 words. Each standing item shares the shape of long chained spans. The gate enforces two writing rules alone, and each further writing rule stays deferred until it holds a machine-checkable form (docs/adr/gate-writing-rules.md). No record named the register of the gate-list items, so review held no word-limit rule for the list.
 
 ## Decision
 
