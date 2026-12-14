@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"genixis/project/internal/shell"
 )
 
 // goosLinux gates the runtime-dir lookup of the WezTerm GUI sockets.
@@ -395,15 +397,50 @@ func remoteHomeCommand(forward *guiForward) string {
 	return "exec " + strings.Join(args, " ")
 }
 
-// sshTabArgs builds the ssh command line of one tab of a remote host
-// window: a terminal (-t), the connect limit, and the forward of the GUI
-// socket when one exists. cmd is what the remote login shell runs.
-func sshTabArgs(target, cmd string, forward *guiForward) []string {
-	args := []string{"ssh", "-o", "ConnectTimeout=10"}
+// sshTabLoopHead is the fixed start of the pane script of every tab of a
+// remote host window. The options bound the life of the ssh line:
+// ConnectTimeout ends a start against a host that does not answer, and the
+// ServerAlive pair ends a line whose peer died without a close, the line of
+// a sleep of the machine that runs the GUI (issue #882). ssh sends one
+// probe through the encrypted channel every fifteen seconds, and three
+// probes that fail end the line, so a dead line ends within forty-five
+// seconds of the wake instead of hanging half-open for the TCP timeout.
+const sshTabLoopHead = `while :; do ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3`
+
+// sshTabLoopTail closes the pane script of every tab of a remote host
+// window. A clean end of the login makes ssh exit with zero, and exit then
+// closes the pane, the behavior of a bare ssh: a deliberate logout keeps no
+// pane. Every other end makes ssh exit nonzero, and the printf and the read
+// hold the pane for one action (issue #882): Enter runs the ssh again, and
+// Ctrl+D or a closed tab ends the pane. The pane process is sh, so WezTerm
+// closes no tab of the layer while the prompt waits.
+const sshTabLoopTail = ` && exit; printf '\nssh ended; press Enter to reconnect, or Ctrl+D to close.\n'; read -r x || exit; done`
+
+// sshTabScript builds the pane script of one tab of a remote host window
+// from the loop head, the ssh arguments, and the loop tail. The target, the
+// forward, and cmd each ride the script as one quoted word, because the
+// local sh parses the whole line and the command of a session tab holds
+// single quotes (remoteSessionCommand). shell.Quote writes each of them in
+// the POSIX single-quote form. ExitOnForwardFailure rides a line that
+// carries a forward alone: ssh then ends when the remote side holds the
+// forward path of a previous line, instead of continuing with no forward,
+// and the prompt of the loop offers the retry that rebinds it.
+func sshTabScript(target, cmd string, forward *guiForward) string {
+	line := sshTabLoopHead
 	if forward != nil {
-		args = append(args, "-R", forward.remote+":"+forward.local)
+		line += " -o ExitOnForwardFailure=yes -R " + shell.Quote(forward.remote+":"+forward.local)
 	}
-	return append(args, "-t", target, "--", cmd)
+	return line + " -t " + shell.Quote(target) + " -- " + shell.Quote(cmd) + sshTabLoopTail
+}
+
+// sshTabArgs builds the pane command line of one tab of a remote host
+// window: sh runs the ssh of the tab in the loop of issue #882, so the pane
+// outlives the ssh line and holds the re-establish state of the loop tail
+// after a dead line. The ssh keeps a terminal (-t), the connect limit, and
+// the forward of the GUI socket when one exists. cmd is what the remote
+// login shell runs, one quoted word of the script.
+func sshTabArgs(target, cmd string, forward *guiForward) []string {
+	return []string{"sh", "-c", sshTabScript(target, cmd, forward)}
 }
 
 // loginTarget gives the ssh target of the login that a window title names,

@@ -3,6 +3,7 @@ package main
 import (
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -105,7 +106,7 @@ func TestHostWindowTitle(t *testing.T) {
 // local shell runs a tmux attach against the target, and a shell behind
 // the forward of a remote host window ssh's back into this login, because
 // the GUI runs on the machine at the other end of the forward (issue
-// #141). The ssh line itself is pinned by TestRemoteAttachCommand.
+// #141). The pane script itself is pinned by TestRemoteAttachCommand.
 func TestAttachCommand(t *testing.T) {
 	live, _ := net.Listen("unix", filepath.Join(t.TempDir(), "gui-sock-live"))
 	defer live.Close()
@@ -118,12 +119,12 @@ func TestAttachCommand(t *testing.T) {
 	t.Setenv("WEZTERM_UNIX_SOCKET", live.Addr().String())
 	t.Setenv("PROJECT_GUI_SOCKET", "/tmp/gui-sock-4")
 	got = attachCommand("=42", "genixis")
-	if got[0] != "ssh" || got[1] != "-o" {
-		t.Fatalf("attach behind a forward = %q, want an ssh line", got)
+	if got[0] != "sh" || got[1] != "-c" {
+		t.Fatalf("attach behind a forward = %q, want the pane script of a tab", got)
 	}
-	remote := got[len(got)-1]
-	if !strings.Contains(remote, "tmux attach -t =genixis") || !strings.Contains(remote, "PROJECT_GUI_SOCKET=/tmp/gui-sock-4") {
-		t.Errorf("the ssh of a forward attaches to the session and carries the socket: %q", remote)
+	script := got[2]
+	if !strings.Contains(script, "tmux attach -t =genixis") || !strings.Contains(script, "PROJECT_GUI_SOCKET=/tmp/gui-sock-4") {
+		t.Errorf("the script of a forward attaches to the session and carries the socket: %q", script)
 	}
 }
 
@@ -189,7 +190,9 @@ func TestRemoteHomeCommand(t *testing.T) {
 // WezTerm config (issue #142), and the project tool runs it on the home tab
 // of that window: the copy in the config must stay word for word the same
 // as the form of no forward, or a new tab drifts from its home tab. The
-// Nix build of this check ships the Go module alone, so the probe skips
+// loop pieces of the pane script ride the same rule (issue #882): a tab of
+// the key and a tab of the tool must offer the same re-establish state.
+// The Nix build of this check ships the Go module alone, so the probe skips
 // where the file is not beside it. A run from a checkout holds both halves.
 func TestRemoteHomeCommandAgreesWithWeztermConfig(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "gui", "wezterm.nix"))
@@ -198,6 +201,12 @@ func TestRemoteHomeCommandAgreesWithWeztermConfig(t *testing.T) {
 	}
 	if !strings.Contains(string(src), remoteHomeCommand(nil)) {
 		t.Errorf("wezterm.nix does not hold the remote home command word for word: %s", remoteHomeCommand(nil))
+	}
+	if !strings.Contains(string(src), sshTabLoopHead) {
+		t.Errorf("wezterm.nix does not hold the head of the ssh tab loop word for word: %s", sshTabLoopHead)
+	}
+	if !strings.Contains(string(src), sshTabLoopTail) {
+		t.Errorf("wezterm.nix does not hold the tail of the ssh tab loop word for word: %s", sshTabLoopTail)
 	}
 }
 
@@ -223,12 +232,14 @@ func TestHomeTabCommand(t *testing.T) {
 	if slices.Contains(got, "--cwd") {
 		t.Errorf("home tab command of no cwd keeps --cwd: %q", got)
 	}
-	// the home tab of a delegated window runs on its login: the ssh of the
-	// title, the remote command, and no local cwd
+	// the home tab of a delegated window runs on its login: the pane script
+	// of the title, the remote command inside it, and no local cwd
 	got = weztermHomeTabArgs(delegatedTitle, "/home/dev", nil)
 	want = []string{
 		"spawn", "--new-window",
-		"--", "ssh", "-o", "ConnectTimeout=10", "-t", delegatedTitle, "--", remoteHomeCommand(nil),
+		"--", "sh", "-c", `while :; do ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3` +
+			` -t 'root@alpha-tower' -- 'exec env PROJECT_HOME_TAB=1 $SHELL -l'` +
+			` && exit; printf '\nssh ended; press Enter to reconnect, or Ctrl+D to close.\n'; read -r x || exit; done`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("home tab command of a delegated window = %q, want %q", got, want)
@@ -243,32 +254,75 @@ func TestHomeTabCommand(t *testing.T) {
 	got = weztermHomeTabArgs(delegatedTitle, "/home/dev", forward)
 	want = []string{
 		"spawn", "--new-window",
-		"--", "ssh", "-o", "ConnectTimeout=10", "-R", "/tmp/wezterm-fwd-7:/tmp/gui-sock-4",
-		"-t", delegatedTitle, "--", remoteHomeCommand(forward),
+		"--", "sh", "-c", `while :; do ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3` +
+			` -o ExitOnForwardFailure=yes -R '/tmp/wezterm-fwd-7:/tmp/gui-sock-4' -t 'root@alpha-tower'` +
+			` -- 'exec env PROJECT_HOME_TAB=1 WEZTERM_UNIX_SOCKET=/tmp/wezterm-fwd-7 PROJECT_GUI_SOCKET=/tmp/gui-sock-4 $SHELL -l'` +
+			` && exit; printf '\nssh ended; press Enter to reconnect, or Ctrl+D to close.\n'; read -r x || exit; done`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("home tab command with a forward = %q, want %q", got, want)
 	}
 }
 
-// The ssh of a tab of a remote host window: a terminal, the connect limit,
-// and the forward of the GUI socket when one exists. Without a forward the
-// line stays the form that every build of the tool has run (issue #141
-// changed only the case with one).
+// The pane script of a tab of a remote host window (issue #882): sh runs
+// the ssh in a loop, the ServerAlive pair ends a dead line of a sleep of
+// the machine that runs the GUI, and the prompt holds the pane for one
+// Enter. A clean exit of the ssh exits the loop, so a deliberate logout
+// closes the tab as before. The script is pinned word for word, and the
+// copy in the WezTerm config is held against the same bytes by
+// TestRemoteHomeCommandAgreesWithWeztermConfig.
 func TestSshTabArgs(t *testing.T) {
 	got := sshTabArgs("dev@services", "exec $SHELL -l", nil)
-	want := []string{"ssh", "-o", "ConnectTimeout=10", "-t", "dev@services", "--", "exec $SHELL -l"}
+	want := []string{
+		"sh", "-c", `while :; do ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3` +
+			` -t 'dev@services' -- 'exec $SHELL -l'` +
+			` && exit; printf '\nssh ended; press Enter to reconnect, or Ctrl+D to close.\n'; read -r x || exit; done`,
+	}
 	if !slices.Equal(got, want) {
-		t.Errorf("ssh of a tab without a forward = %q, want %q", got, want)
+		t.Errorf("pane script of a tab without a forward = %q, want %q", got, want)
 	}
 	got = sshTabArgs("dev@services", "exec $SHELL -l",
 		&guiForward{local: "/tmp/gui-sock-4", remote: "/tmp/wezterm-fwd-7"})
 	want = []string{
-		"ssh", "-o", "ConnectTimeout=10", "-R", "/tmp/wezterm-fwd-7:/tmp/gui-sock-4",
-		"-t", "dev@services", "--", "exec $SHELL -l",
+		"sh", "-c", `while :; do ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3` +
+			` -o ExitOnForwardFailure=yes -R '/tmp/wezterm-fwd-7:/tmp/gui-sock-4' -t 'dev@services' -- 'exec $SHELL -l'` +
+			` && exit; printf '\nssh ended; press Enter to reconnect, or Ctrl+D to close.\n'; read -r x || exit; done`,
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("ssh of a tab with a forward = %q, want %q", got, want)
+		t.Errorf("pane script of a tab with a forward = %q, want %q", got, want)
+	}
+}
+
+// The pane script of a tab runs under the sh of the machine that runs the
+// GUI, and the command of a session tab holds single quotes
+// (remoteSessionCommand): shell.Quote must land every argument as one word
+// of that script, or the local sh splits the line or expands it. The probe
+// parses each built script with sh -n over a file of its own, which reads
+// the script and runs none of it. The check needs the sh binary, so it
+// skips where PATH holds none.
+func TestSshTabScriptParses(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skipf("sh is not on PATH: %v", err)
+	}
+	forward := &guiForward{local: "/tmp/gui-sock-4", remote: "/tmp/wezterm-fwd-7"}
+	for _, tc := range []struct {
+		target  string
+		cmd     string
+		forward *guiForward
+	}{
+		{"dev@services", remoteHomeCommand(nil), nil},
+		{"dev@services", remoteHomeCommand(forward), forward},
+		{"dev@services", remoteSessionCommand("genixis", nil), nil},
+		{"dev@services", remoteSessionCommand("genixis", forwardEnvArgs(forward)), forward},
+	} {
+		script := sshTabScript(tc.target, tc.cmd, tc.forward)
+		path := filepath.Join(t.TempDir(), "pane-script")
+		if err := os.WriteFile(path, []byte(script+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("sh", "-n", path).CombinedOutput(); err != nil {
+			t.Errorf("sh -n rejects the pane script %q: %v: %s", script, err, out)
+		}
 	}
 }
 
