@@ -104,7 +104,7 @@ Two modules are the seams that the other modules share:
 
 Each remaining module holds one surface and requires no other module: options.lua the options, keymaps.lua the global maps, ui.lua the colorscheme, the tabline, and the statusline, treesitter.lua the grammars, lsp.lua the servers, editing.lua the completion and the pickers, search.lua the unified search, tree.lua the file tree, test.lua the tests, dap.lua the debugger, review.lua the diff flow.
 
-A module body requires its plugins by name, so a plugin that the list of neovim.nix misses fails the require of the module that names it. The steps that add a language sit in the Editor rules above. Two shell-outs bypass proc: the branch of the statusline runs git through an async job (ui.lua, branch), and the popup of the diff flow blocks on tmux (review.lua, popup).
+A module body requires its plugins by name, so a plugin that the list of neovim.nix misses fails the require of the module that names it. The steps that add a language sit in the Editor rules above. Three shell-outs bypass proc: the branch of the statusline runs git through an async job (ui.lua, branch), the preview of the search picker runs qmd get with a bat fallback in the shell of fzf-lua (search.lua, picker), and the popup of the diff flow blocks on tmux (review.lua, popup).
 
 The modules run external commands at use: search.lua runs `qmd`, `rg`, and `semble` (search.lua, fast), review.lua runs `git` and `tmux display-popup` with `lazygit`, `hunk`, or `tuicr` (review.lua), and dap.lua reaches delve through nvim-dap-go (dap.lua).
 
