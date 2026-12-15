@@ -99,7 +99,7 @@ Two modules are the seams that the other modules share:
 
 | Module | What it holds | Consumers |
 | --- | --- | --- |
-| `proc.lua` | the one shell-out helper: `raw`, `out`, `lines`, `git`, `root` (proc.lua) | search.lua in `refresh` and `fast`, review.lua in `base`, `files`, `file`, `popup` |
+| `proc.lua` | the one shell-out helper: `raw`, `out`, `lines`, `git`, `root` (proc.lua) | search.lua in `refresh`, `fast`, and `ask`, review.lua in `base`, `files`, `file`, `popup` |
 | `ide.lua` | the tab rules and the pane follow: `file_wins`, `editor_win`, `drop`, `open`, `follow`, `edit`, `tab`, `step` (ide.lua) | keymaps.lua in `closeBuffer` and the tab maps, ui.lua in `tab_win_buf`, tree.lua in `open_node`, and the Go tool over the socket |
 
 Each remaining module holds one surface and requires no other module: options.lua the options, keymaps.lua the global maps, ui.lua the colorscheme, the tabline, and the statusline, treesitter.lua the grammars, lsp.lua the servers, editing.lua the completion and the pickers, search.lua the unified search, tree.lua the file tree, test.lua the tests, dap.lua the debugger, review.lua the diff flow.
