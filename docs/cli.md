@@ -67,6 +67,56 @@ Editor rules, at their realization in modules/programs/cli/neovim.nix and the lu
 6. Tests run through neotest with the go adapter, and the debugger through nvim-dap with dap-go (test.lua; dap.lua).
 7. To add a language: put its server or formatter into extraPackages, add the server to lsp.lua, add the formatter to editing.lua, and add the grammar to the treesitter plugins.
 
+### Structure View of the Lua Config
+
+This section is the structure view of `modules/programs/cli/neovim/lua/genixis`, under the criterion of docs/design.md (Layering and Trust, item 4). It states what runs when, and what relies on what else. Each claim names the file and the function that back it. A change that adds, removes, or re-routes an event or a dependency updates this view in the same pull request.
+
+#### What runs when
+
+The editor starts through one generated init file. neovim.nix writes the file, prepends the store copy of the config directory to the runtime path, and requires `genixis` (neovim.nix, initLua). init.lua requires each other module in one fixed order (init.lua): options, keymaps, ui, treesitter, lsp, editing, search, tree, test, dap, review. A require runs the whole module body at load. The body sets the options, the maps, the plugin setups, and the autocmds of the module.
+
+Two modules load outside that order. search.lua and review.lua require proc at their load, so proc loads with the first of them (search.lua; review.lua). keymaps.lua, ui.lua, and tree.lua require ide inside their functions, so ide loads at its first call (keymaps.lua, closeBuffer; ui.lua, tab_win_buf; tree.lua, open_node). The Go tool also calls ide over the socket of the pane (Outside ties, item 1).
+
+The autocmds carry the events after load:
+
+1. `FileType`, any file: treesitter starts for the buffer when its grammar exists, and the buffer gains the treesitter indent expression (treesitter.lua).
+2. `FileType`, `neo-tree`: the buffer-local close maps of the tree window land (tree.lua).
+3. `OptionSet`, `background`: the colorscheme re-reads the terminal background (ui.lua).
+4. `FocusGained`: the branch cache of the statusline drops, so the next redraw runs git again (ui.lua, branch).
+5. `LspAttach`: the buffer-local `gd` and Ctrl+click maps land (lsp.lua).
+6. `WinClosed`: the sweep closes a tab that holds only tree windows, scheduled after the close settles (tree.lua, sweep).
+7. `VimEnter`, no file argument: the tree shows (tree.lua).
+8. `SessionLoadPost`: nvim closes the dead tree windows, wipes the dead tree buffers, and shows one live tree in the current tab (tree.lua).
+9. `WinScrolled`: the clamp holds every tree window on its rows (tree.lua).
+10. The dap events: `event_initialized` opens the debug views, and `event_terminated` and `event_exited` close them (dap.lua, the listeners).
+11. Each save: conform formats the buffer, with the language server as the fallback (editing.lua, format_on_save).
+
+The maps run on their keys. The which-key groups of ui.lua name the leader families: `<leader>D` debug, `<leader>f` find, `<leader>h` git hunk, `<leader>r` test, `<leader>t` toggle, and `<leader>v` diff versus base (ui.lua, wk.add). The socket calls run when the Go tool sends them: `open`, `edit`, `follow`, `tab`, and `step` (ide.lua).
+
+#### What relies on what else
+
+Two modules are the seams that the other modules share:
+
+| Module | What it holds | Consumers |
+| --- | --- | --- |
+| `proc.lua` | the one shell-out helper: `raw`, `out`, `lines`, `git`, `root` (proc.lua) | search.lua in `refresh` and `fast`, review.lua in `base`, `files`, `file`, `popup` |
+| `ide.lua` | the tab rules and the pane follow: `file_wins`, `editor_win`, `drop`, `open`, `follow`, `edit`, `tab`, `step` (ide.lua) | keymaps.lua in `closeBuffer` and the tab maps, ui.lua in `tab_win_buf`, tree.lua in `open_node`, and the Go tool over the socket |
+
+Each remaining module holds one surface and requires no other module: options.lua the options, keymaps.lua the global maps, ui.lua the colorscheme, the tabline, and the statusline, treesitter.lua the grammars, lsp.lua the servers, editing.lua the completion and the pickers, search.lua the unified search, tree.lua the file tree, test.lua the tests, dap.lua the debugger, review.lua the diff flow.
+
+A module body requires its plugins by name, so a plugin that the list of neovim.nix misses fails the require of the module that names it. The steps that add a language sit in the Editor rules above. Two shell-outs bypass proc: the branch of the statusline runs git through an async job (ui.lua, branch), and the popup of the diff flow blocks on tmux (review.lua, popup).
+
+The modules run external commands at use: search.lua runs `qmd`, `rg`, and `semble` (search.lua, fast), review.lua runs `git` and `tmux display-popup` with `lazygit`, `hunk`, or `tuicr` (review.lua), and dap.lua reaches delve through nvim-dap-go (dap.lua).
+
+#### Outside ties
+
+1. The Go tool over the socket of the editor pane: `ideBuild` starts nvim with `--listen` on the socket of the window (cmd_ide.go, ideBuild; internal/ide/ide.go, SocketPath). The `ide-open` entry point calls `open` (cmd_ide_scripts.go, cmdIdeOpen), `ide-edit` calls `edit` (cmdIdeEdit), and `ide-tab` calls `tab` and `step` (cmdIdeTab). The follow of the session calls `follow` after each file write (ide_follow.go, ideFollow). The `ide reload` verb restarts nvim on the same socket under a saved session, which the `SessionLoadPost` event serves (ide_verbs.go, ideCloseReload). The view of docs/project.md holds the Go side of the socket.
+2. tmux: the binds of lib/keymap.nix route Ctrl+0..9, Ctrl+Tab, and Ctrl+Shift+Tab to `ide-tab` inside an ide window (lib/keymap.nix, the Ctrl rows). The same binds rewrite the Ctrl+Shift chords to the Meta form for an nvim pane, and the mirror maps serve that form (editing.lua, mirror). The popup of the diff flow carries the geometry of the popup binds of tmux.nix and of the popupSize constant of the Go module, hand-synced (review.lua, popup).
+3. The keymap: lib/keymap.nix names the nvim file of each chord in its rows, and docs/keymap.md holds the law of the layers. options.lua sets the leader.
+4. The themes flake builds the colorscheme under the name `themes` (neovim.nix, themes.lib.neovimPlugin; ui.lua).
+5. The shell and the project binary: `<leader>fq` runs the fast tier of the `search` wrapper of fish.nix (search.lua, fast), `<leader>a` hands the question to `project ask` (search.lua, ask), and review.lua reads the `branch.<name>.projectBase` entry that the project tool records (review.lua, base).
+6. The environment: direnv loads the `.envrc` of the checkout, so the pane sees the tools of its devShell (editing.lua). The go of neotest and dap-go comes from that devShell, and delve and the language servers come from extraPackages (neovim.nix; test.lua; dap.lua).
+
 ### VSCodium profiles
 
 modules/programs/gui/vscodium.nix declares seven VSCodium profiles:
