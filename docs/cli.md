@@ -114,7 +114,7 @@ The modules run external commands at use: search.lua runs `qmd`, `rg`, and `semb
 2. tmux: the binds of lib/keymap.nix route Ctrl+0..9, Ctrl+Tab, and Ctrl+Shift+Tab to `ide-tab` inside an ide window (lib/keymap.nix, the Ctrl rows). The same binds rewrite the Ctrl+Shift chords to the Meta form for an nvim pane, and the mirror maps serve that form (editing.lua, mirror). The popup of the diff flow carries the geometry of the popup binds of tmux.nix and of the popupSize constant of the Go module, hand-synced (review.lua, popup).
 3. The keymap: lib/keymap.nix names the nvim file of each chord in its rows, and docs/keymap.md holds the law of the layers. options.lua sets the leader.
 4. The themes flake builds the colorscheme under the name `themes` (neovim.nix, themes.lib.neovimPlugin; ui.lua).
-5. The shell and the project binary: `<leader>fq` runs the fast tier of the `search` wrapper of fish.nix (search.lua, fast), `<leader>a` hands the question to `project ask` (search.lua, ask), and review.lua reads the `branch.<name>.projectBase` entry that the project tool records (review.lua, base).
+5. The shell and the project binary: `<leader>fq` runs the fast tier that the `search` wrapper of fish.nix runs (search.lua, fast), `<leader>a` hands the question to `project ask` (search.lua, ask), and review.lua reads the `branch.<name>.projectBase` entry that the project tool records (review.lua, base).
 6. The environment: direnv loads the `.envrc` of the checkout, so the pane sees the tools of its devShell (editing.lua). The go of neotest and dap-go comes from that devShell, and delve and the language servers come from extraPackages (neovim.nix; test.lua; dap.lua).
 
 ### VSCodium profiles
