@@ -85,7 +85,8 @@ DAEMON_TMP_ROOT = Path(os.environ.get("DISPATCHER_DAEMON_TMP_ROOT", "/tmp"))
 # the git transport of a leg inside the tier: no file of ~/.ssh is visible,
 # so ssh takes its options from the command line, its key from an agent that
 # the dispatcher starts with the push key alone, and its host pin from the
-# committed known_hosts file of the checkout. The transport connects by the
+# known_hosts file that the unit environment names (FORGE_KNOWN_HOSTS
+# below). The transport connects by the
 # name of the forge ssh host: the ssh port of the forge is the publish of
 # its container, the publish DNATs every connect to the container address,
 # and the allow list of a leg unit names that address, so the name route
@@ -94,14 +95,18 @@ PUSH_KEY = os.environ.get("DISPATCHER_PUSH_KEY", "")
 FORGE_HOST = os.environ.get("DISPATCHER_FORGE_HOST", "forgejo.local.jracon.xyz")
 FORGE_SSH_HOST = os.environ.get("DISPATCHER_FORGE_SSH_HOST", "services")
 FORGE_SSH_PORT = os.environ.get("DISPATCHER_FORGE_SSH_PORT", "222")
-# the committed known_hosts file of the forge, as the checkout of this
-# repository carries it (modules/programs/cli/forge-known-hosts). The path
-# is computed from PROJECT_DIR, which is the project dir of one dispatcher
-# instance (machine decision 25): the checkout of a produced project carries
-# no such file, so DISPATCHER_KNOWN_HOSTS replaces the path when the unit
-# sets it, and that instance reads the committed copy of this repository's
-# checkout, because both repositories ride the same forge container and the
-# same host key (lib/dispatcher-instances.nix)
+# the committed known_hosts file of the forge (modules/programs/cli/
+# forge-known-hosts). The dispatcher units set DISPATCHER_KNOWN_HOSTS to the
+# store copy of the committed file (dispatcher.nix, forgeKnownHosts), so the
+# pin that a deployed leg names exists on the host that runs the session:
+# that host holds no checkout of this repository when it runs the legs of
+# the produced projects alone, and the checkout-path pin of the first
+# deployment failed every fetch of a leg there at the host key check
+# (issue 768). The computed default serves a run outside the units, for
+# example the test harness: it lands on the main checkout that PROJECT_DIR
+# names under ~/projects (machine decision 25), and the checkout of a
+# produced project carries no such file, so the consumer must tolerate a
+# missing path
 FORGE_KNOWN_HOSTS = Path(
     os.environ.get(
         "DISPATCHER_KNOWN_HOSTS",

@@ -1354,6 +1354,16 @@ def leg_gate_environment_rows() -> None:
         "the units set the plain-leg mode to the auto interim of issue 826",
         "DISPATCHER_PERMISSION_MODE=auto" in unit_source,
     )
+    # the host key pin of the transport (issue 768): the units must name the
+    # store copy of the committed file for every instance, because the host
+    # that runs the legs of the produced projects holds no checkout of this
+    # repository, and the checkout-path pin of the first deployment failed
+    # every fetch of a leg there at the host key check
+    check(
+        "the units pin the host key through the store copy of the committed file",
+        "DISPATCHER_KNOWN_HOSTS=${forgeKnownHosts}" in unit_source
+        and "%h/projects" not in unit_source,
+    )
 
 
 leg_gate_environment_rows()

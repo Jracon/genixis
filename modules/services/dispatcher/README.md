@@ -815,7 +815,19 @@ the only place that can give the leg the machine gate (issue #96):
    instance, the ssh options come from the dispatcher, and the transport
    connects by the name of the forge ssh host: the publish of the port
    DNATs the connect to the container address of the forge, which the
-   allow list of the tier names (machine decision 32). The spawn
+   allow list of the tier names (machine decision 32). The host key pin
+   of the transport names the store copy of the committed known_hosts
+   file (modules/programs/cli/forge-known-hosts) through
+   `DISPATCHER_KNOWN_HOSTS`, which the environment of every dispatcher
+   unit sets (dispatcher.nix, `forgeKnownHosts`): a host that runs the
+   legs of the produced projects holds no checkout of this repository,
+   the checkout-path pin of the first deployment failed every fetch of a
+   leg there at the host key check (issue 768), and the store copy
+   exists on every host that activated the configuration and stays
+   readable inside a leg unit, because `ProtectSystem=strict` keeps the
+   store read-only, not hidden. One pin serves every dispatcher
+   instance, because every instance serves one repository of the same
+   forge container (lib/dispatcher-instances.nix). The spawn
    preparation removes a stale agent socket of the branch before the agent
    start (issue 678): ssh-agent unlinks its socket at a clean exit, but an
    unclean stop of the leg or of the host leaves the file, and ssh-agent

@@ -61,6 +61,20 @@ let
   '';
   dispatcher = "${pkgs.python3}/bin/python3 ${dispatcherSources}/dispatcher.py";
 
+  # the committed known_hosts file of the forge, as the store copy of this
+  # flake carries it (modules/programs/cli/forge-known-hosts). The pin names
+  # the store copy, not a checkout of this repository: the host that runs
+  # the legs of the produced projects holds no checkout of this repository,
+  # and a pin that named the checkout path failed every fetch of a leg
+  # there at the host key check (issue 768). The store copy exists on every
+  # host that activated this configuration, and it stays readable inside a
+  # leg unit, because ProtectSystem=strict keeps the store read-only, not
+  # hidden (modules/services/sandbox-tier.nix, commonBounds). One pin serves
+  # every dispatcher instance, because every instance serves one repository
+  # of the same forge container and the same host key
+  # (lib/dispatcher-instances.nix)
+  forgeKnownHosts = ../../programs/cli/forge-known-hosts;
+
   # no sandbox option may enter these user units: each of them must reach the
   # ssh config of dev, the tea login, and the whole home, and every sandbox
   # option in a user unit implies a user namespace (systemd 262,
@@ -106,11 +120,12 @@ let
     # the tailnet name of this host (the forge ssh port of the container
     # mapping, ssh.nix and forgejo.nix hold the other halves), the key from
     # an agent that holds the push key alone, and the host key pinned by the
-    # committed known_hosts file, which the checkout of the project carries
+    # committed known_hosts file, which the store copy of this flake carries
     "DISPATCHER_PUSH_KEY=%h/.ssh/claude-bot"
     "DISPATCHER_FORGE_HOST=forgejo.local.jracon.xyz"
     "DISPATCHER_FORGE_SSH_HOST=services"
     "DISPATCHER_FORGE_SSH_PORT=222"
+    "DISPATCHER_KNOWN_HOSTS=${forgeKnownHosts}"
   ];
 
   # the env entries of one instance. The legacy entry sets the state
@@ -119,28 +134,11 @@ let
   # the code of the program could drift away from. The trunk set of the
   # project is no env entry: it lives in the git config of the clone
   # (machine decision 30 of the README of this directory)
-  instanceEnvironment =
-    inst:
-    [
-      "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
-      "DISPATCHER_REPO=${inst.repository}"
-      "DISPATCHER_PROJECT=${inst.projectDir}"
-    ]
-    # the committed known_hosts file of the forge, as the checkout of the
-    # legacy entry carries it (modules/programs/cli/forge-known-hosts, read
-    # through the main/ checkout of the project). The instance of a produced
-    # project carries no such file in its own checkout, so it names this
-    # copy through DISPATCHER_KNOWN_HOSTS (dispatcher.py, FORGE_KNOWN_HOSTS):
-    # both repositories ride the same forge container and the same host key.
-    # The legacy entry sets nothing, because its computed path already lands
-    # on this copy. The donor is the legacy entry, because machine decision
-    # 25 bars a second instance of one repository, so the legacy entry is
-    # the one instance whose checkout is this repository
-    ++ lib.optionals (!inst.legacy) [
-      "DISPATCHER_KNOWN_HOSTS=%h/projects/${
-        (builtins.head (builtins.filter (entry: entry.legacy) instances)).projectDir
-      }/main/modules/programs/cli/forge-known-hosts"
-    ];
+  instanceEnvironment = inst: [
+    "DISPATCHER_STATE_DIR=${instanceStateDir inst}"
+    "DISPATCHER_REPO=${inst.repository}"
+    "DISPATCHER_PROJECT=${inst.projectDir}"
+  ];
 
   instanceServices =
     inst:
