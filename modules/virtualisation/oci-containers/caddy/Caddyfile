@@ -77,11 +77,6 @@ https://*.local.jracon.xyz {
 		reverse_proxy {$SERVICES_IP}:4000
 	}
 
-	@gamevault host gamevault.local.jracon.xyz
-	handle @gamevault {
-		reverse_proxy {$MEDIA_IP}:1337
-	}
-
 	@ha host ha.local.jracon.xyz
 	handle @ha {
 		reverse_proxy {$HA_IP}:8123
