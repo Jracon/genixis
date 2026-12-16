@@ -192,9 +192,9 @@ Each check derivation lives in lib/checks.nix, so the `Check flake` step builds 
 
     The guards also name the request executor of the spawn and the append output paths of the spawn streams. The guards also name the start sitter of issue 893. The first `ExecStartPre` line must background one bounded sleep before the mount lines. The empty-cgroup handling of systemd 262 fires the stop path inside the control handoff of a unit with the cgroup exit type. A start job then answers done over a unit that ran nothing.
 
-    The guards also name the overlay mounts of issue 827. They name the capability bound and the `@mount` filter entry that the privileged mount lines need. They name the `ExecStartPre` line that mounts the copy-on-write layer over the project root. The upperdir of that layer sits in the layer tree of its own root, beside the cache carve-out. They name the bind that rebinds the leg state over the overlay. The shared state of the dispatcher and the leg stays writable through the view.
+    The guards also name the overlay mounts of issues 827 and 936. They name the `+`-prefixed `ExecStartPre` line that mounts the copy-on-write layer at the view path of the per-leg layer directory, because the manager of systemd 262 builds one fresh mount namespace for every process it forks for a unit, so no mount of a control command reaches the main processes (issue 936). The upperdir of that layer sits in the layer tree of its own root, beside the cache carve-out. They name the view entry of BindPaths that binds the overlaid tree over the project root, and the state entry that binds the leg state over the view path, so the shared state of the dispatcher and the leg stays writable through the view. They name the `ExecStopPost` line that takes the view down at the stop. The guards also refuse the capability bound and the `@mount` filter entry: the `+` lines skip every bound of the unit, and no process that the bounds reach mounts.
 
-    The layer bind of issue 866 guards the layer tree beside the carve-out. Each writable directive must name the per-leg layer directory. Each entry that names the layer tree must end at the token `%i`. The caches of the carve-out stay shared between the legs. A bind of the whole tree hands every leg the layer of every other leg.
+    The layer bind of issue 866 guards the layer tree beside the carve-out. Each writable directive must name the per-leg layer directory. Each entry that names the layer tree must end at the token `%i`, and the view entry of BindPaths names the source of the overlay view and the project root as its target beside the plain layer entry. The caches of the carve-out stay shared between the legs. A bind of the whole tree hands every leg the layer of every other leg.
 
     The cache bound of issue 867 guards the carve-out itself: the whole-tree bind carried every cache of every leg into every unit. Each writable set must name each cache of the enumeration and no path outside it, and the guard reads each writable directive alone (issue 938). The read-only set names the model cache of qmd, which the query tools of a leg read and no tool writes.
 
@@ -237,6 +237,14 @@ Each check derivation lives in lib/checks.nix, so the `Check flake` step builds 
     o. a leg unit that carries the Service-section X- lines back after the bisection of issue 886
 
     p. a leg unit without its start sitter (issue 893)
+
+    q. a leg unit whose overlay mount covers the project root of the host (issue 936)
+
+    r. a leg unit without the view entry of BindPaths (issue 936)
+
+    s. a leg unit without the state entry over the overlay view (issue 936)
+
+    t. a leg unit without the view removal of ExecStopPost (issue 936)
 31. The dispatcher-sources check holds no step of its own. It gates through the `Check flake` step alone, the pattern of item 17. The check binds the dispatcher package to its copy block (issue 811, the reviewer finding of pull request 810).
 
     The package ships through one runCommand that copies each python module of `modules/services/dispatcher/` by name into its store path. The file list of that block is maintained by hand. A module that lacks its cp line thus reaches no store path. The other checks read the source tree, and the deployed units alone break, at import time, on the host that rebuilds.

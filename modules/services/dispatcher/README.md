@@ -977,13 +977,21 @@ the only place that can give the leg the machine gate (issue #96):
    delegation could not stop a caller from smuggling User= into a leg
    unit — and the per-spawn argv and env ride the request file of the leg
    state, which the ExecStart of the template execs
-   (modules/services/dispatcher/leg-run.py). The overlay tier (issue 827)
-   bounds the writes of the leg itself: privileged `ExecStartPre` lines
-   mount one copy-on-write layer over the project root before the request
-   executor runs, so every write of the session lands in the per-leg layer
-   directory below `~/.leg-overlay` and the host discards the layer
-   at the teardown of the leg, and the push through the reviewed pull
-   request stays the only route through which work of a leg survives. The
+   (modules/services/dispatcher/leg-run.py). The overlay tier (issues 827
+   and 936) bounds the writes of the leg itself: `+`-prefixed
+   `ExecStartPre` lines mount one copy-on-write layer at the view path of
+   the per-leg layer directory before the request executor runs, because
+   the manager of systemd 262 builds one fresh mount namespace for every
+   process it forks for a unit, so no mount of a control command reaches
+   the main processes and no session ever saw the `!`-prefixed mount
+   lines of the first shape (issue 936); the view entry of `BindPaths`
+   binds the overlaid tree over the project root of every process of the
+   unit, the state entry binds the real leg state over the view path, and
+   an `ExecStopPost` line takes the view down at the stop, so every write
+   of the session lands in the per-leg layer directory below
+   `~/.leg-overlay` and the host discards the layer at the teardown of
+   the leg, and the push through the reviewed pull request stays the only
+   route through which work of a leg survives. The
    first `ExecStartPre` line is the start sitter of issue 893: the cgroup
    of a unit with the cgroup exit type empties between the exit of the
    last control process and the registration of the initial process,
@@ -1002,9 +1010,9 @@ the only place that can give the leg the machine gate (issue #96):
    them, because the whole-tree bind carried every cache of every leg into
    every unit, so one leg wrote the shared cache of every other leg
    (issue 867). The
-   per-leg state of the branch stays outside the layer: the same lines
-   stage the real state directory into the private tmp and bind it back
-   over the overlay path, because the dispatcher and the leg share the
+   per-leg state of the branch stays outside the layer: the state entry
+   of `BindPaths` binds the real state directory over the view path,
+   because the dispatcher and the leg share the
    request file, the spawn streams, the config directory with the
    transcripts, and the agent socket. The dispatcher prepares a fresh
    layer after the pre-spawn stop of each spawn, reconciles the shared
