@@ -5,21 +5,21 @@
     5006
   ];
 
-  system.activationScripts.create_actual_directory.text = ''
-    mkdir -p /mnt/actual
+  system.activationScripts.create_actualbudget_directory.text = ''
+    mkdir -p /mnt/actualbudget
   '';
 
-  virtualisation.oci-containers.containers.actual = {
+  virtualisation.oci-containers.containers.actualbudget = {
     image = "docker.io/actualbudget/actual-server:latest";
 
-    hostname = "actual";
+    hostname = "actualbudget";
     pull = "newer";
 
     ports = [
       "5006:5006"
     ];
     volumes = [
-      "/mnt/actual:/data"
+      "/mnt/actualbudget:/data"
     ];
   };
 }
