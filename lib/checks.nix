@@ -953,7 +953,12 @@ in
   # allow token, a tokenless bind, a rules file without the verb gate, a
   # rules file that names every unit, a leg unit without its MemoryMax
   # bound, a leg unit with MemoryMax at infinity (the live state of the
-  # incident of issue 672), a leg unit whose overlay mounts are gone, a leg
+  # incident of issue 672), a leg unit whose overlay mounts are gone, a
+  # leg unit whose overlay mount covers the project root of the host, a
+  # leg unit without the view entry of BindPaths, a leg unit without the
+  # state entry over the overlay view, and a leg unit without the view
+  # removal of ExecStopPost (issue 936), a leg unit without the mkdir
+  # line that builds the view path (issue 975), a leg
   # unit whose layer tree sits back in the cache carve-out, a leg unit
   # that binds the whole layer tree instead of the layer of its own leg,
   # a leg unit that binds the whole cache tree again, a leg unit without
@@ -1076,6 +1081,40 @@ in
             echo "FAIL self-test: the probe passed a leg unit that mounts no overlay (${inst.name})" >&2
             exit 1
           fi
+          # the four fixtures of the overlay tier of issue 936: the mount
+          # line that covers the project root of the host, a tree that no
+          # bound of the unit shields, the view entry gone from
+          # BindPaths, the state entry gone from BindPaths, and the view
+          # removal gone from ExecStopPost
+          sed -e 's|/\.leg-overlay/${inst.projectDir}/%i/view$|/projects/${inst.projectDir}|' ${units.legUnit} >"$TMPDIR/${inst.name}-rooted.service"
+          if probe "$TMPDIR/${inst.name}-rooted.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit whose overlay mount covers the project root of the host (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e '/view:/d' ${units.legUnit} >"$TMPDIR/${inst.name}-viewless.service"
+          if probe "$TMPDIR/${inst.name}-viewless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no overlay view over the project root (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e '\|^BindPaths=/.*\.claude-legs/%i$|d' ${units.legUnit} >"$TMPDIR/${inst.name}-stateless.service"
+          if probe "$TMPDIR/${inst.name}-stateless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no leg state over the overlay view (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e '/^ExecStopPost=/d' ${units.legUnit} >"$TMPDIR/${inst.name}-umountless.service"
+          if probe "$TMPDIR/${inst.name}-umountless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that takes no overlay view down at its stop (${inst.name})" >&2
+            exit 1
+          fi
+          # the fixture of the view builder (issue 975): the mkdir line
+          # gone from the leg unit, and the probe must fail on the
+          # rewrite. The prepare step of the dispatcher alone builds the
+          # source
+          sed -e '/mkdir -p/d' ${units.legUnit} >"$TMPDIR/${inst.name}-buildless.service"
+          if probe "$TMPDIR/${inst.name}-buildless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that builds no view path before its overlay mount (${inst.name})" >&2
+            exit 1
+          fi
           # the two fixtures of the layer bound of issue 866: the layer tree
           # back inside the cache carve-out, and the whole layer tree bound
           # where the per-leg layer directory belongs
@@ -1190,32 +1229,59 @@ in
               "leg-run.py",
               "spawn.out",
               "spawn.err",
-              "CapabilityBoundingSet=CAP_SYS_ADMIN",
-              "@mount",
+              "CapabilityBoundingSet=",
+              "SystemCallFilter=@system-service",
           ):
               if name not in unit:
                   sys.exit(f"the leg unit names no {name}")
-          # the overlay tier (issue 827): the leg unit mounts its
-          # copy-on-write layer over the project root through privileged
-          # ExecStartPre lines, and the layer tree sits in its own root
-          # beside the cache carve-out (issue 866), so a unit that mounts
-          # no overlay, or one whose upperdir names no layer tree of that
-          # root, fails the gate before a rebuild gives a leg the shared
-          # tree to write
-          if not any(
-              line.startswith("ExecStartPre=")
-              and "mount -t overlay" in line
-              and "upperdir=" in line
-              and "/.leg-overlay/" in line
+          # the bounds of the leg unit carry no capability and no mount
+          # syscall group since the overlay mounts moved to the manager
+          # namespace (issue 936): no process that the bounds reach mounts
+          for name in ("CAP_SYS_ADMIN", "@mount"):
+              if name in unit:
+                  sys.exit(
+                      "the leg unit names "
+                      + name
+                      + " for mount lines that no process of the unit runs"
+                  )
+          # the overlay tier (issues 827 and 936): the leg unit mounts its
+          # copy-on-write layer through the privileged ExecStartPre line
+          # with the "+" prefix, which runs in the namespace of the
+          # manager and mounts on the host, so the mount targets the view
+          # path of the per-leg layer directory and the layer tree sits in
+          # its own root beside the cache carve-out (issue 866). A unit
+          # that mounts no overlay, one whose upperdir names no layer tree
+          # of that root, and one whose mount covers the project root
+          # itself, a path that no bound of the unit shields from the
+          # host, each fail the gate before a rebuild gives a leg the
+          # shared tree to write
+          overlay_lines = [
+              line
               for line in unit.splitlines()
-          ):
-              sys.exit("the leg unit mounts no overlay over the project root")
+              if line.startswith("ExecStartPre=") and "mount -t overlay" in line
+          ]
+          if not any("upperdir=" in line and "/.leg-overlay/" in line for line in overlay_lines):
+              sys.exit("the leg unit mounts no overlay over the layer of its leg")
+          if not any(line.rstrip().endswith("/%i/view") for line in overlay_lines):
+              sys.exit(
+                  "the leg unit mounts its overlay over a path outside the per-leg layer"
+              )
+          # the project root that the view entry of BindPaths covers: the
+          # mount line names it as the lowerdir, and the view and state
+          # entries below read it from there
+          root = ""
+          for line in overlay_lines:
+              for part in line.split():
+                  if part.startswith("lowerdir="):
+                      root = part.partition("=")[2].split(",")[0]
           # the layer bind of issue 866: the caches of the carve-out stay
           # shared between every leg, so the layer tree must live outside
           # it and the unit must carry the layer directory of its own leg
           # alone. Every writable path entry that names the layer tree and
           # ends before the instance specifier hands every leg the layer
-          # of every other leg, so the gate refuses it
+          # of every other leg, so the gate refuses it. The view entry of
+          # BindPaths names the layer tree in its source and the project
+          # root in its target, so it passes beside the plain layer entry
           for name in ("BindPaths=", "ReadWritePaths="):
               entries = [
                   token
@@ -1224,8 +1290,17 @@ in
                   for token in line.partition("=")[2].split()
               ]
               layer_entries = [
-                  token for token in entries if "/.leg-overlay/" in token
+                  token
+                  for token in entries
+                  if "/.leg-overlay/" in token and ":/" not in token
               ]
+              the_view = [
+                  token for token in entries if token.endswith("/view:" + root)
+              ]
+              if name == "BindPaths=" and not the_view:
+                  sys.exit(
+                      "the leg unit binds no overlay view over the project root"
+                  )
               if not layer_entries or any(
                   not token.endswith("/%i") for token in layer_entries
               ):
@@ -1296,14 +1371,30 @@ in
                   + str(len(read_only))
                   + " cache paths read-only, and the model cache of qmd is not one of them"
               )
+          # the state hole of the overlay view: the view entry covers the
+          # project root, and the state entry binds the real leg state
+          # over the view path, so the request file, the spawn streams, the
+          # config directory, and the agent socket keep their writable
+          # route to the host state (issues 827 and 936)
           if not any(
-              line.startswith("ExecStartPre=")
-              and "mount --bind" in line
-              and "/.claude-legs/" in line
-              and "%i" in line
+              line.startswith("BindPaths=")
+              and line.partition("=")[2] == root + "/.claude-legs/%i"
               for line in unit.splitlines()
           ):
-              sys.exit("the leg unit rebinds no leg state over the overlay")
+              sys.exit("the leg unit binds no leg state over the overlay view")
+          # the view removal of ExecStopPost: the dispatcher removes the
+          # layer directory as dev. A stop that leaves the view mounted
+          # strands it on the host. The stale view survives the prune of
+          # the next spawn, which runs under ignore_errors. The next
+          # start stacks its fresh overlay over the stale view. A person
+          # unmounts the stale view to clear it (issue 936)
+          if not any(
+              line.startswith("ExecStopPost=")
+              and "umount" in line
+              and line.rstrip().endswith("/%i/view")
+              for line in unit.splitlines()
+          ):
+              sys.exit("the leg unit takes no overlay view down at its stop")
           # the start sitter of issue 893: the cgroup of an ExitType=cgroup
           # unit empties between the exit of the last control process and
           # the registration of the initial process, systemd 262 fires its
@@ -1320,6 +1411,26 @@ in
           ]
           if not pre_lines or "sleep" not in pre_lines[0] or "&" not in pre_lines[0]:
               sys.exit("the leg unit starts no cgroup sitter before its mounts")
+          # the builder of the view source (issues 936 and 975): the
+          # sitter above is the first control fork of the unit. Its
+          # namespace setup chases every bind source through the root
+          # that the manager still sees. The dispatcher prepares the view
+          # directory before the unit starts (runtime.py,
+          # prepare_leg_layer, guarded by the dispatcher row). The
+          # plus-prefixed mkdir line is the second builder of the path.
+          # It must run in the namespace of the manager, target the view
+          # path of the per-leg layer, and run before the mount line. A
+          # unit that drops it, runs it bound, or runs it late reddens
+          # the gate
+          mkdir_lines = [line for line in pre_lines if "mkdir" in line]
+          if len(mkdir_lines) != 1 or not mkdir_lines[0].startswith("ExecStartPre=+"):
+              sys.exit(
+                  "the leg unit builds no view path through the manager namespace"
+              )
+          if not mkdir_lines[0].rstrip().endswith("/%i/view"):
+              sys.exit("the leg unit builds no view path of its per-leg layer")
+          if pre_lines.index(mkdir_lines[0]) > pre_lines.index(overlay_lines[0]):
+              sys.exit("the leg unit mounts its overlay before it builds the view path")
           if not any(
               line.startswith("BindReadOnlyPaths=")
               and "/run/user/" in line

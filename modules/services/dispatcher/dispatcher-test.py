@@ -7254,13 +7254,32 @@ def sandbox_tier_rows() -> None:
     stale_layer = layer_root / "ai-issue-90" / "upper" / "stale.txt"
     stale_layer.parent.mkdir(parents=True, exist_ok=True)
     stale_layer.write_text("stale layer\n", encoding="utf-8")
+    stale_view = layer_root / "ai-issue-90" / "view" / "stale-view.txt"
+    stale_view.parent.mkdir(parents=True, exist_ok=True)
+    stale_view.write_text("stale view\n", encoding="utf-8")
     runtime.prepare_leg_layer("ai/issue-90")
     check(
         "the layer prepare of a branch rebuilds an empty layer over a stale one",
         runtime.layer_dir("ai/issue-90") == layer_root / "ai-issue-90"
         and (layer_root / "ai-issue-90" / "upper").is_dir()
         and (layer_root / "ai-issue-90" / "work").is_dir()
-        and not stale_layer.exists(),
+        and not stale_layer.exists()
+        and not stale_view.exists(),
+    )
+
+    # the view source of the view bind of the leg template (the review of
+    # pull request 974, issue 975): the first control fork of the unit is
+    # the start sitter. Its namespace setup chases every bind source
+    # through the root that the manager still sees, so the view directory
+    # must exist before the unit starts. The plus-prefixed mkdir line of
+    # the unit runs after the sitter, so the prepare step alone builds the
+    # source. This row fails when a prepare drops it. The leg-units row
+    # reads unit text alone and guards the mkdir line of the template.
+    # The cross-read of every hard bind source against the start path
+    # sits in issue 975
+    check(
+        "the layer prepare creates the view source that the view bind names",
+        (layer_root / "ai-issue-90" / "view").is_dir(),
     )
 
     activation = json.loads((root / "systemctl-state.json").read_text(encoding="utf-8"))
