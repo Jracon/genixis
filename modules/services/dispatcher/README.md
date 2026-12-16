@@ -1015,7 +1015,16 @@ the only place that can give the leg the machine gate (issue #96):
    because the dispatcher and the leg share the
    request file, the spawn streams, the config directory with the
    transcripts, and the agent socket. The dispatcher prepares a fresh
-   layer after the pre-spawn stop of each spawn, reconciles the shared
+   layer after the pre-spawn stop of each spawn, and the fresh layer
+   holds empty upper, work, and view directories. The view directory
+   must exist before the unit starts, because the first control fork of
+   the unit is the start sitter, its namespace setup chases every bind
+   source through the root that the manager still sees, and a missing
+   view source kills the fork with status 226/NAMESPACE, the failure
+   class of the incident of 2026-12-11 (issue 975); the plus-prefixed
+   mkdir line of the template runs after the sitter, so it guards the
+   path and builds it only as the second builder. The dispatcher
+   reconciles the shared
    tree of the branch before the layer mounts — the worktree of the branch
    in the shared tree goes, and the local branch ref follows the origin
    ref — removes the layer at the teardown of the leg, and keeps the layer

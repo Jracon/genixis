@@ -353,7 +353,11 @@ let
   # the overlay view that the control lines of the overlay tier mount on
   # the host over the project root (legOverlayMounts below), and the
   # state entry binds the real leg state over the view path, the
-  # deliberate hole of the view. The layer entry of
+  # deliberate hole of the view. The view entry carries no minus prefix:
+  # a view source that no spawn prepared must fail the start of the unit
+  # at the namespace setup, because a minus-prefixed entry that binds
+  # nothing hands the session the shared tree with no overlay. The layer
+  # entry of
   # ReadWritePaths carries the minus prefix, because the bind alone names
   # the writable surface, the dispatcher prepares the directory before the
   # unit starts, and a start that names no layer fails closed at the mount
@@ -463,16 +467,25 @@ let
   # directory of the layer, the mount line mounts the overlay at it, and
   # no line covers a path of the shared tree of the host, because the view
   # path sits inside the per-leg layer tree, below the write surface of
-  # the project root. The lines run before ExecStart, so the view entry of
+  # the project root. The dispatcher prepares the view directory beside
+  # the upper and work directories before the unit starts (runtime.py,
+  # prepare_leg_layer): the first control fork of the unit is the start
+  # sitter above, an unprefixed fork whose namespace setup chases every
+  # bind source of legBinds through the root that the manager still sees,
+  # so a view source that no spawn prepared kills that fork with status
+  # 226/NAMESPACE, the failure class of the incident of 2026-12-11 (the
+  # record of issue 975), and the mkdir line of this list runs after the
+  # sitter, so it stays the guard of the path and builds it only as the
+  # second builder. The lines run before ExecStart, so the view entry of
   # legBinds above binds the overlaid tree over the project root of every
   # process that the manager forks for the unit, and every write of the
   # leg through the view lands in the layer: the push through the reviewed
   # pull request stays the only route through which work of a leg
-  # survives (standing principle 6 of issue 74). The mounts fail closed: a
-  # layer directory that the dispatcher did not prepare, or a mount that
-  # the kernel refuses, fails the ExecStartPre line, and the manager runs
-  # no ExecStart, so no session writes a shared tree that carries no
-  # overlay. The stop line of ExecStopPost takes the view down when the
+  # survives (standing principle 6 of issue 74). The start fails closed: a
+  # layer directory or a view source that the dispatcher did not prepare,
+  # or a mount that the kernel refuses, ends the start before ExecStart.
+  # The manager runs no ExecStart, so no session writes a shared tree that
+  # carries no overlay. The stop line of ExecStopPost takes the view down when the
   # unit ends, because the dispatcher removes the layer directory as dev,
   # and a stop that leaves the view mounted strands it on the host: the
   # prune of the next spawn dies on the busy mountpoint, the layer

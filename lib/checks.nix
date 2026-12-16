@@ -957,7 +957,8 @@ in
   # leg unit whose overlay mount covers the project root of the host, a
   # leg unit without the view entry of BindPaths, a leg unit without the
   # state entry over the overlay view, and a leg unit without the view
-  # removal of ExecStopPost (issue 936), a leg
+  # removal of ExecStopPost (issue 936), a leg unit without the mkdir
+  # line that builds the view path (issue 975), a leg
   # unit whose layer tree sits back in the cache carve-out, a leg unit
   # that binds the whole layer tree instead of the layer of its own leg,
   # a leg unit that binds the whole cache tree again, a leg unit without
@@ -1103,6 +1104,15 @@ in
           sed -e '/^ExecStopPost=/d' ${units.legUnit} >"$TMPDIR/${inst.name}-umountless.service"
           if probe "$TMPDIR/${inst.name}-umountless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
             echo "FAIL self-test: the probe passed a leg unit that takes no overlay view down at its stop (${inst.name})" >&2
+            exit 1
+          fi
+          # the fixture of the view builder (issue 975): the mkdir line
+          # gone from the leg unit, the second builder of the view path
+          # with it, and the probe must fail on the rewrite, because the
+          # prepare step of the dispatcher alone builds the source
+          sed -e '/mkdir -p/d' ${units.legUnit} >"$TMPDIR/${inst.name}-buildless.service"
+          if probe "$TMPDIR/${inst.name}-buildless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that builds no view path before its overlay mount (${inst.name})" >&2
             exit 1
           fi
           # the two fixtures of the layer bound of issue 866: the layer tree
@@ -1399,6 +1409,26 @@ in
           ]
           if not pre_lines or "sleep" not in pre_lines[0] or "&" not in pre_lines[0]:
               sys.exit("the leg unit starts no cgroup sitter before its mounts")
+          # the builder of the view source (issues 936 and 975): the
+          # sitter above is the first control fork of the unit, its
+          # namespace setup chases every bind source through the root
+          # that the manager still sees, and the dispatcher prepares the
+          # view directory before the unit starts (runtime.py,
+          # prepare_leg_layer, guarded by the dispatcher row). The
+          # plus-prefixed mkdir line is the second builder of the path:
+          # it must run in the namespace of the manager, it must target
+          # the view path of the per-leg layer, and it must run before
+          # the mount line, so a unit that drops it, runs it bound, or
+          # runs it late reddens the gate
+          mkdir_lines = [line for line in pre_lines if "mkdir" in line]
+          if len(mkdir_lines) != 1 or not mkdir_lines[0].startswith("ExecStartPre=+"):
+              sys.exit(
+                  "the leg unit builds no view path through the manager namespace"
+              )
+          if not mkdir_lines[0].rstrip().endswith("/%i/view"):
+              sys.exit("the leg unit builds no view path of its per-leg layer")
+          if pre_lines.index(mkdir_lines[0]) > pre_lines.index(overlay_lines[0]):
+              sys.exit("the leg unit mounts its overlay before it builds the view path")
           if not any(
               line.startswith("BindReadOnlyPaths=")
               and "/run/user/" in line

@@ -249,10 +249,17 @@ def prepare_leg_layer(branch: str) -> None:
     fail on an existing path, and a local branch ref behind the origin ref
     of the branch makes the push of the leg answer non-fast-forward, so the
     origin ref wins wherever it holds the newer tip. The layer rebuild
-    second: the fresh upper and work directories start empty, and a layer
-    of a crashed leg that a teardown never removed goes before them,
+    second: the fresh upper, work, and view directories start empty, and a
+    layer of a crashed leg that a teardown never removed goes before them,
     because a non-empty upper would leak the writes of the dead leg into
-    the view of the new one.
+    the view of the new one. The view directory is the source of the view
+    bind of the leg template. The first control fork of the unit is the
+    start sitter, and its namespace setup chases every bind source through
+    the root that the manager still sees, so a view source that no spawn
+    prepared kills that fork with status 226/NAMESPACE before ExecStart
+    (the incident of 2026-12-11, issue 975). The mkdir line of the unit
+    runs after the sitter, so this function builds the source and the
+    mkdir line stays the guard.
     """
     reconcile_branch_tree(branch)
     layer = layer_dir(branch)
@@ -260,6 +267,7 @@ def prepare_leg_layer(branch: str) -> None:
     try:
         (layer / "upper").mkdir(parents=True, mode=0o700)
         (layer / "work").mkdir(mode=0o700)
+        (layer / "view").mkdir(mode=0o700)
     except OSError as err:
         log.warning("layer of %s did not prepare: %s", branch, err)
     layers = sorted(LAYER_ROOT.glob("*")) if LAYER_ROOT.is_dir() else []
