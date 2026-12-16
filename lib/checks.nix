@@ -1107,9 +1107,9 @@ in
             exit 1
           fi
           # the fixture of the view builder (issue 975): the mkdir line
-          # gone from the leg unit, the second builder of the view path
-          # with it, and the probe must fail on the rewrite, because the
-          # prepare step of the dispatcher alone builds the source
+          # gone from the leg unit, and the probe must fail on the
+          # rewrite. The prepare step of the dispatcher alone builds the
+          # source
           sed -e '/mkdir -p/d' ${units.legUnit} >"$TMPDIR/${inst.name}-buildless.service"
           if probe "$TMPDIR/${inst.name}-buildless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
             echo "FAIL self-test: the probe passed a leg unit that builds no view path before its overlay mount (${inst.name})" >&2
@@ -1383,11 +1383,11 @@ in
           ):
               sys.exit("the leg unit binds no leg state over the overlay view")
           # the view removal of ExecStopPost: the dispatcher removes the
-          # layer directory as dev, and a stop that leaves the view
-          # mounted strands it on the host, because the stale view
-          # survives the prune of the next spawn, which runs under
-          # ignore_errors, and the next start stacks its fresh overlay
-          # over the stale view until a person unmounts it (issue 936)
+          # layer directory as dev. A stop that leaves the view mounted
+          # strands it on the host. The stale view survives the prune of
+          # the next spawn, which runs under ignore_errors. The next
+          # start stacks its fresh overlay over the stale view. A person
+          # unmounts the stale view to clear it (issue 936)
           if not any(
               line.startswith("ExecStopPost=")
               and "umount" in line
@@ -1412,16 +1412,16 @@ in
           if not pre_lines or "sleep" not in pre_lines[0] or "&" not in pre_lines[0]:
               sys.exit("the leg unit starts no cgroup sitter before its mounts")
           # the builder of the view source (issues 936 and 975): the
-          # sitter above is the first control fork of the unit, its
+          # sitter above is the first control fork of the unit. Its
           # namespace setup chases every bind source through the root
-          # that the manager still sees, and the dispatcher prepares the
-          # view directory before the unit starts (runtime.py,
+          # that the manager still sees. The dispatcher prepares the view
+          # directory before the unit starts (runtime.py,
           # prepare_leg_layer, guarded by the dispatcher row). The
-          # plus-prefixed mkdir line is the second builder of the path:
-          # it must run in the namespace of the manager, it must target
-          # the view path of the per-leg layer, and it must run before
-          # the mount line, so a unit that drops it, runs it bound, or
-          # runs it late reddens the gate
+          # plus-prefixed mkdir line is the second builder of the path.
+          # It must run in the namespace of the manager, target the view
+          # path of the per-leg layer, and run before the mount line. A
+          # unit that drops it, runs it bound, or runs it late reddens
+          # the gate
           mkdir_lines = [line for line in pre_lines if "mkdir" in line]
           if len(mkdir_lines) != 1 or not mkdir_lines[0].startswith("ExecStartPre=+"):
               sys.exit(

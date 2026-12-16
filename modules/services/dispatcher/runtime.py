@@ -249,17 +249,17 @@ def prepare_leg_layer(branch: str) -> None:
     fail on an existing path, and a local branch ref behind the origin ref
     of the branch makes the push of the leg answer non-fast-forward, so the
     origin ref wins wherever it holds the newer tip. The layer rebuild
-    second: the fresh upper, work, and view directories start empty, and a
-    layer of a crashed leg that a teardown never removed goes before them,
-    because a non-empty upper would leak the writes of the dead leg into
-    the view of the new one. The view directory is the source of the view
-    bind of the leg template. The first control fork of the unit is the
-    start sitter, and its namespace setup chases every bind source through
-    the root that the manager still sees, so a view source that no spawn
-    prepared kills that fork with status 226/NAMESPACE before ExecStart
-    (the incident of 2026-12-11, issue 975). The mkdir line of the unit
-    runs after the sitter, so this function builds the source and the
-    mkdir line stays the guard.
+    second: the fresh upper, work, and view directories start empty. A
+    layer of a crashed leg that a teardown never removed goes before them.
+    A non-empty upper would leak the writes of the dead leg into the view
+    of the new one. The view directory is the source of the view bind of
+    the leg template. The first control fork of the unit is the start
+    sitter. Its namespace setup chases every bind source through the root
+    that the manager still sees. A view source that no spawn prepared
+    kills that fork with status 226/NAMESPACE before ExecStart. That
+    failure class struck the host on 2026-12-11, and issue 975 records
+    it. The mkdir line of the unit runs after the sitter, so this
+    function builds the source and the mkdir line stays the guard.
     """
     reconcile_branch_tree(branch)
     layer = layer_dir(branch)

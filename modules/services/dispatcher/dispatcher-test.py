@@ -7269,14 +7269,14 @@ def sandbox_tier_rows() -> None:
 
     # the view source of the view bind of the leg template (the review of
     # pull request 974, issue 975): the first control fork of the unit is
-    # the start sitter, an unprefixed fork whose namespace setup chases
-    # every bind source through the root that the manager still sees, so
-    # the view directory must exist before the unit starts. The
-    # plus-prefixed mkdir line of the unit runs after the sitter, so the
-    # prepare step alone builds the source, and this row fails when a
-    # prepare drops it. The leg-units row reads unit text alone and
-    # guards the mkdir line of the template; the cross-read of every hard
-    # bind source against the start path sits in issue 975
+    # the start sitter. Its namespace setup chases every bind source
+    # through the root that the manager still sees, so the view directory
+    # must exist before the unit starts. The plus-prefixed mkdir line of
+    # the unit runs after the sitter, so the prepare step alone builds the
+    # source. This row fails when a prepare drops it. The leg-units row
+    # reads unit text alone and guards the mkdir line of the template.
+    # The cross-read of every hard bind source against the start path
+    # sits in issue 975
     check(
         "the layer prepare creates the view source that the view bind names",
         (layer_root / "ai-issue-90" / "view").is_dir(),

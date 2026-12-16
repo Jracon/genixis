@@ -256,15 +256,15 @@ let
   # the capability and syscall bounds of both templates: no process of a
   # unit of the tier mounts. The overlay view of the leg mounts through
   # the "+" control lines in the namespace of the manager
-  # (legOverlayMounts below), which skip every bound of the unit
-  # (systemd.service(5), Table 2), and every process that the bounds reach
-  # — the sitter, the session processes of the leg, and the agent — runs
-  # as dev with no capability, so the empty capability set and the plain
-  # service filter hold it. The leg template carried CAP_SYS_ADMIN in its
-  # bounding set and @mount in its filter for the mount lines of the first
-  # shape of the overlay tier (issue 827), which ran under the "!"
-  # prefix inside the namespaces of the unit, and no session ever saw
-  # them (issue 936)
+  # (legOverlayMounts below). Those lines skip every bound of the unit
+  # (systemd.service(5), Table 2). Every process that the bounds reach
+  # runs as dev with no capability. The sitter, the session processes of
+  # the leg, and the agent stay inside that set. The empty capability set
+  # and the plain service filter hold them. The bounding set of the leg
+  # template carried CAP_SYS_ADMIN, and its syscall filter carried
+  # @mount, for the mounts of the first shape (issue 827). Those lines
+  # ran under the "!" prefix inside the namespaces of the unit, and no
+  # session ever saw them (issue 936)
   serviceMountBound = {
     CapabilityBoundingSet = "";
     SystemCallFilter = [ "@system-service" ];
@@ -350,13 +350,13 @@ let
   # cache carve-out, and the carve-out names the caches that the tools of
   # the leg write instead of the whole cache tree (issue 867,
   # legCacheCarveOut and legCacheReadBind above). The view entry binds
-  # the overlay view that the control lines of the overlay tier mount on
-  # the host over the project root (legOverlayMounts below), and the
-  # state entry binds the real leg state over the view path, the
-  # deliberate hole of the view. The view entry carries no minus prefix:
-  # a view source that no spawn prepared must fail the start of the unit
-  # at the namespace setup, because a minus-prefixed entry that binds
-  # nothing hands the session the shared tree with no overlay. The layer
+  # the overlay view over the project root. The control lines of the
+  # overlay tier mount that view on the host (legOverlayMounts below).
+  # The state entry binds the real leg state over the view path, the
+  # deliberate hole of the view. The view entry carries no minus prefix.
+  # A view source that no spawn prepared must fail the start of the unit
+  # at the namespace setup. A minus-prefixed entry that binds nothing
+  # hands the session the shared tree with no overlay. The layer
   # entry of
   # ReadWritePaths carries the minus prefix, because the bind alone names
   # the writable surface, the dispatcher prepares the directory before the
@@ -429,73 +429,74 @@ let
 
   # the overlay mounts of the leg unit of one instance (issues 827 and
   # 936): the control lines below mount one copy-on-write view of the
-  # project root, and the ExecStopPost line of the template takes the view
-  # down again. The mount line sets the overlay: lowerdir is the project
-  # root itself, the shared tree of the owner and of every leg, and
-  # upperdir and workdir are the per-leg layer directory that the
+  # project root. The ExecStopPost line of the template takes the view
+  # down again. The mount line sets the overlay. The lowerdir is the
+  # project root itself, the shared tree of the owner and of every leg.
+  # The upperdir and the workdir are the per-leg layer directory that the
   # dispatcher prepares in the layer tree (runtime.py, layer_dir). The
-  # mount targets the view path of the layer directory, because the
-  # manager of systemd 262 builds one fresh mount namespace for every
-  # process it forks for a unit: the fork of each command calls the
-  # namespace setup on its own (src/core/exec-invoke.c, the call of
-  # setup_namespace in the forked child), the setup unshares CLONE_NEWNS
-  # per fork (src/core/namespace.c, setup_namespace), so a mount that a
-  # control command runs lands in the namespace of that command alone,
-  # dies with it, and reaches no process of the unit that the manager
+  # mount targets the view path of the layer directory. The manager of
+  # systemd 262 builds one fresh mount namespace for every process it
+  # forks for a unit. The fork of each command calls the namespace setup
+  # on its own (src/core/exec-invoke.c, the call of setup_namespace in
+  # the forked child). The setup unshares CLONE_NEWNS per fork
+  # (src/core/namespace.c, setup_namespace). A mount that a control
+  # command runs lands in the namespace of that command alone. It dies
+  # with the command. It reaches no process of the unit that the manager
   # forks later. The mount lines of the first shape of the tier ran under
-  # the "!" prefix, and no overlay ever reached a session through them:
-  # the mkdir of the first line landed in the per-unit private tmp that
-  # every fork shares, while the mounts of the following lines died with
-  # their control processes (issue 936). The host discards the
+  # the "!" prefix, and no overlay ever reached a session through them.
+  # The mkdir of the first line landed in the per-unit private tmp that
+  # every fork shares. The mounts of the following lines died with their
+  # control processes (issue 936). The host discards the
   # layer at the teardown of the leg. The state entry of legBinds above keeps the one deliberate hole in
-  # the view: the per-leg state of the branch (.claude-legs/%i), which the
-  # dispatcher and the leg share — the request file that ExecStart reads,
-  # the spawn streams that the append directives write, the config
-  # directory that holds the harness state and the transcripts, and the
-  # agent socket. The view covers the whole project root, so no path
-  # inside the unit resolves to the real state directory after it: the
-  # state entry binds the real state directory over the view path, because
-  # the sources of BindPaths resolve through the root that the manager
-  # still sees, before the setup of a fork applies the view
-  # (src/core/namespace.c, the chase of a bind source in apply_one_mount),
-  # so both routes resolve to one inode and the writes of the harness
-  # reach the host state, which keeps the resume of a later leg and the
-  # liveness read of the dispatcher working.
+  # the view. The per-leg state of the branch (.claude-legs/%i) is shared
+  # by the dispatcher and the leg. It holds the request file that
+  # ExecStart reads and the spawn streams that the append directives
+  # write. It also holds the config directory with the harness state and
+  # the transcripts, and the agent socket. The view covers the whole
+  # project root, so no path inside the unit resolves to the real state
+  # directory after it. The state entry binds the real state directory
+  # over the view path. The sources of BindPaths resolve through the root
+  # that the manager still sees, before the setup of a fork applies the
+  # view. The chase of a bind source in apply_one_mount carries that
+  # order (src/core/namespace.c). Both routes resolve to one inode. The
+  # writes of the harness reach the host state. That keeps the resume of
+  # a later leg and the liveness read of the dispatcher working.
   # The lines carry the "+" prefix, which skips every bound of the unit
-  # (systemd.service(5), Table 2), so they run in the namespace of the
-  # manager and mount on the host: the mkdir line builds the view
-  # directory of the layer, the mount line mounts the overlay at it, and
-  # no line covers a path of the shared tree of the host, because the view
-  # path sits inside the per-leg layer tree, below the write surface of
-  # the project root. The dispatcher prepares the view directory beside
-  # the upper and work directories before the unit starts (runtime.py,
-  # prepare_leg_layer): the first control fork of the unit is the start
-  # sitter above, an unprefixed fork whose namespace setup chases every
-  # bind source of legBinds through the root that the manager still sees,
-  # so a view source that no spawn prepared kills that fork with status
-  # 226/NAMESPACE, the failure class of the incident of 2026-12-11 (the
-  # record of issue 975), and the mkdir line of this list runs after the
-  # sitter, so it stays the guard of the path and builds it only as the
-  # second builder. The lines run before ExecStart, so the view entry of
-  # legBinds above binds the overlaid tree over the project root of every
-  # process that the manager forks for the unit, and every write of the
-  # leg through the view lands in the layer: the push through the reviewed
-  # pull request stays the only route through which work of a leg
-  # survives (standing principle 6 of issue 74). The start fails closed: a
-  # layer directory or a view source that the dispatcher did not prepare,
-  # or a mount that the kernel refuses, ends the start before ExecStart.
-  # The manager runs no ExecStart, so no session writes a shared tree that
-  # carries no overlay. The stop line of ExecStopPost takes the view down when the
-  # unit ends, because the dispatcher removes the layer directory as dev,
-  # and a stop that leaves the view mounted strands it on the host: the
-  # prune of the next spawn runs as rmtree under ignore_errors
-  # (runtime.py, prepare_leg_layer), so it cannot die on the busy
-  # mountpoint, the stale view survives it, and the mount line of the
-  # next start stacks the fresh overlay over the stale view, which stays
-  # on the host until a person unmounts it. The "-"
+  # (systemd.service(5), Table 2). They run in the namespace of the
+  # manager and mount on the host. The mkdir line builds the view
+  # directory of the layer, and the mount line mounts the overlay at it.
+  # No line covers a path of the shared tree of the host. The view path
+  # sits inside the per-leg layer tree, below the write surface of the
+  # project root. The dispatcher prepares the view directory beside the
+  # upper and work directories before the unit starts (runtime.py,
+  # prepare_leg_layer). The first control fork of the unit is the start
+  # sitter above. It is an unprefixed fork, and its namespace setup
+  # chases every bind source of legBinds through the root that the
+  # manager still sees. A view source that no spawn prepared kills that
+  # fork with status 226/NAMESPACE. That failure class struck the host on
+  # 2026-12-11, and issue 975 records the class. The mkdir line of this
+  # list runs after the sitter. It stays the guard of the path and builds
+  # it only as the second builder. The lines run before ExecStart. The
+  # view entry of legBinds above binds the overlaid tree over the project
+  # root of every process that the manager forks for the unit. Every
+  # write of the leg through the view lands in the layer. The push
+  # through the reviewed pull request stays the only route through which
+  # work of a leg survives (standing principle 6 of issue 74). The start
+  # fails closed. A layer directory or a view source that the dispatcher
+  # did not prepare ends the start before ExecStart. A mount that the
+  # kernel refuses ends it the same way. The manager runs no ExecStart,
+  # so no session writes a shared tree that carries no overlay. The stop
+  # line of ExecStopPost takes the view down when the
+  # unit ends, because the dispatcher removes the layer directory as dev.
+  # A stop that leaves the view mounted strands it on the host. The prune
+  # of the next spawn runs as rmtree under ignore_errors (runtime.py,
+  # prepare_leg_layer), so it cannot die on the busy mountpoint. The
+  # stale view survives the prune. The mount line of the next start
+  # stacks the fresh overlay over the stale view. The stale view stays on
+  # the host until a person unmounts it. The "-"
   # beside the "+" prefix keeps the stop green when the view already came
   # down. The daemon socket bind above resolves its source at unit setup,
-  # through the root that the manager still sees, so it keeps the real
+  # through the root that the manager still sees. It keeps the real
   # socket directory of the leg state whatever the view covers
   legOverlayMounts = inst: [
     "+${pkgs.coreutils}/bin/mkdir -p ${layerTreeOf inst}/%i/view"
