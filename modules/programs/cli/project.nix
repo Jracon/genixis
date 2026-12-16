@@ -5,9 +5,10 @@
 
 {
   # the Go binary does the work; the cd stub of lib/project-cd.nix adds the
-  # one thing a child process cannot do: close and convert change the
-  # directory of the caller's shell. Scripts and agents that run the PATH
-  # executable get the same behavior minus the cd.
+  # one thing a child process cannot do: close, convert, and the ide build
+  # in the lone-pane case change the directory of the caller's shell.
+  # Scripts and agents that run the PATH executable get the same behavior
+  # minus the cd.
   programs.fish.functions.project = import ../../../lib/project-cd.nix "command project";
 
   home.packages = [

@@ -364,6 +364,61 @@ in
         done < <(find "${luaTree}" -name '*.lua')
       '';
 
+  # the parse gate of the evaluated lua of the wezterm config (issue 942):
+  # the lua of the module rides inside a nix indented string. The file
+  # holds nix-escaped bytes where the evaluated lua reads other bytes.
+  # Every other row reads the raw file. The copy test of the project tool
+  # pins substrings of the nix source. The luacheck and stylua rows cover
+  # the lua tree of the editor alone. A syntax error inside the embedded
+  # lua can leave every pinned substring intact. Such an error passed
+  # every automated check of the repository and surfaced only in the live
+  # GUI at reload.
+  # The check reads the evaluated extraConfig of the wezterm module from
+  # the darwin configuration. The darwin host loads the gui module set on
+  # every machine. Each NixOS host and each standalone home loads the set
+  # behind the machine-local read of lib/read-local.nix. The darwin tree
+  # is therefore the deterministic source.
+  # The materialized copy of the string carries the bytes that the GUI
+  # reads. The probe is the luajit loadfile call. It compiles the chunk
+  # and runs nothing, so the row gates the parse alone. The probe is not
+  # the parser that the GUI runs: the GUI process of wezterm embeds
+  # Lua 5.4, and luajit holds the 5.1 dialect. The binary of the wezterm
+  # package of nixpkgs carries the evidence: a byte scan answers Lua 5.4
+  # and no LuaJIT row. The grammar of the config sits in the core that
+  # the two dialects share. A construct of the 5.4 dialect that luajit
+  # rejects reddens the gate in the fail-safe direction. The gate then
+  # refuses a config that the GUI would run.
+  # The drift fixture proves the teeth, the pattern of the format rows.
+  # The fixture removes one closing bracket from a copy of the
+  # materialized lua. The bracket closes the long string separator of
+  # the pane script of the new-tab key. The probe must fail on the broken
+  # copy. That bracket is the last long-string closer of the file, so the
+  # broken copy ends inside an unfinished long string. The break changes
+  # no pinned substring of the copy test
+  wezterm-lua =
+    let
+      extraConfig =
+        self.darwinConfigurations.m2pro-mbp.config.home-manager.users.jademeskill.programs.wezterm.extraConfig;
+      luaConfig = pkgs.writeText "wezterm.lua" extraConfig;
+    in
+    check "wezterm-lua"
+      [
+        pkgs.gnused
+        pkgs.luajit
+      ]
+      ''
+        set -eu
+        if ! luajit -e "local chunk, err = loadfile([[${luaConfig}]]); if not chunk then error(err, 0) end"; then
+          echo "FAIL the evaluated lua of the wezterm config does not parse" >&2
+          exit 1
+        fi
+        sed -e 's/\[\[ -- \]\]/[[ -- ]/' ${luaConfig} >"$TMPDIR/broken.lua"
+        if luajit -e "local chunk, err = loadfile([[$TMPDIR/broken.lua]]); if not chunk then error(err, 0) end"; then
+          echo "FAIL self-test: the load probe passed a broken copy of the lua" >&2
+          exit 1
+        fi
+      '';
+
   # the documentation sweep of the gate: cited paths must resolve, the
   # files must be listed in AGENTS.md, every record file must sit in the
   # register index, and the two writing rules hold
