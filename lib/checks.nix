@@ -1384,8 +1384,10 @@ in
               sys.exit("the leg unit binds no leg state over the overlay view")
           # the view removal of ExecStopPost: the dispatcher removes the
           # layer directory as dev, and a stop that leaves the view
-          # mounted strands it on the host, because the prune of the next
-          # spawn dies on the busy mountpoint (issue 936)
+          # mounted strands it on the host, because the stale view
+          # survives the prune of the next spawn, which runs under
+          # ignore_errors, and the next start stacks its fresh overlay
+          # over the stale view until a person unmounts it (issue 936)
           if not any(
               line.startswith("ExecStopPost=")
               and "umount" in line

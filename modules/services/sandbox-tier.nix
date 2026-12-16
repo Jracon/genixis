@@ -488,8 +488,11 @@ let
   # carries no overlay. The stop line of ExecStopPost takes the view down when the
   # unit ends, because the dispatcher removes the layer directory as dev,
   # and a stop that leaves the view mounted strands it on the host: the
-  # prune of the next spawn dies on the busy mountpoint, the layer
-  # preparation fails, and the spawn of the branch after it fails. The "-"
+  # prune of the next spawn runs as rmtree under ignore_errors
+  # (runtime.py, prepare_leg_layer), so it cannot die on the busy
+  # mountpoint, the stale view survives it, and the mount line of the
+  # next start stacks the fresh overlay over the stale view, which stays
+  # on the host until a person unmounts it. The "-"
   # beside the "+" prefix keeps the stop green when the view already came
   # down. The daemon socket bind above resolves its source at unit setup,
   # through the root that the manager still sees, so it keeps the real
