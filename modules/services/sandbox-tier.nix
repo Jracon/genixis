@@ -259,8 +259,8 @@ let
   # (legOverlayMounts below). Those lines skip every bound of the unit
   # (systemd.service(5), Table 2). Every process that the bounds reach
   # runs as dev with no capability. The sitter, the session processes of
-  # the leg, and the agent stay inside that set. The empty capability set
-  # and the plain service filter hold them. The bounding set of the leg
+  # the leg, and the agent run under those bounds. The empty capability
+  # set and the plain service filter hold them. The bounding set of the leg
   # template carried CAP_SYS_ADMIN, and its syscall filter carried
   # @mount, for the mounts of the first shape (issue 827). Those lines
   # ran under the "!" prefix inside the namespaces of the unit, and no
