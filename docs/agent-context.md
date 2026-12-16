@@ -134,7 +134,7 @@ The https path changes no boundary. A push keeps ssh and its project rule, `git 
 4. It denies the delete of a comment, a merge of a pull request through gh, a merge into a trunk branch, a create verb or an edit that names a human-only label, a push that overwrites or removes branches, and a commit whose subject breaks a rule of the script of the working directory.
 5. A spawned session gets a deny for a compound command (a pipe, a chain, a loop, or a substitution), so it splits the command into one plain command for each shell call. A headless session turns every ask into a deny, so the session reports on its entity and stops. The settings of a spawn carry the marker, and a replan of an ide window restores it from the recorded session kind of the window (docs/project.md).
 6. Full verb tables and deep rules sit in the forgejo skill and its reference file.
-7. A hook allow skips the prompt in the manual and dontAsk permission modes. A deny rule still beats a hook allow, and a hook ask overrides an allow rule. Its probes ran through the nested print-mode session; the other permission modes are untested.
+7. A hook allow skips the prompt in the manual and dontAsk permission modes. A deny rule still beats a hook allow, and a hook ask overrides an allow rule. Its probes ran through the nested print-mode session. The other permission modes are untested.
 8. The merge check of the hook reads the pull request with tea under a 15-second timeout. When the read fails, for example at the timeout, the hook asks. The owner accepted this behavior on 2026-11-18 (issue 381). A failed read never becomes an allow. A session that a person watches gets the decision, and a headless leg reports on its entity and stops.
 9. The merge check reads the base branch of the pull request one time and trusts this answer. The merge command carries no base, so the forge merges into the base that the pull request holds at the merge. The base can change between the read and the merge, and the merge then lands on the new base. The owner accepted this window on 2026-11-18 (issue 381). The only allow form is a squash merge into a composition branch. The window is seconds wide, and the forge answers last on the default branch, where the agent login cannot merge.
 10. The policy home is `tea-wrapper.py` (modules/programs/cli/claude/): the verb tables of tea and gh, the ownership rule, and the trunk rules. The hook delegates each plain `tea`, `gh`, `git push`, or `git commit` command to the wrapper. The delegation runs the wrapper with the interpreter of the hook under a 60-second bound. A wrapper that crashes or times out leaves the hook with no answer, so the permission rules decide (Trust criterion 13e).
@@ -167,15 +167,15 @@ The table maps each command form that this repository names for agent work to th
 | `python3 modules/services/dispatcher/sandbox-probe.py` | project rule | dispatcher/README.md, docs/services.md |
 | `python3 -m py_compile <python file>` | user rule | AGENTS.md, issue 806 |
 | `claude -p --settings .scratch/<file>` | project rule | AGENTS.md |
-| `claude --bg <prompt>` (nested background probe) | no rule; a windowed leg runs it through a person-answered prompt, and a headless leg gets a denial (issue 601, issue 604, issue 614) | docs/agent-context.md item 6 |
+| `claude --bg <prompt>` (nested background probe) | no rule. A windowed leg runs it through a person-answered prompt, and a headless leg gets a denial (issue 601, issue 604, issue 614) | docs/agent-context.md item 6 |
 | `git push -u origin ai/<branch>` | project rule | factory skill |
 | `git push <args>` | deny rules of the user layer close `--force` at the full word, `--mirror` from `--m`, and `--no-verify` from `--no-veri`, above the project allow of the publish form | issue 807, issue 873 |
 | `git rm <paths>` | project rule | AGENTS.md |
-| `printenv <name>` | project rule | no source names it for agent work; issue 509 keeps the rule as an orientation command of legs |
+| `printenv <name>` | project rule | no source names it for agent work. Issue 509 keeps the rule as an orientation command of legs |
 | `printenv CARGO_HOME` | user rule | AGENTS.md, issue 803 |
 | `tea pulls create --repo jracon/genixis --description-file .scratch/<file>` | project rule, hook allow | factory skill, forgejo skill |
 | `rg <pattern> <path>` | user rule | search skill |
-| `fd <pattern> <path>` | user rule; deny rules close the exec flags | search skill |
+| `fd <pattern> <path>` | user rule. Deny rules close the exec flags | search skill |
 | `qmd update`, `qmd embed` | user rule, bare form only | search skill |
 | `qmd search`, `qmd query`, `qmd vsearch`, `qmd get`, `qmd multi-get`, `qmd status`, `qmd doctor`, `qmd collection list`, `qmd trust list`, `qmd --help` | user rule | search skill |
 | `semble search <query>`, `semble find-related <file> <line>` | user rule | search skill |
@@ -187,13 +187,13 @@ The table maps each command form that this repository names for agent work to th
 | `git add`, `git commit`, `git pull --ff-only` | user rule | factory skill |
 | `git commit -m <subject>` | user rule, and the hook answers beside it in a working directory that holds the subject script: a deny before the commit when the subject breaks a rule, an allow when it passes (issue 659) | forgejo skill |
 | `git commit <args>` | deny rules close the hook-bypass flag `--no-verify` from `--no-veri` and the short form `-n` as one token in the mid and the lead position. The final position rides issue 976, and a bundled short flag rides the accepted residue of the bundle record (issue 881) | issue 807, issue 873, issue 881, issue 976 |
-| `git reset --soft <commit>` | user rule; deny rules close the `--hard` forms from each spelling that git resolves, starting at `--h` | AGENTS.md, issue 806, issue 807, issue 873 |
-| `git switch <branch>` | user rule; deny rules close `--discard-changes` with its `-f` and `--force` spellings, `-C` and `--force-create`, and `--orphan`, from each spelling that git resolves | issue 807, issue 870, issue 873 |
-| `git mv <source> <destination>` | user rule; deny rules close `-f` and `--force` from each spelling that git resolves | issue 870 |
-| `git diff <args>` | user rule; deny rules close the write flag `--output`, which meets no abbreviation on the diff parser | factory skill, issue 870 |
-| `git difftool <args>` | user rule through the `git diff*` prefix; deny rules close the exec flags `--extcmd` and `-x` | issue 870 |
+| `git reset --soft <commit>` | user rule. Deny rules close the `--hard` forms from each spelling that git resolves, starting at `--h` | AGENTS.md, issue 806, issue 807, issue 873 |
+| `git switch <branch>` | user rule. Deny rules close `--discard-changes` with its `-f` and `--force` spellings, `-C` and `--force-create`, and `--orphan`, from each spelling that git resolves | issue 807, issue 870, issue 873 |
+| `git mv <source> <destination>` | user rule. Deny rules close `-f` and `--force` from each spelling that git resolves | issue 870 |
+| `git diff <args>` | user rule. Deny rules close the write flag `--output`, which meets no abbreviation on the diff parser | factory skill, issue 870 |
+| `git difftool <args>` | user rule through the `git diff*` prefix. Deny rules close the exec flags `--extcmd` and `-x` | issue 870 |
 | `git merge --no-ff origin/main -m <subject>` | user rule | factory skill |
-| `git merge origin/main` | no rule; the catch-up merge runs in the `--no-ff` shape that the user layer allows (issue 544) | factory skill |
+| `git merge origin/main` | no rule. The catch-up merge runs in the `--no-ff` shape that the user layer allows (issue 544) | factory skill |
 | `git config branch.<name>.projectBase` | user rule | AGENTS.md |
 | `git config --get-all forge.humanLabels` | user rule, through `git config --get*` | AGENTS.md |
 | `tea issues`, `tea issues <n> --comments` | hook allow | factory skill, forgejo skill |
@@ -205,15 +205,15 @@ The table maps each command form that this repository names for agent work to th
 | `tea comments add <n> "<body>" --repo jracon/genixis` | hook allow, cross-instance exception | factory skill, forgejo skill |
 | `tea issues create --description-file .scratch/<file>` | hook allow, in the working repository | factory skill |
 | `tea issues create --repo jracon/genixis --description-file .scratch/<file>` | user rule, hook allow | factory skill |
-| `tea-wrapper tea <command>`, `tea-wrapper --dry-run tea <command>` | no rule; the wrapper serves the owner at a terminal, and the hook asks about it in a session (issue 556) | docs/runbook.md, forgejo skill |
-| `tea-wrapper check-permissions -- <command>` | no rule; the hook is the one caller, through its delegation (issue 556) | forgejo skill, reference.md of the skill |
+| `tea-wrapper tea <command>`, `tea-wrapper --dry-run tea <command>` | no rule. The wrapper serves the owner at a terminal, and the hook asks about it in a session (issue 556) | docs/runbook.md, forgejo skill |
+| `tea-wrapper check-permissions -- <command>` | no rule. The hook is the one caller, through its delegation (issue 556) | forgejo skill, reference.md of the skill |
 | read verbs of `gh` | hook allow, user rule | forgejo skill |
-| `qmd trust` | no rule in any layer; the bare command approves the checked-in config of the current tree, and the approval stays with the owner of the host (issue 540) | search skill |
-| `nix repl .#…` | deny rule of the user layer; the AGENTS.md block that names it serves a person at a terminal | AGENTS.md |
-| `nix flake update` | no rule; the update workflow runs it (docs/ci.md) | AGENTS.md |
-| `nixos-rebuild`, `darwin-rebuild`, `home-manager switch`, `rebuild`, `rehome` | no rule; the TOOLS section of AGENTS.md forbids a rebuild by an agent | AGENTS.md |
-| destructive and TUI verbs of `hunk session` | no rule; each call stops at a prompt (issue 510) | AGENTS.md |
-| entity edits of `tea`: `close`, `reopen`, `edit`, `labels update`, `labels delete`, each merge | hook asks; a headless session gets a deny | forgejo skill |
+| `qmd trust` | no rule in any layer. The bare command approves the checked-in config of the current tree, and the approval stays with the owner of the host (issue 540) | search skill |
+| `nix repl .#…` | deny rule of the user layer. The AGENTS.md block that names it serves a person at a terminal | AGENTS.md |
+| `nix flake update` | no rule. The update workflow runs it (docs/ci.md) | AGENTS.md |
+| `nixos-rebuild`, `darwin-rebuild`, `home-manager switch`, `rebuild`, `rehome` | no rule. The TOOLS section of AGENTS.md forbids a rebuild by an agent | AGENTS.md |
+| destructive and TUI verbs of `hunk session` | no rule. Each call stops at a prompt (issue 510) | AGENTS.md |
+| entity edits of `tea`: `close`, `reopen`, `edit`, `labels update`, `labels delete`, each merge | hook asks. A headless session gets a deny | forgejo skill |
 
 ## Trust Criteria
 
