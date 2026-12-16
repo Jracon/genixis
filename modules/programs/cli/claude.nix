@@ -137,34 +137,43 @@ let
 
         "Bash(gh pr merge*)"
         "Bash(git -C *)"
-        "Bash(git commit * --no-verify*)"
+        "Bash(git commit * --no-veri*)"
         "Bash(git commit * -n *)"
-        "Bash(git commit --no-verify*)"
+        "Bash(git commit --no-veri*)"
         "Bash(git commit -n *)"
         "Bash(git push * --force*)"
-        "Bash(git push * --mirror*)"
-        "Bash(git push * --no-verify*)"
+        "Bash(git push * --m*)"
+        "Bash(git push * --no-veri*)"
         "Bash(git push * -f*)"
         "Bash(git push --force*)"
-        "Bash(git push --mirror*)"
-        "Bash(git push --no-verify*)"
+        "Bash(git push --m*)"
+        "Bash(git push --no-veri*)"
         "Bash(git push -f*)"
-        # these flags change what an allowed git command does (issues 807 and 870):
-        # --hard behind the soft reset prefix runs a hard reset, because git reads
-        # the reset type from the last mode flag of the line. --discard-changes
-        # behind the switch prefix throws the local changes away, and its aliases
-        # -f and --force reach the same mode. -C and --force-create reset an
-        # existing branch to its start point. --orphan removes the tracked files
-        # of the worktree. -f behind git mv replaces the target file. --output
-        # behind git diff writes a file. --extcmd and -x behind git difftool run a
-        # named command. Git resolves each unique prefix of a long option on its
-        # parse-options commands, and a probe ran the hard reset through --h
-        # alone, so each long-flag rule starts at the shortest prefix that git
-        # resolves: --h, --di, --force, --or, and --f of git mv (issue 873). The
-        # diff and difftool parsers resolve no abbreviation, so their rules name
-        # the full flag. The rules match the command text, so a deny can also
-        # stop an argument that carries the guarded prefix. A bundled short flag
-        # such as -qf escapes the token shape (issue 881).
+        # these flags change what an allowed git command does (issues 807, 870,
+        # and 873). --hard behind the soft reset prefix runs a hard reset,
+        # because git reads the reset type from the last mode flag of the line.
+        # --discard-changes behind the switch prefix throws the local changes
+        # away, and its aliases -f and --force reach the same mode. -C and
+        # --force-create reset an existing branch to its start point. --orphan
+        # removes the tracked files of the worktree. -f behind git mv replaces
+        # the target file. --output behind git diff writes a file. --extcmd and
+        # -x behind git difftool run a named command. --no-verify behind the
+        # commit and push prefixes skips the hooks, and --mirror behind the push
+        # prefix force-updates and deletes remote refs. Git resolves each unique
+        # prefix of a long option on its parse-options commands. Probes ran the
+        # hard reset through --h, the mirror through --m, and the verify skip
+        # through --no-veri. Each long-flag rule starts at the shortest prefix
+        # that git resolves. The prefixes are --h, --di, --force, --or, --f
+        # of git mv, --no-veri of git commit and git push, and --m of git push
+        # (issues 871 and 873).
+        # Each shorter spelling stays ambiguous, so git rejects it.
+        # The force rule of git push names the full word, because the lease and
+        # includes variants keep each shorter spelling ambiguous. The diff and
+        # difftool parsers resolve no abbreviation, so their rules name the full
+        # flag. The rules match the command text, so a deny can also stop an
+        # argument that carries the guarded prefix. A bundled short flag such as
+        # -qf escapes the token shape: docs/agent-context.md records the
+        # accepted residue with its review trigger (issue 881).
         "Bash(git diff * --output*)"
         "Bash(git diff --output*)"
         "Bash(git difftool * --extcmd*)"
