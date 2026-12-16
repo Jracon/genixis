@@ -72,7 +72,7 @@ The check of a restore reads the data as available and well-formed (docs/backups
 
 ## Place a New Key Half
 
-A key swap of the two channels ends with the placement of each new private half on each machine of its channel. The identity paths of the two channels live in docs/secrets.md. A wrong half stops the activation of every secret of its machine (Security Law item 5, docs/secrets.md). Verify each half before the rebuild.
+A key swap of the two channels ends with the placement of each new private half on each machine of its channel. The identity paths of the two channels live in docs/secrets.md. A wrong host half stops the activation of every secret of the host (the incident record on issue 962). A wrong user half fails every secret of its user and stops the whole home (Security Law item 5, docs/secrets.md). Verify each half before the rebuild.
 
 Put no copy of a private half on another machine. No host key decrypts the secrets of another host, and the copy leaves a stray half on that machine (Security Law item 2, docs/secrets.md).
 
