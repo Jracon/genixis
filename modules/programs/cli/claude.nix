@@ -150,7 +150,7 @@ let
         "Bash(git push --no-veri*)"
         "Bash(git push -f*)"
         # these flags change what an allowed git command does (issues 807, 870,
-        # and 873): --hard behind the soft reset prefix runs a hard reset,
+        # and 873). --hard behind the soft reset prefix runs a hard reset,
         # because git reads the reset type from the last mode flag of the line.
         # --discard-changes behind the switch prefix throws the local changes
         # away, and its aliases -f and --force reach the same mode. -C and
@@ -163,8 +163,9 @@ let
         # prefix of a long option on its parse-options commands. Probes ran the
         # hard reset through --h, the mirror through --m, and the verify skip
         # through --no-veri. Each long-flag rule starts at the shortest prefix
-        # that git resolves: --h, --di, --force, --or, --f of git mv, --no-veri
-        # of git commit and git push, and --m of git push (issues 871 and 873).
+        # that git resolves. The prefixes are --h, --di, --force, --or, --f
+        # of git mv, --no-veri of git commit and git push, and --m of git push
+        # (issues 871 and 873).
         # Each shorter spelling stays ambiguous, so git rejects it.
         # The force rule of git push names the full word, because the lease and
         # includes variants keep each shorter spelling ambiguous. The diff and
