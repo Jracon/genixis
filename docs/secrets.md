@@ -9,6 +9,8 @@ This repository holds two key channels, and no key crosses them:
 1. System channel. Each host that consumes a system secret holds one host key, and the key decrypts only the secrets of that host. Its identity is `/root/.ssh/genixis_host` on Linux and `/Users/<primary user>/.ssh/genixis_host` on Darwin, set by common/agenix.nix. A host that declares no system secret holds no host key, so the file need not exist there.
 2. User channel. User key `~/.ssh/genixis_user` is the only key a Home Manager layer reads, set by ssh.nix of modules/programs/cli. It decrypts the two user secrets, so both name every user key.
 
+Each key of the two channels is a native age key pair of the post-quantum hybrid type ML-KEM-768 + X25519. A public half carries the age1pq1 prefix. For each encrypted file, age-inspect names the recipient type mlkem768x25519. The repository holds no ssh-ed25519 recipient. age warns on each use of a legacy key of that type, and a future version of age blocks encryption with it (https://age-encryption.org/pq-warning).
+
 ## Rules File and Inventory
 
 One rules file, agenix-rules.nix, maps each encrypted file to its recipients:

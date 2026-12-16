@@ -28,8 +28,9 @@ extend-ignore-re = [
 [files]
 ignore-hidden = false
 # the files that carry no prose: flake.lock holds hashes, the .age files hold
-# encrypted bytes, and .git holds the object store of a hand run
-extend-exclude = [".git", "flake.lock", "*.age"]
+# encrypted bytes, the .pub files hold key material, and .git holds the object
+# store of a hand run
+extend-exclude = [".git", "flake.lock", "*.age", "*.pub"]
 
 # each exception names its cause in one line
 [default.extend-words]
