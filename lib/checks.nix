@@ -169,11 +169,17 @@ in
   # level and the python version pinned in lib/pyrightconfig.json, the
   # pattern of lib/statix.toml. The level is standard, the ruling of
   # the owner on issue 676, and the checker answers zero errors on
-  # the corpus (issue 711). The devShell and
+  # the corpus (issue 711). The dispatcher modules import each other
+  # by bare names, so the extraPaths key of the config names their
+  # import root, and a run outside their directory resolves them from
+  # that root (issue 706). The project flag names the config inside
+  # the flake source, so the gate and a checkout run of the check
+  # command resolve the sibling imports the same way, with no part of
+  # the answer resting on the store layout. The devShell and
   # the nvim language server carry the same checker, so the editor
   # and the gate use one tool and a finding shows in both
   basedpyright = check "basedpyright" [ pkgs.basedpyright ] ''
-    basedpyright --project ${./pyrightconfig.json} \
+    basedpyright --project ${self}/lib/pyrightconfig.json \
       ${self}/modules/programs/cli/claude \
       ${self}/modules/services/dispatcher
   '';
