@@ -978,19 +978,19 @@ the only place that can give the leg the machine gate (issue #96):
    unit — and the per-spawn argv and env ride the request file of the leg
    state, which the ExecStart of the template execs
    (modules/services/dispatcher/leg-run.py). The overlay tier (issues 827
-   and 936) bounds the writes of the leg itself: `+`-prefixed
+   and 936) bounds the writes of the leg itself. `+`-prefixed
    `ExecStartPre` lines mount one copy-on-write layer at the view path of
-   the per-leg layer directory before the request executor runs, because
-   the manager of systemd 262 builds one fresh mount namespace for every
-   process it forks for a unit, so no mount of a control command reaches
-   the main processes and no session ever saw the `!`-prefixed mount
-   lines of the first shape (issue 936); the view entry of `BindPaths`
-   binds the overlaid tree over the project root of every process of the
-   unit, the state entry binds the real leg state over the view path, and
-   an `ExecStopPost` line takes the view down at the stop, so every write
-   of the session lands in the per-leg layer directory below
-   `~/.leg-overlay` and the host discards the layer at the teardown of
-   the leg, and the push through the reviewed pull request stays the only
+   the per-leg layer directory before the request executor runs. The
+   manager of systemd 262 builds one fresh mount namespace for every
+   process it forks for a unit. No mount of a control command reaches the
+   main processes, and no session ever saw the `!`-prefixed mount lines
+   of the first shape (issue 936). The view entry of `BindPaths` binds
+   the overlaid tree over the project root of every process of the unit.
+   The state entry binds the real leg state over the view path, and an
+   `ExecStopPost` line takes the view down at the stop. Every write of
+   the session lands in the per-leg layer directory below
+   `~/.leg-overlay`. The host discards the layer at the teardown of the
+   leg. The push through the reviewed pull request stays the only
    route through which work of a leg survives. The
    first `ExecStartPre` line is the start sitter of issue 893: the cgroup
    of a unit with the cgroup exit type empties between the exit of the
@@ -1010,26 +1010,25 @@ the only place that can give the leg the machine gate (issue #96):
    them, because the whole-tree bind carried every cache of every leg into
    every unit, so one leg wrote the shared cache of every other leg
    (issue 867). The
-   per-leg state of the branch stays outside the layer: the state entry
-   of `BindPaths` binds the real state directory over the view path,
-   because the dispatcher and the leg share the
+   per-leg state of the branch stays outside the layer. The state entry
+   of `BindPaths` binds the real state directory over the view path.
+   The dispatcher and the leg share the
    request file, the spawn streams, the config directory with the
    transcripts, and the agent socket. The dispatcher prepares a fresh
-   layer after the pre-spawn stop of each spawn, and the fresh layer
-   holds empty upper, work, and view directories. The view directory
-   must exist before the unit starts, because the first control fork of
-   the unit is the start sitter, its namespace setup chases every bind
-   source through the root that the manager still sees, and a missing
-   view source kills the fork with status 226/NAMESPACE, the failure
-   class of the incident of 2026-12-11 (issue 975); the plus-prefixed
-   mkdir line of the template runs after the sitter, so it guards the
-   path and builds it only as the second builder. The dispatcher
-   reconciles the shared
-   tree of the branch before the layer mounts — the worktree of the branch
-   in the shared tree goes, and the local branch ref follows the origin
-   ref — removes the layer at the teardown of the leg, and keeps the layer
-   of a failed spawn until the next spawn prunes it (runtime.py;
-   docs/adr/overlay-tier-per-leg.md). The bound of the leg cuts the
+   layer after the pre-spawn stop of each spawn. The fresh layer holds
+   empty upper, work, and view directories. The view directory must
+   exist before the unit starts. The first control fork of the unit is
+   the start sitter. Its namespace setup chases every bind source
+   through the root that the manager still sees. A missing view source
+   kills the fork with status 226/NAMESPACE. That failure class struck
+   the host on 2026-12-11, and issue 975 records the class. The
+   plus-prefixed mkdir line of the template runs after the sitter, so it
+   guards the path as the second builder. The dispatcher reconciles the
+   shared tree of the branch before the layer mounts. The worktree of
+   the branch in the shared tree goes, and the local branch ref follows
+   the origin ref. The dispatcher removes the layer at the teardown of
+   the leg. It keeps the layer of a failed spawn until the next spawn
+   prunes it (runtime.py, docs/adr/overlay-tier-per-leg.md). The bound of the leg cuts the
    ssh route of the leg itself, because no private file of `~/.ssh` is
    visible inside the unit: the git transport runs through an ssh agent
    that the dispatcher starts with the push key alone in its own leg-agent
