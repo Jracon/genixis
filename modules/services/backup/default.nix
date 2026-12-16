@@ -32,6 +32,11 @@ let
     name = "dispatcher-state${memberSuffix inst}";
     path = "/home/dev/.local/state/dispatcher${memberSuffix inst}";
   }) instances)
+  # The memory member derives from no instance list. The user
+  # instructions layer rules each project-local memory empty, so no
+  # later instance adds a memory member. The set holds the one
+  # genixis tree as the safety net of the owner
+  # (docs/adr/no-per-instance-memory-members.md).
   ++ [
     {
       name = "memory";
