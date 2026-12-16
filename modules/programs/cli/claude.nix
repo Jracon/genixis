@@ -165,7 +165,7 @@ let
         # skip through --no-veri, so each long-flag rule starts at the shortest
         # prefix that git resolves: --h, --di, --force, --or, --f of git mv,
         # --no-veri of git commit and git push, and --m of git push (issues 871
-        # and 873); each shorter spelling stays ambiguous, so git rejects it.
+        # and 873). Each shorter spelling stays ambiguous, so git rejects it.
         # The force rule of git push names the full word, because the lease and
         # includes variants keep each shorter spelling ambiguous. The diff and
         # difftool parsers resolve no abbreviation, so their rules name the full
