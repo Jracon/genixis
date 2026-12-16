@@ -70,6 +70,18 @@ The check of a restore reads the data as available and well-formed (docs/backups
 5. Commit the encrypted file and the rule in one commit. Each named host decrypts it on its next rebuild.
 6. Check the plaintext before you commit: agenix verifies the recipients, not the content, so an empty plaintext passes (the audit record on issue 218, part 2, entry 19).
 
+## Place a New Key Half
+
+A key swap of the two channels ends with the placement of each new private half on each machine of its channel. The identity paths of the two channels live in docs/secrets.md. A wrong host half stops the activation of every secret of the host (the incident record on issue 962). A wrong user half fails every secret of its user and stops the whole home (Security Law item 5, docs/secrets.md). Verify each half before the rebuild.
+
+Put no copy of a private half on another machine. No host key decrypts the secrets of another host, and the copy leaves a stray half on that machine (Security Law item 2, docs/secrets.md).
+
+1. Confirm the incoming file before any rename: run `age-keygen -y` on its path. The command prints the recipient of a private half. It fails on a file that holds a public half and on a missing file. Stop at the failure: the incoming file carries no private half, and its rename destroys the half that still decrypts.
+2. Rename the incoming file over the live identity path of the machine. The host channel path is `/root/.ssh/genixis_host` on Linux and `/Users/<primary user>/.ssh/genixis_host` on Darwin. The user channel path is `~/.ssh/genixis_user` of each user.
+3. Derive the public half of the placed file with `age-keygen -y` on the identity path. Compare the printed recipient with the committed pub file of the key. The pub file is `.ssh/agenix/hosts/<host>.pub` for a host half and `.ssh/agenix/users/<user>.pub` for a user half. From a checkout, run the comparison of a host half with one command: `diff (ssh root@media age-keygen -y /root/.ssh/genixis_host | psub) .ssh/agenix/hosts/media.pub`. The comparison of a user half runs at the terminal of that user: `diff (age-keygen -y ~/.ssh/genixis_user | psub) .ssh/agenix/users/dev.pub`. A derivation that fails or a diff that reports a difference names a wrong half. Recover the correct half, place it again, and repeat this step.
+4. Rescue the plaintext of the secrets from `/run` before any further rebuild attempt. After a failed rebuild, the plaintext sits in the earlier generation directories: `/run/agenix.d` of the host and `/run/user/<uid>/agenix.d` of a home on Linux (docs/secrets.md). Each activation can remove the earlier generation directories, and a later rescue finds no plaintext (the incident record on issue 962).
+5. Rebuild the machine (section Rebuild a Machine). A machine that holds its correct half decrypts every secret of its inventory, and its rebuild prints no age warning.
+
 ## Onboard a Machine to the Forge
 
 1. Create one scoped token of the claude-bot login for the machine, and one push key. Token scopes are user read, repository write, and issue write, because the hook reads the login with tea whoami. A wider role is never the answer (least privilege per identity, docs/agent-context.md). These scopes rest on the record of the old docs tree and on the forge; no code of this repository states them.
