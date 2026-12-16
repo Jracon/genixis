@@ -171,7 +171,8 @@ let
         # difftool parsers resolve no abbreviation, so their rules name the full
         # flag. The rules match the command text, so a deny can also stop an
         # argument that carries the guarded prefix. A bundled short flag such as
-        # -qf escapes the token shape (issue 881).
+        # -qf escapes the token shape: docs/agent-context.md records the
+        # accepted residue with its review trigger (issue 881).
         "Bash(git diff * --output*)"
         "Bash(git diff --output*)"
         "Bash(git difftool * --extcmd*)"
