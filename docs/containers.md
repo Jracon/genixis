@@ -33,7 +33,6 @@ Groups and their services:
 | media-managers | kapowarr, kapowarr-manga | 5656, 5657 | Comic grabbers, one database each. |
 | media-servers | pool | none | Not a container. ZFS pool `media` that backs the media tree, with autoScrub and a default hostId that the host overrides. |
 | media-servers | jellyfin | 8096, 8920, UDP 1900, 7359 | Media server. It runs with host networking and the render device. A daily timer runs media-playlist-generator from the nix store as uid 1000. The trust ruling sits in Service Quirks item 10. |
-| media-servers | gamevault | 1337 | Game server with its own postgres on `gamevault-network`. |
 | media-servers | romm | 9999 | Game library with mariadb and redis on `romm-network`. |
 | media-servers | navidrome | 4533 | Music server. |
 | media-servers | audiobookshelf | 13378 | Audiobook server. |

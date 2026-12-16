@@ -49,12 +49,6 @@ in
       [
         "media"
       ];
-  "modules/virtualisation/oci-containers/media-servers/gamevault/backend_environment.age".publicKeys =
-    hostKeys
-      [ "media" ];
-  "modules/virtualisation/oci-containers/media-servers/gamevault/db_environment.age".publicKeys =
-    hostKeys
-      [ "media" ];
   "modules/virtualisation/oci-containers/media-servers/romm/db_environment.age".publicKeys =
     hostKeys
       [ "media" ];
