@@ -48,7 +48,7 @@ Groups and their services:
 | mealie | mealie | 9925 | Recipe manager. |
 | continuwuity | continuwuity | 8008 | Chat server, server name jracon.xyz. |
 | agentsview | agentsview | 8790 | Session monitor. It reads the claude projects directory read-only. |
-| actual | actual | 5006 | Budget server. It runs with no secret and no external sync: the owner enters the data by hand, and the data stays on the host. |
+| actualbudget | actualbudget | 5006 | Budget server. It runs with no secret and no external sync: the owner enters the data by hand, and the data stays on the host. |
 | top level | languagetool | 8010 | Grammar server. Its activation script downloads the ngram data. |
 
 ## Reverse Proxy
