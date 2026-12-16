@@ -48,6 +48,41 @@ launchctl kickstart -k gui/$(id -u)/org.nix-community.home.activate-agenix
 
 The module sets each decrypted file to mode 0400, so only the owner reads it. The directory that holds the decrypted files has mode 0751, so no other user lists it.
 
+## Structure View of the Secrets Topology
+
+This section is the structure view of the secrets topology, under the criterion of docs/design.md (Layering and Trust, item 4). It states what runs when, and what relies on what else. Each claim names the file that backs it. A change that adds, removes, or re-routes an event or a dependency updates this view in the same pull request.
+
+### What runs when
+
+The owner runs the encrypt path, and docs/runbook.md holds its steps. A new recipient puts its public half under `.ssh/agenix/` first and its entry in the rules file second. The command `agenix -e` writes the encrypted file last. Inside an ide window, the fish wrapper of agenix opens the secret in the editor pane and blocks until the buffer closes (modules/programs/cli/fish.nix, functions.agenix).
+
+The system channel runs on the two NixOS server hosts. The server roles load common/agenix.nix beside the agenix NixOS module (flake.nix, serverRoleModules). common/agenix.nix sets the host key of the platform as the identity path and puts the agenix CLI into the system packages (common/agenix.nix, age.identityPaths). The module decrypts each declared secret in the activation scripts of the system (agenix.nixosModules.default, system.activationScripts.agenixInstall). Each decryption lands in a new generation under `/run/agenix.d`, and the symlink `/run/agenix` points at the live generation (agenix.nixosModules.default, age.secretsDir). The desktop role loads no agenix module, so the desktop host holds no host key (flake.nix, desktopConfiguration). No secret of the inventory names the Darwin host, so its system channel decrypts nothing (agenix-rules.nix).
+
+The user channel runs in every home of every platform. The home module list of the flake loads the Home Manager module of agenix for each home (flake.nix, homeModules). ssh.nix names the user key as the only identity of the channel (modules/programs/cli/ssh.nix, age.identityPaths). The plan zai turns on exactly when the encrypted token file sits in the tree (modules/programs/cli/claude.nix, age.secrets.zai_token).
+
+Each activation of a home decrypts the user secrets. On Linux, the decryption builds a new generation under `/run/user/<uid>/agenix.d` and points `/run/user/<uid>/agenix` at it (modules/services/sandbox-tier.nix, planToken). On Darwin, the launchd agent `activate-agenix` carries the decryption, and the section Agenix on Darwin states when it runs.
+
+Each consumer reads the decrypted file through the path attribute of its age.secrets entry:
+
+1. `programs.ssh` includes the decrypted ssh_config, and SSH Layer Rules item 1 states the rule (modules/programs/cli/ssh.nix, includes).
+2. The dispatcher receivers read the webhook secret through the environment of their units, which run as user services of dev (modules/services/dispatcher/dispatcher.nix, DISPATCHER_WEBHOOK_SECRET_FILE).
+3. Each container module reads its environment file or its config file, for example the caddy environment (modules/virtualisation/oci-containers/caddy/caddy.nix).
+4. The tailscale server reads the client secret as its auth key file (modules/services/tailscale/server.nix, authKeyFile).
+5. The sandbox tier binds the plan token alone, read-only, into each leg unit (modules/services/sandbox-tier.nix, planToken).
+
+### What relies on what else
+
+The rules file is the one map from each encrypted file to its recipients, and the section Rules File and Inventory above states it. The wiring around it:
+
+| Part | What it holds | Consumers |
+| --- | --- | --- |
+| `agenix-rules.nix` | the recipients of each encrypted file | the agenix CLI on the encrypt path |
+| `.ssh/agenix/` | the public halves of the two channels | `agenix-rules.nix`, through readKey |
+| `common/agenix.nix` | the host key path of each platform, the agenix CLI package | the agenix modules of NixOS and Darwin (flake.nix, serverRoleModules and darwinConfiguration) |
+| `modules/programs/cli/ssh.nix` | the user key path, the ssh_config secret | the Home Manager module of agenix, `programs.ssh` |
+| `modules/programs/cli/claude.nix` | the zai_token secret and its bind to the plans | the plan of each session, the sandbox tier |
+| `modules/programs/darwin/default.nix` | the Darwin secrets directories, the KeepAlive override | the launchd agent `activate-agenix` |
+
 ## Security Law
 
 Security Law of this topic, at its application (docs/design.md holds the map):
