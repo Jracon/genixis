@@ -2208,6 +2208,11 @@ in
               );
         }
       ) instances)
+      # the memory member derives from no instance list. the user
+      # instructions layer rules each project-local memory empty, so
+      # no later instance adds one. the set holds the one genixis
+      # tree as the safety net of the owner
+      # (docs/adr/no-per-instance-memory-members.md)
       ++ [
         {
           name = "memory";
