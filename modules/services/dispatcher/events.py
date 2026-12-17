@@ -65,6 +65,10 @@ RESEARCH_BRANCH = RESEARCH_PREFIX + "{n}"
 # (issue #525): the dispatcher sets it when a wake bound trips, and the
 # human act that resets the bound removes it
 NEEDS_OWNER_LABEL = os.environ.get("DISPATCHER_NEEDS_OWNER_LABEL", "needs-owner")
+# the color of a label that the dispatcher creates (issue #977): the status
+# family of the forge carries this green, and a created label takes it too,
+# so one label set keeps one look
+LABEL_COLOR = "70c24a"
 # the status family of the loop (issue 631): the rough status starts a
 # refinement leg on any issue content, the ready status runs the readiness
 # gate and the command-comment path, the ask status names a wait for a human
@@ -862,9 +866,68 @@ def label_write(entity: int, flag: str, label: str) -> bool:
     return True
 
 
+def label_create(label: str) -> bool:
+    """Create one label on the forge (issue #977). The label set of the
+    forge is state that a hand-run setup can miss, and a park write onto a
+    missing label fails, so the park path creates the label before its
+    retry. A create of a label that exists fails, and a create of a new
+    label can fail like every forge write: the caller decides on its
+    retry, never on this answer alone.
+    """
+    try:
+        result = subprocess.run(
+            [
+                TEA,
+                "labels",
+                "create",
+                "--name",
+                label,
+                "--color",
+                LABEL_COLOR,
+                "--repo",
+                REPO,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("label create of %s failed: %s", label, err)
+        return False
+    if result.returncode != 0:
+        log.warning(
+            "label create of %s answered %s: %s",
+            label,
+            result.returncode,
+            (result.stderr or "").strip()[:200],
+        )
+        return False
+    return True
+
+
 def set_needs_owner(entity: int) -> None:
-    """Write the needs-owner label, the park of a decision that only the owner takes."""
-    label_write(entity, "--add-labels", NEEDS_OWNER_LABEL)
+    """Write the needs-owner label, the park of a decision that only the
+    owner takes. The write is checked (issue #977): the label set of the
+    forge once missed the label, the write failed with no trace, and the
+    prose route of the person then found no mark, so a thread showed a
+    stop that the board could not carry. A failed write creates the label
+    and tries the write once more. A second failure posts one trace
+    comment on the entity, so the stop stays visible beside the escalation
+    comment, which names the restart command that needs no mark.
+    """
+    if label_write(entity, "--add-labels", NEEDS_OWNER_LABEL):
+        return
+    label_create(NEEDS_OWNER_LABEL)
+    if label_write(entity, "--add-labels", NEEDS_OWNER_LABEL):
+        return
+    body = (
+        f"dispatcher: the mark {NEEDS_OWNER_LABEL} did not land on entity "
+        f"{entity}: the label write of the forge failed twice. The thread "
+        f"stays stopped. To start the next leg of this thread, write "
+        f"{COMMAND_PREFIX} as a comment on this entity."
+    )
+    log.error("the needs-owner mark did not land on entity %s", entity)
+    post_comment(entity, body)
 
 
 def clear_needs_owner(entity: int) -> None:
@@ -1256,7 +1319,9 @@ def report_breed_bound(entity: int) -> None:
     body = (
         f"dispatcher: the agent-chained starts of entity {entity} passed their "
         f"bound of {BREED_LIMIT} transitions without a human act, so no further "
-        "leg starts on its own. jracon: this needs your decision."
+        f"leg starts on its own. jracon: this needs your decision. To start "
+        f"the next leg of this thread, write {COMMAND_PREFIX} as a comment on "
+        "this entity."
     )
     log.error("agent-chained starts past the bound: %s", body)
     post_comment(entity, body)

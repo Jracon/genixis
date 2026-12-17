@@ -453,7 +453,8 @@ def report_wake_bound(waker: int, target: int) -> None:
     body = (
         f"dispatcher: the wake from entity {waker} to entity {target} passed its "
         f"bound of {WAKE_LIMIT} agent wakes without a human act, so no further leg "
-        "starts on its own. jracon: this needs your decision."
+        f"starts on its own. jracon: this needs your decision. To start the next "
+        f"leg of this thread, write {COMMAND_PREFIX} as a comment on this entity."
     )
     log.error("wake past the bound: %s", body)
     post_comment(waker, body)
@@ -479,6 +480,7 @@ def report_no_wake(entity: int, reason: str) -> None:
 # of the module body would read a partially initialized sibling
 from events import (  # noqa: E402
     AI_PREFIX,
+    COMMAND_PREFIX,
     REVIEWER_PREFIX,
     breedgate,
     clear_needs_owner,

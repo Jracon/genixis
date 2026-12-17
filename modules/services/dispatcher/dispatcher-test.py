@@ -114,6 +114,19 @@ elif argv[0] == "pulls":
     print(json.dumps(scenario["pulls"][argv[1]]))
 elif argv[0] == "issues" and argv[1] == "list":
     print(json.dumps(scenario["issues_list"]))
+elif argv[0] == "labels" and argv[1] == "create":
+    # the label set of the forge (issue #977): a scenario that seeds the set
+    # models the forge, a create adds its label to the set and keeps the
+    # file, and the fail knob models a forge that refuses the create
+    if scenario.get("labels_create_fail"):
+        sys.exit(1)
+    name = argv[argv.index("--name") + 1] if "--name" in argv else ""
+    known = scenario.setdefault("label_set", [])
+    if name and name not in known:
+        known.append(name)
+        with open(os.environ["DISPATCHER_TEST_TEA"], "w") as handle:
+            json.dump(scenario, handle)
+    sys.exit(0)
 elif argv[:2] == ["issues", "edit"]:
     # the one label write of the loop (issue #525): apply it to every
     # scenario entry that names the entity, then keep the file, so a later
@@ -121,6 +134,18 @@ elif argv[:2] == ["issues", "edit"]:
     # write that runs before a read that must precede it. An edit of an
     # entity that no entry names changes nothing, the answer of the forge
     # for a label that no entity holds
+    # the seeded set rules the add (issue #977): an add of a label outside
+    # the set fails, the answer of the real tea for a label that no
+    # hand-run setup created, and the fail knob holds a write that fails
+    # with the label present, so a row proves that the retry, not the
+    # create, closes the write. A scenario with no set keeps the permissive
+    # answer of the rows that predate the model
+    added = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "--add-labels"]
+    if any(name in scenario.get("labels_edit_fail", []) for name in added):
+        sys.exit(1)
+    known = scenario.get("label_set")
+    if isinstance(known, list) and any(name not in known for name in added):
+        sys.exit(1)
     entity = argv[2] if len(argv) > 2 else ""
     entries = []
     for group in ("pulls", "issues"):
@@ -1651,6 +1676,10 @@ def red_gate_rows() -> None:
             REPO,
         ]
         in tea_calls(),
+    )
+    check(
+        "the red gate escalation names the restart command",
+        len(redgate_bodies) == 1 and event_rules.COMMAND_PREFIX in redgate_bodies[0],
     )
 
     head_scenario(200, "ai/issue-77", "badcafe")
@@ -3550,6 +3579,10 @@ def chained_starts_rows() -> None:
         )
         == (None, None, comments_before + 1, True, True, True, True, [], True),
     )
+    check(
+        "the breed bound escalation names the restart command",
+        event_rules.COMMAND_PREFIX in park_comments()[-1],
+    )
     event_rules.handle_payload(
         "issue_comment",
         comment_event(
@@ -4344,6 +4377,11 @@ def wake_rows() -> None:
             REPO,
         ]
         in tea_calls(),
+    )
+    check(
+        "the wake bound escalation names the restart command",
+        len(wake_bound_bodies) == 1
+        and event_rules.COMMAND_PREFIX in wake_bound_bodies[0],
     )
     event_rules.handle_payload(
         "issue_comment", comment_event(210, "done", sender=AGENT, is_pr=True), "wk-6b"
@@ -7458,6 +7496,163 @@ def envrc_arm_rows() -> None:
 
 
 envrc_arm_rows()
+
+
+# ------------------------------------------------------- the park write
+#
+# the park write of a bound trip (issue #977): the needs-owner mark is
+# state of the forge that a hand-run label setup can miss, so the write is
+# checked. A trip onto a missing label creates the label and retries, a
+# write that fails twice posts one trace comment beside the escalation,
+# and every escalation names the restart command that needs no mark
+def park_write_rows() -> None:
+    """The rows of the checked park write of a bound trip."""
+    status_set = [
+        "status/needs-spec",
+        "status/agent-ready",
+        "status/needs-input",
+        "status/needs-review",
+        "status/verified",
+    ]
+
+    # the missing label: the first write fails, the create lands, and the
+    # retry parks the pull request with the mark that the forge now carries
+    clear_spool()
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {},
+            "pulls_list": [{"index": 300, "head": {"ref": "ai/issue-90"}}],
+            "pulls": {"300": {"head": {"ref": "ai/issue-90"}, "headSha": "x"}},
+            "label_set": status_set,
+        }
+    )
+    common.store_json(state / "wakegate.json", {"300-300": {"wakes": 2}})
+    inflight_mod.take_slot("ai/review-300", "s-300", "sid-300", 300)
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(300, "/wake", sender=AGENT, is_pr=True),
+        "pwk-1",
+    )
+    calls = tea_calls()
+    edits = [
+        index
+        for index, call in enumerate(calls)
+        if call[:4] == ["issues", "edit", "300", "--add-labels"]
+        and event_rules.NEEDS_OWNER_LABEL in call
+    ]
+    creates = [
+        index
+        for index, call in enumerate(calls)
+        if call[:2] == ["labels", "create"] and event_rules.NEEDS_OWNER_LABEL in call
+    ]
+    parked = json.loads(scenario_file.read_text(encoding="utf-8"))["pulls"]["300"]
+    check(
+        "a park onto a missing label creates the label and parks on the retry",
+        "pwk-1.json" not in events()
+        and len(edits) == 2
+        and len(creates) == 1
+        and edits[0] < creates[0] < edits[1]
+        and parked.get("labels") == [{"name": event_rules.NEEDS_OWNER_LABEL}],
+    )
+    bound_bodies = [
+        " ".join(call[3:])
+        for call in calls
+        if call[:3] == ["comments", "add", "300"]
+        and "passed its bound" in " ".join(call[3:])
+    ]
+    check(
+        "the escalation of the healed park names the restart command",
+        len(bound_bodies) == 1 and event_rules.COMMAND_PREFIX in bound_bodies[0],
+    )
+
+    # the refused create: both writes and the create fail, so the park posts
+    # one trace comment beside the escalation, and the entity holds no mark
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {"301": {"index": 301, "body": ready_body(), "comments": []}},
+            "pulls_list": [],
+            "pulls": {},
+            "label_set": status_set,
+            "labels_create_fail": True,
+        }
+    )
+    event_rules.handle_payload(
+        "issues", label_event(301, ["status/needs-input"]), "pwk-2a"
+    )
+    # the person-set ask label is the human act that resets the breed bound
+    # (stage 2), so the seed of the trip follows it, and the cleared ask of
+    # the agent meets the spent bound
+    common.store_json(state / "breedgate.json", {"301": {"starts": 2}})
+    event_rules.handle_payload(
+        "issues", label_event(301, [], sender=AGENT, action="label_cleared"), "pwk-2b"
+    )
+    calls = tea_calls()
+    trace_bodies = [
+        " ".join(call[3:])
+        for call in calls
+        if call[:3] == ["comments", "add", "301"]
+        and "did not land" in " ".join(call[3:])
+    ]
+    check(
+        "a park write that fails twice leaves one trace comment and no mark",
+        "pwk-2b.json" not in events()
+        and len(trace_bodies) == 1
+        and event_rules.COMMAND_PREFIX in trace_bodies[0]
+        and json.loads(scenario_file.read_text(encoding="utf-8"))["issues"]["301"].get(
+            "labels"
+        )
+        is None
+        and [
+            call
+            for call in calls
+            if call[:4] == ["issues", "edit", "301", "--add-labels"]
+            and event_rules.NEEDS_OWNER_LABEL in call
+        ]
+        != [],
+    )
+
+    # the stubborn write: the create lands and the retry fails, so the trace
+    # comment names the failed write, and the label set holds a label that
+    # no entity carries
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {"302": {"index": 302, "body": ready_body(), "comments": []}},
+            "pulls_list": [],
+            "pulls": {},
+            "label_set": status_set,
+            "labels_edit_fail": [event_rules.NEEDS_OWNER_LABEL],
+        }
+    )
+    event_rules.handle_payload(
+        "issues", label_event(302, ["status/needs-input"]), "pwk-3a"
+    )
+    common.store_json(state / "breedgate.json", {"302": {"starts": 2}})
+    event_rules.handle_payload(
+        "issues", label_event(302, [], sender=AGENT, action="label_cleared"), "pwk-3b"
+    )
+    calls = tea_calls()
+    after = json.loads(scenario_file.read_text(encoding="utf-8"))
+    check(
+        "a retry that fails after the create leaves the trace comment",
+        "pwk-3b.json" not in events()
+        and event_rules.NEEDS_OWNER_LABEL in after["label_set"]
+        and after["issues"]["302"].get("labels") is None
+        and len(
+            [
+                " ".join(call[3:])
+                for call in calls
+                if call[:3] == ["comments", "add", "302"]
+                and "did not land" in " ".join(call[3:])
+            ]
+        )
+        == 1,
+    )
+
+
+park_write_rows()
 
 os.environ["DISPATCHER_TEST_SYSTEMD_RUN_LOG"] = str(scope_log)
 
