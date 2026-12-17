@@ -22,9 +22,10 @@ let
     pkgs.wget
   ];
 
-  # one runner serves each repository (issue #983): the registration token of
-  # a repository scopes its runner to the jobs of that repository alone, so no
-  # label match carries a job of one repository to the runner of another
+  # one runner serves each repository (issue #983). The runner row of each
+  # repository, created through the forge UI, scopes its runner to the jobs of
+  # that repository alone. Thus no label match carries a job of one repository
+  # to the runner of another.
   runnerSettings = uuid: {
     runner = {
       # one job at a time: the gates of one repository serialize on its runner
