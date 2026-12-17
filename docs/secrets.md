@@ -16,7 +16,7 @@ Each key of the two channels is a native age key pair of the post-quantum hybrid
 One rules file, agenix-rules.nix, maps each encrypted file to its recipients:
 
 1. User secrets, for every user key (`dev`, `jademeskill`, `root`): `.ssh/config.age` and `modules/programs/cli/claude/zai_token.age`.
-2. Secrets of the host `services`: the dispatcher webhook, the caddy environment, the dawarich pair, the forgejo runner token, the invidious triple, the mealie, monica, and vaultwarden environments, the monica database, the radicale pair, the wger pair.
+2. Secrets of the host `services`: the dispatcher webhook, the caddy environment, the dawarich pair, the forgejo runner tokens, the invidious triple, the mealie, monica, and vaultwarden environments, the monica database, the radicale pair, the wger pair.
 3. Secrets of the host `media`: the gluetun environment, the recyclarr environment, the romm pair.
 4. One secret crosses two hosts: the tailscale client secret names both `media` and `services`.
 
