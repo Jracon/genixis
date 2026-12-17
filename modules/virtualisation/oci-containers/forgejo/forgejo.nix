@@ -96,7 +96,7 @@ in
     environment = {
       # Caddy reaches Forgejo from Podman's default network; trust its X-Forwarded-For
       # (v16 dropped the container image's default of "*")
-      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES = "127.0.0.1/8,::1/128,10.88.0.0/16";
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES = "127.0.0.0/8,::1/128,10.88.0.0/16";
       # the dispatcher receiver binds the gateway of the Podman default bridge
       # (10.88.0.1), a private address that the webhook SSRF guard denies by
       # default; allow exactly that host beside the default external targets
