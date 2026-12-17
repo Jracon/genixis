@@ -77,7 +77,7 @@ in
       hostPackages = runnerHostPackages;
       secrets.server.connections.default.token_url =
         config.age.secrets.minecraft_recomposed_runner_token.path;
-      settings = runnerSettings "e3d86dda-9495-42ae-b657-15aecad034e2";
+      settings = runnerSettings "93a52f75-2866-4752-aa53-71dca95b347f";
     };
   };
 
