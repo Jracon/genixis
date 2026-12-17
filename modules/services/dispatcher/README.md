@@ -301,6 +301,9 @@ writes each with `tea issues edit <n> --add-labels <name>` and no prompt. The ow
 creates
 the labels on the forge, sets the key, and ticks the label events of the issue events
 on the webhook page; until the ticks exist, the poll fallback carries the edges alone.
+The label set also holds `needs-owner`. A hand-run setup can miss that label, and the
+park write of a bound trip then creates it (issue #977), so a rebuilt label set closes
+its own gap.
 
 A person sets a status; the change is an edge. The rough status starts the refinement
 leg on any issue content, and no readiness check runs for that spawn; the gate keeps
@@ -706,6 +709,16 @@ poll listing carry the label state, and the closure reads it with one `tea`
 call, so a human comment on an entity without the label costs no label write.
 The removal of each waker of a cleared pair keeps its unconditional shape,
 because the label state of the waker is not in the payload of the comment.
+
+The park write is checked (issue #977). The label set of the forge is state that
+a hand-run setup can miss, and a park onto a missing label failed with no trace.
+The prose route of the person then found no mark, so the thread showed a stop
+that the board could not carry. A failed write creates the label through
+`tea labels create` and tries the write once more. A second failure posts one
+trace comment on the entity, so the stop stays visible beside the escalation.
+Every escalation comment of a bound names the loop command as the restart route.
+A person who writes `/loop` on the entity starts the next leg of the thread, and
+that command needs no mark.
 
 The label also carries the one plain-text trigger of the human surface. A plain
 comment of a person starts nothing on any entity; on an entity that holds the
@@ -1430,9 +1443,10 @@ it read. A run of the wrong instance stays visible.
    once per delivery, so a rotation needs no restart.
 3. The dispatcher writes only inside its state directory. It starts processes only
    through `project` (inside a transient user scope), `git` (in `main/` of the
-   project clone), `tea` (entity reads, `tea comments add`, and the one label
-   write of the `needs-owner` mark through `tea issues edit --add-labels` and
-   `--remove-labels`, issue #525), and `claude stop`
+   project clone), `tea` (entity reads, `tea comments add`, the label writes of
+   the loop through `tea issues edit --add-labels` and `--remove-labels`, and
+   `tea labels create` after a failed park write, issues #525 and #977), and
+   `claude stop`
    with the recorded id of a released session. The `claude agents --json` reads of
    the name fallback and of the dead-session release only read the session
    listing.
@@ -1798,7 +1812,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     cycle stops at its second revisit: chains are the wanted shape, cycles
     are the storm shape (issue #267). The `needs-owner` label is the only
     label the dispatcher writes, and its write is one `tea issues edit` per
-    trip and one per reset. The reset write runs only when the entity holds
+    reset and at most two per trip beside one `tea labels create` (issue
+    #977). The reset write runs only when the entity holds
     the label (issue #582): before, every human comment wrote one removal,
     and most of those writes found no label, so one forge round trip per
     comment changed nothing. The payload of an `issue_comment` delivery and
@@ -1810,7 +1825,11 @@ The phase text leaves these open. The brief of the pull request repeats them.
     red-gate trip set on a waker, and a pair names an entity only after a
     wake spent it, so no comment of an unpaired entity writes a waker
     removal. A label write that fails logs and leaves the comment as the
-    record, because the loop must not stop on a visibility mark. The label
+    record, because the loop must not stop on a visibility mark. The
+    `needs-owner` write adds the checked path: a failed first write creates
+    the label and retries, and a second failure posts one trace comment, so
+    a park that the mark does not carry stays visible on the entity (issue
+    #977). The label
     write on a pull request index rides the shared index space of issues
     and pull requests; a forge that refuses it keeps the comment alone, and
     the bound still resets on the human act. The `needs-owner` label sits
