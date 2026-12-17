@@ -31,6 +31,9 @@ in
   "modules/virtualisation/oci-containers/forgejo/genixis_runner_token.age".publicKeys = hostKeys [
     "services"
   ];
+  "modules/virtualisation/oci-containers/forgejo/minecraft_recomposed_runner_token.age".publicKeys =
+    hostKeys
+      [ "services" ];
   "modules/virtualisation/oci-containers/invidious/companion_environment.age".publicKeys = hostKeys [
     "services"
   ];

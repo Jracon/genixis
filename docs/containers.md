@@ -37,7 +37,7 @@ Groups and their services:
 | media-servers | navidrome | 4533 | Music server. |
 | media-servers | audiobookshelf | 13378 | Audiobook server. |
 | media-servers | kavita | 5000 | Reader. |
-| forgejo | forgejo | 222, 4000 | Forge, image tag 17.0.1. Port 222 carries git over ssh, port 4000 the web. The CI runner of the forge runs on the host itself (docs/ci.md). A daily host timer writes the data directory into the backup set (docs/backups.md). |
+| forgejo | forgejo | 222, 4000 | Forge, image tag 17.0.1. Port 222 carries git over ssh, port 4000 the web. The CI runners of the forge run on the host itself (docs/ci.md). A daily host timer writes the data directory into the backup set (docs/backups.md). |
 | invidious | invidious, companion, db | 3000, 8282 | Video front end with its companion and postgres on `invidious-network`. A daily timer restarts the app container. |
 | dawarich | dawarich, db, redis | 3001 | Location history on `dawarich-network`. Its app entrypoint is overridden. |
 | wger | wger, cache, db, nginx, celery | 8888 | Fitness suite on `wger-network`. Only nginx publishes a port. Its redis ceiling is one GiB with volatile-lru. |
@@ -65,7 +65,7 @@ Per-service quirks that a change must know:
 1. pool.nix picks the newest kernel whose ZFS module builds and imports the `media` pool. Workaround record, the default hostId. Context: ZFS demands a hostId, and a local flake check needs a value with no machine state. Decision: pool.nix sets a default hostId, and a plain value of the machine wins over it. Options that lost: no default value, because a local flake check fails without one. Consequences: the default reaches no real machine. Status: deferred. Cause: no verdict says whether the default is a standing pattern. Trigger and end: the owner takes the verdict, and the ruling lands in this record.
 2. jellyfin runs with host networking, and no other container takes that option.
 3. romm commits its config.yaml in the clear. Its mariadb tag follows the upstream example compose. An upstream check on 2026-11-12 confirmed the match.
-4. forgejo also runs the native runner of the CI on the host itself, and the container holds no runner state. docs/ci.md holds the runner facts, above all the sandboxed nix-daemon and the tool sources of a job.
+4. forgejo also runs the native runners of the CI on the host itself, and the container holds no runner state. docs/ci.md holds the runner facts, above all the sandboxed nix-daemon and the tool sources of a job.
 5. dawarich embeds Sidekiq in the app container, and the module overrides the entrypoint of the image, which starts with bundle exec. Its web port is 3001, because invidious holds 3000.
 6. agentsview pins an exact image tag. It binds the session directories of dev read-only. Dispatcher holds no dependency on it, so the loop keeps working when the container is lost.
 7. wger pins the release 2.7.0. Its first start loads the fixtures, collects the static files, and migrates the database, so its health check grants a long start period. Registration stays off. A database password must match the password inside the database URL of the secret.
