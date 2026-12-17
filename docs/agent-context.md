@@ -32,7 +32,7 @@ Two commands stay in the project layer alone, by the ruling of the owner (issue 
 
 Both verbs run the option parser of git that resolves each unique prefix of a long option. The verify rules match every spelling from `--no-veri`, because other options of each table, among them the negation of `--verbose`, keep each shorter spelling ambiguous. Probes of 2026-12-16 read ambiguity errors at `--n`, `--no-v`, and `--no-ver` on both verbs, and the resolved `--no-veri` reached the command logic of each verb. The mirror rule matches from `--m`, the shortest spelling that resolves: a probe of 2026-12-16 ran a dry mirror push through it. The force rule names the full word, because `--force-with-lease` and `--force-if-includes` keep each shorter spelling ambiguous.
 
-The short n flag closes as one token in the mid position and the lead position alone. Both rules need a space after the flag. A commit command that ends with the flag matches neither rule and runs under the allow, and the residue rides issue 976.
+The short n flag closes as one token in the mid and the lead position, and through the end-anchored rule in the final position (issue 976). The mid rule needs a space after the flag, and the end-anchored rule needs the flag token at the end of the command text. A trailing star matches the empty tail, so the lead rule denies the bare form.
 
 The wrapper of the forge hook matches the full flag strings of `git push`, so the abbreviated spellings ride its allow. The deny rules close the abbreviated spellings. The wrapper flags beyond the deny list ride issue 970.
 
@@ -40,12 +40,16 @@ The option parser of git also reads several short flags in one option token, for
 
 The wrapper of the forge hook reads the letter `f` inside each short option token of `git push` and denies the token. The push shape of the class closes at the hook layer alone.
 
-A short flag in the final position escapes the token rules too. Both rules of the n flag need a space after the flag. A commit command that ends with the flag runs under the allow, and the residue rides issue 976. The residue is accepted. It re-enters review when one of four events occurs:
+The bundle residue is accepted. It re-enters review when one of four events occurs:
 
 - the permission matcher of the harness changes,
 - the deny list changes,
 - the wrapper of the forge hook changes, or
 - a probe runs a bundled form into a guarded mode.
+
+The final position of the short n flag closed on 2026-12-16, by the route ruling of the owner on issue 976. The probes of that date ran a command text that ended with the flag under the allow before the rule. The same command met the denial of the rule after it. The deny-list change fired the review trigger of the bundle record. The review held the bundle residue open, because no bundle ends with the flag token. A host gains the rule in its live user layer at its next home switch.
+
+The end-anchored rule also stops a command text that ends with the flag token as an argument value. One example is a message value `-n` behind the message flag.
 
 `python3 -m py_compile` sits in the user layer (issue 806). The compile probe is the syntax oracle that the test steps of loop issues name. It compiles the python files that it names, and it runs no code of them. A host gains both rules at its next home switch.
 
@@ -186,7 +190,7 @@ The table maps each command form that this repository names for agent work to th
 | `git fetch https://forgejo.local.jracon.xyz/jracon/genixis.git <refspec>`, `git ls-remote` on the same URL | user rule, through `git fetch` and `git ls-remote` | AGENTS.md, docs/agent-context.md |
 | `git add`, `git commit`, `git pull --ff-only` | user rule | factory skill |
 | `git commit -m <subject>` | user rule, and the hook answers beside it in a working directory that holds the subject script: a deny before the commit when the subject breaks a rule, an allow when it passes (issue 659) | forgejo skill |
-| `git commit <args>` | deny rules close the hook-bypass flag `--no-verify` from `--no-veri` and the short form `-n` as one token in the mid and the lead position. The final position rides issue 976, and a bundled short flag rides the accepted residue of the bundle record (issue 881) | issue 807, issue 873, issue 881, issue 976 |
+| `git commit <args>` | deny rules close the hook-bypass flag `--no-verify` from `--no-veri` and the short form `-n` as one token in the mid and the lead position. The end-anchored rule closes the final position (issue 976), and a bundled short flag rides the accepted residue of the bundle record (issue 881) | issue 807, issue 873, issue 881, issue 976 |
 | `git reset --soft <commit>` | user rule. Deny rules close the `--hard` forms from each spelling that git resolves, starting at `--h` | AGENTS.md, issue 806, issue 807, issue 873 |
 | `git switch <branch>` | user rule. Deny rules close `--discard-changes` with its `-f` and `--force` spellings, `-C` and `--force-create`, and `--orphan`, from each spelling that git resolves | issue 807, issue 870, issue 873 |
 | `git mv <source> <destination>` | user rule. Deny rules close `-f` and `--force` from each spelling that git resolves | issue 870 |

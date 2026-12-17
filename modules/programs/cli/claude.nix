@@ -139,6 +139,7 @@ let
         "Bash(git -C *)"
         "Bash(git commit * --no-veri*)"
         "Bash(git commit * -n *)"
+        "Bash(git commit * -n)"
         "Bash(git commit --no-veri*)"
         "Bash(git commit -n *)"
         "Bash(git push * --force*)"
@@ -174,6 +175,10 @@ let
         # argument that carries the guarded prefix. A bundled short flag such as
         # -qf escapes the token shape: docs/agent-context.md records the
         # accepted residue with its review trigger (issue 881).
+        # The end-anchored rule of -n closes the final position of git commit
+        # (issue 976). The rule text stops at the flag token, so the rule denies
+        # each command text that ends with the flag. A bundle such as -aqn does
+        # not end with the token, so the rule closes no bundle.
         "Bash(git diff * --output*)"
         "Bash(git diff --output*)"
         "Bash(git difftool * --extcmd*)"
