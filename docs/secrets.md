@@ -69,6 +69,7 @@ Each consumer reads the decrypted file through the path attribute of its age.sec
 3. Each container module reads its environment file or its config file, for example the caddy environment (modules/virtualisation/oci-containers/caddy/caddy.nix).
 4. The tailscale server reads the client secret as its auth key file (modules/services/tailscale/server.nix, authKeyFile).
 5. The sandbox tier binds the plan token alone, read-only, into each leg unit (modules/services/sandbox-tier.nix, planToken).
+6. The two runner daemons read their runner tokens through the `token_url` entry of each instance, which names the path attribute of its secret (modules/virtualisation/oci-containers/forgejo/forgejo.nix, secrets.server.connections.default.token_url).
 
 ### What relies on what else
 
