@@ -13,40 +13,46 @@ CI of the forge: the workflows, the runner, and the templates.
 7. The workflows read FORGEJO_TOKEN, and no stored secret backs it. No secret of that name exists at any level of the forge, and the runner config injects no secret beyond its runner token (modules/virtualisation/oci-containers/forgejo/forgejo.nix). The token is the automatic per-run token of the forge: minted for each job, expired with the run, authenticating as forgejo-actions. The proven scope is repository read, through the checkout of each workflow. The token can also write to the repository while no protection rule stands on the branch. The dispatch run of 2026-11-17 landed a lock commit with it (issue #474). The input update pushes with the GENIXIS_BOT_TOKEN secret instead, so a protection rule on main gates the landing (section Input Update, item 4). The permission set follows the run actor and the repository Actions settings. The token is not the runner token of the secret inventory (docs/secrets.md).
 8. Ruling on pull request authors (issue #374): a same-repository pull request runs the workflows from its own content, and each job runs directly on the host `services`. That is accepted. The forge serves a curated set of accounts. Registration stays closed, and the forge is reachable on the LAN and the tailnet only. Every pull request author is a trusted account. The accepted bound is account curation: a new account, open registration, or an outside fork reopens the ruling.
 
-## Structure View of the Runner
+## Structure View of the Runner Wiring
 
-This section is the structure view of the runner subsystem of `modules/virtualisation/oci-containers/forgejo/forgejo.nix`, under the criterion of docs/design.md (Layering and Trust, item 4). It states what runs when, and what relies on what else. Each claim names the file that backs it. A change that adds, removes, or re-routes an event or a dependency updates this view in the same pull request.
+This section is the structure view of the runner wiring of `modules/virtualisation/oci-containers/forgejo/forgejo.nix`, under the criterion of docs/design.md (Layering and Trust, item 4). It states what runs when, and what relies on what else. Each claim names the file that backs it. A change that adds, removes, or re-routes an event or a dependency updates this view in the same pull request.
 
 ### What runs when
 
-The host `services` loads the forgejo module directory (flake.nix, the host entry of `services`). The module declares two instances under `services.forgejo-runner.instances`: `genixis_flake_update_runner` and `minecraft_recomposed_runner` (forgejo.nix). Each instance generates one system service, named `forgejo-runner-<instance>` (forgejo.nix, the unit overrides). The upstream module of nixpkgs wants each service at `multi-user.target`, so the boot of the host starts both (nixos/modules/services/continuous-integration/forgejo-runner.nix of the nixpkgs input). At start, each service connects to the forge at `https://forgejo.local.jracon.xyz` with the uuid of its instance (forgejo.nix, runnerSettings).
+The module of the forgejo group declares both daemons beside the forgejo container, and the host `services` loads it (flake.nix, the services host entry). The `services.forgejo-runner.instances` entries of the module generate one daemon unit per instance (modules/virtualisation/oci-containers/forgejo/forgejo.nix, instances). Each daemon starts at boot and restarts ten seconds after a failure (the forgejo-runner module of NixOS, `wantedBy`, `Restart`, and `RestartSec`).
 
-Each service authenticates with the runner token of its repository. The module declares one agenix secret per instance, `genixis_runner_token` and `minecraft_recomposed_runner_token` (forgejo.nix, age.secrets). The activation of the host decrypts the two files (docs/secrets.md holds the decrypt channel). Each service reads its token from `/run/agenix` through the `token_url` entry of its instance (forgejo.nix).
+Each declaration pairs one daemon with the runner row of one repository, and the table names each pair (modules/virtualisation/oci-containers/forgejo/forgejo.nix, runnerSettings and age.secrets).
 
-A job starts when the dispatch of the forge assigns it to one runner (section Workflows and Runner, item 5). Each runner holds capacity one, so the gates of one repository serialize on their runner (forgejo.nix, runnerSettings). The label `native:host` runs each job directly on the host through the sandboxed nix-daemon, so the runner needs no Podman access (forgejo.nix, runnerHostPackages).
+| Instance | Unit | Repository | uuid of the runner row | Encrypted token file |
+| --- | --- | --- | --- | --- |
+| `genixis_flake_update_runner` | `forgejo-runner-genixis_flake_update_runner.service` | `jracon/genixis` | `382455b1-b41d-4a71-8104-66c5136e90ab` | `genixis_runner_token.age` |
+| `minecraft_recomposed_runner` | `forgejo-runner-minecraft_recomposed_runner.service` | `jracon/Minecraft_Recomposed` | `93a52f75-2866-4752-aa53-71dca95b347f` | `minecraft_recomposed_runner_token.age` |
 
-The tools of a job come from two sources. A bare tool comes from the `hostPackages` list of the module (forgejo.nix, runnerHostPackages). A check tool comes from the flake of the checkout, so a red check reproduces on the revision of its own pull request (.forgejo/workflows/ci.yaml, the gate steps).
+The Repository column rests on Workflows and Runner item 5, and no module of the tree holds the repository pairing.
 
-Each unit carries the memory bound, `MemoryHigh` 5G and `MemoryMax` 6G, and the measured gate peak of 3.8G is its basis (forgejo.nix, runnerUnitConfig). The bound holds one gate of one repository at a time inside the memory wall of the host (docs/services.md, the spawn-storm section). Each runner unit sits outside the user slice, so the slice cap of the spawn-storm layers bounds no runner (forgejo.nix, docs/services.md).
+Each daemon connects to the forge at the URL `https://forgejo.local.jracon.xyz` and asks it for jobs (modules/virtualisation/oci-containers/forgejo/forgejo.nix, server.connections.default.url). The name of the URL resolves through the naming chain (docs/services.md, Naming Chain of the Forge), and caddy routes it to the web port of the forgejo container (modules/virtualisation/oci-containers/caddy/Caddyfile, @forgejo).
 
-Each unit also mounts a read-only temporary file system over `/etc/nixos`, so the machine config of the host stays hidden from CI (forgejo.nix, runnerUnitConfig). An `--impure` evaluation of a host then falls back to `common/dummy-configuration.nix` (forgejo.nix, runnerUnitConfig).
+One job reaches its runner through this chain:
+
+1. A job of a workflow of one repository declares the label `native` in its `runs-on` entry (.forgejo/workflows/ci.yaml, gate). The label list of the actionlint config pins the same name, so the workflow structure check of the gate accepts it (lib/actionlint.yaml).
+2. The forge offers the queued job to the runners of its repository alone, because the scope of the runner row filters before the label (Workflows and Runner, item 5).
+3. Each daemon claims the job through the label `native` of its settings (modules/virtualisation/oci-containers/forgejo/forgejo.nix, runnerSettings). Each daemon holds a capacity of one, so the jobs of its repository run one at a time (Workflows and Runner, item 5).
+4. The `host` part of the label `native:host` runs each claimed job directly on the host through the sandboxed nix-daemon (Workflows and Runner, item 5).
+
+Jobs of this repository claim its runner: `gate` and `reports` (.forgejo/workflows/ci.yaml), `check-commit-subjects` (.forgejo/workflows/check-commit-subjects.yaml), and `update-flake` (.forgejo/workflows/update-flake.yaml). The workflows of `jracon/Minecraft_Recomposed` claim the second daemon, and they live outside this tree.
 
 ### What relies on what else
 
-The wiring of one runner, from the runner row of the forge to the generated unit:
-
 | Part | What it holds | Consumers |
 | --- | --- | --- |
-| the runner row of a repository | the uuid, the runner token, and the job scope of one repository | the instance, through `runnerSettings` and its `token_url` entry (forgejo.nix) |
-| `agenix-rules.nix` | the host `services` as the only recipient of each token file | the agenix CLI on the encrypt path (agenix-rules.nix) |
-| the two token files beside the module | the runner token of each repository, encrypted | the `age.secrets` entries of the module (forgejo.nix, docs/secrets.md holds the key channel) |
-| the unit overrides | the memory bound and the `/etc/nixos` mount of each unit | the two generated services, one line each (forgejo.nix, runnerUnitConfig) |
+| `runnerSettings` | the uuid of the runner row, the URL of the forge, the label `native:host`, the capacity of one | both instance entries (forgejo.nix, instances) |
+| `age.secrets.<name>` | the encrypted runner token of each runner row | the `token_url` entry of each instance (docs/secrets.md, the consumer list) |
+| `runnerHostPackages` | the bare tools of a claimed job, for example nix, git, and python3 | each claimed job (Workflows and Runner, item 5) |
+| `runnerUnitConfig` | the memory bound of each daemon and the read-only mount of `/etc/nixos` | both daemon units (forgejo.nix, systemd.services) |
 
-The dispatch scope of the forge routes each job. The scope of a runner row binds its runner to the jobs of one repository, and the dispatch filters the scope before the label (forgejo.nix, the comment block of runnerSettings, section Workflows and Runner, item 5). No label match carries a job across two repositories, and a waiting job of a repository with no runner waits forever (section Workflows and Runner, item 5).
+The consumer list of the secrets topology names the token path of each daemon (docs/secrets.md, Structure View of the Secrets Topology). The memory bound holds one gate at a time inside the memory wall of the host (Workflows and Runner, item 5).
 
-The label name ties the workflows to the module. Each workflow writes `runs-on: native`, and the labels list of the actionlint row pins the same name (.forgejo/workflows/ci.yaml, lib/actionlint.yaml). The module writes the label as `native:host` (forgejo.nix, runnerSettings).
-
-The shared unit config lands only on the units that an override line names (forgejo.nix). A third instance without its line runs with no memory bound, and `/etc/nixos` stays visible to its jobs (forgejo.nix, runnerUnitConfig).
+The read-only mount of `/etc/nixos` hides the machine config of the host from each job (modules/virtualisation/oci-containers/forgejo/forgejo.nix, runnerUnitConfig). The `--impure` evaluation of every host of the gate then loads the dummy configuration instead of the config of `services` (common/dummy-configuration.nix).
 
 ## Pull Request Gate
 
