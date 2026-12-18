@@ -25,9 +25,9 @@ Each service authenticates with the runner token of its repository. The module d
 
 A job starts when the dispatch of the forge assigns it to one runner (section Workflows and Runner, item 5). Each runner holds capacity one, so the gates of one repository serialize on their runner (forgejo.nix, runnerSettings). The label `native:host` runs each job directly on the host through the sandboxed nix-daemon, so the runner needs no Podman access (forgejo.nix, runnerHostPackages).
 
-The tools of a job come from two sources. A bare tool comes from the `hostPackages` list of the module (forgejo.nix, runnerHostPackages). A check tool comes from the flake of the checkout, so a red check reproduces on the exact pull request revision (.forgejo/workflows/ci.yaml, the gate steps).
+The tools of a job come from two sources. A bare tool comes from the `hostPackages` list of the module (forgejo.nix, runnerHostPackages). A check tool comes from the flake of the checkout, so a red check reproduces on the revision of its own pull request (.forgejo/workflows/ci.yaml, the gate steps).
 
-Each unit carries `MemoryHigh` 5G and `MemoryMax` 6G, on the measured gate peak of 3.8G (forgejo.nix, runnerUnitConfig). The bound holds one gate of one repository at a time inside the memory wall of the host (docs/services.md, the spawn-storm section). Each runner unit sits outside the user slice, so the slice cap of the spawn-storm layers bounds no runner (forgejo.nix, docs/services.md).
+Each unit carries the memory bound, `MemoryHigh` 5G and `MemoryMax` 6G, and the measured gate peak of 3.8G is its basis (forgejo.nix, runnerUnitConfig). The bound holds one gate of one repository at a time inside the memory wall of the host (docs/services.md, the spawn-storm section). Each runner unit sits outside the user slice, so the slice cap of the spawn-storm layers bounds no runner (forgejo.nix, docs/services.md).
 
 Each unit also mounts a read-only temporary file system over `/etc/nixos`, so the machine config of the host stays hidden from CI (forgejo.nix, runnerUnitConfig). An `--impure` evaluation of a host then falls back to `common/dummy-configuration.nix` (forgejo.nix, runnerUnitConfig).
 
