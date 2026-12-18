@@ -38,7 +38,7 @@ func cmdIde(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 	case "close", "reload":
 		err = ideCloseReload(verb, stderr)
 	default:
-		err = ideBuild(argv, stderr, false)
+		err = ideBuild(argv, stderr, false, "")
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -52,6 +52,11 @@ func cmdIde(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 // takes the attach hint of the detach ending. switching says that the caller
 // brings the new window in front of this client right after the build. That
 // ending then prints no hint (the in-tmux open path, see ideOpen).
+// oauthTokenFile is the OAuth token file of the plan that the session of the
+// window runs under, empty for the `project ide` command line, which starts
+// claude with the arguments that its caller passed and loads no plan: the
+// pane start script reads the file, so the token rides the pane environment
+// alone (issue 995).
 //
 // A window is nvim over a shell on the left and in the middle, and claude
 // on the right. The file tree sits as a left split inside nvim (issue
@@ -62,7 +67,7 @@ func cmdIde(argv []string, stdout, stderr io.Writer) spec.ExitCode {
 // tmux the command attaches to the session it names (or the one named
 // after the directory). Inside tmux the window is a tab of the current
 // session, built in place when that window is one lone pane.
-func ideBuild(argv []string, stderr io.Writer, switching bool) *toolError {
+func ideBuild(argv []string, stderr io.Writer, switching bool, oauthTokenFile string) *toolError {
 	if err := tmuxServerCheck(); err != nil {
 		return err
 	}
@@ -219,7 +224,7 @@ func ideBuild(argv []string, stderr io.Writer, switching bool) *toolError {
 	// instead of the most recent conversation of the directory (issue 356,
 	// L9, see ide.SessionUUID)
 	sessionArgs := append([]string{"--session-id", ide.SessionUUID(sock)}, claudeArgs...)
-	if err := claudePaneStart(agent, sock, sessionArgs); err != nil {
+	if err := claudePaneStart(agent, sock, sessionArgs, oauthTokenFile); err != nil {
 		return err
 	}
 	_, _ = tmux("select-pane", "-t", editor)

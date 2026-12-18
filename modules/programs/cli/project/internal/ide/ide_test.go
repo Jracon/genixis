@@ -63,12 +63,34 @@ func TestClaudeStartScriptMatchesFishGolden(t *testing.T) {
 		"--permission-mode", "acceptEdits",
 		"--", `do the work on issue 74 (it's "phase 3")`,
 	}
-	got := ClaudeStartScript(ClaudeScript(sock), args)
+	got := ClaudeStartScript(ClaudeScript(sock), args, "")
 	if !bytes.Equal(got, golden) {
 		t.Errorf("start script bytes differ\n got: %q\nwant: %q", got, golden)
 	}
 	if source := ClaudePaneSource(ClaudeScript(sock)); source != " source "+ClaudeScript(sock) {
 		t.Errorf("pane source = %q", source)
+	}
+}
+
+// The OAuth export line of a plan sits between the removal line and the
+// claude line: the shell of the pane reads the token file itself, so the
+// script holds the fish-escaped path only, and the empty token file of the
+// other plan forms writes no line (issue 995). The fish implementation never
+// wrote this line, so no golden file of fish output exists for it: this test
+// is the byte pin, the way the hooks key of the settings bytes has its own
+// (issue #190).
+func TestClaudeStartScriptOAuthExport(t *testing.T) {
+	sock := "/tmp/nvim-ide-42-0.sock"
+	got := ClaudeStartScript(ClaudeScript(sock), []string{"--continue"}, "/run/agenix/claude oauth")
+	want := "command rm -f " + ClaudeScript(sock) + "\n" +
+		"set -x CLAUDE_CODE_OAUTH_TOKEN (cat '/run/agenix/claude oauth')\n" +
+		"claude --continue\n"
+	if string(got) != want {
+		t.Errorf("oauth export script\n got: %q\nwant: %q", got, want)
+	}
+	plain := ClaudeStartScript(ClaudeScript(sock), []string{"--continue"}, "")
+	if strings.Contains(string(plain), "CLAUDE_CODE_OAUTH_TOKEN") {
+		t.Errorf("the no-oauth script carries the export: %q", plain)
 	}
 }
 
