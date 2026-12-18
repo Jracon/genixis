@@ -190,6 +190,14 @@ let
   # the unit before any message could say why
   planToken = "/run/user/${toString devUid}/agenix/zai_token";
 
+  # the OAuth token of the claude plan, the second token of the plans tree
+  # (issue 995): the claude call of a leg reads it through the project tool,
+  # which exports it into the process environment, so this bind serves the
+  # claude plan the way planToken serves the zai plan. The same read-only
+  # shape and the same minus prefix apply, because the secret enters the
+  # tree only when the owner commits it
+  oauthPlanToken = "/run/user/${toString devUid}/agenix/claude_oauth";
+
   # the known-hosts pin of the leg transport (issue 805): the ssh command
   # that the request file carries points UserKnownHostsFile at the deployed
   # home copy of the committed pin (ssh.nix deploys it beside the ssh
@@ -397,6 +405,7 @@ let
         "${devHome}/.claude"
         "${devHome}/.config/project/plans"
         "-${planToken}"
+        "-${oauthPlanToken}"
         "${devHome}/.config/tea"
         forgeKnownHosts
       ]

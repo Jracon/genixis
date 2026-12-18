@@ -70,6 +70,7 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-12-14 - leg-units-row-enumeration-rides-review: The fixture enumeration of the leg-units row rides review
 - 2026-12-14 - gate-list-holds-full-rule-set: The gate list holds the full rule set
 - 2026-12-16 - no-per-instance-memory-members: No per-instance memory members in the backup set
+- 2026-12-17 - plan-oauth-token-carrier: The OAuth token of a plan rides the claude process environment
 
 ## Rejected
 
