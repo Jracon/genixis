@@ -28,6 +28,8 @@ Each declaration pairs one daemon with the runner row of one repository, and the
 | `genixis_flake_update_runner` | `forgejo-runner-genixis_flake_update_runner.service` | `jracon/genixis` | `382455b1-b41d-4a71-8104-66c5136e90ab` | `genixis_runner_token.age` |
 | `minecraft_recomposed_runner` | `forgejo-runner-minecraft_recomposed_runner.service` | `jracon/Minecraft_Recomposed` | `93a52f75-2866-4752-aa53-71dca95b347f` | `minecraft_recomposed_runner_token.age` |
 
+The Repository column rests on Workflows and Runner item 5, and no module of the tree holds the repository pairing.
+
 Each daemon connects to the forge at the URL `https://forgejo.local.jracon.xyz` and asks it for jobs (modules/virtualisation/oci-containers/forgejo/forgejo.nix, server.connections.default.url). The name of the URL resolves through the naming chain (docs/services.md, Naming Chain of the Forge), and caddy routes it to the web port of the forgejo container (modules/virtualisation/oci-containers/caddy/Caddyfile, @forgejo).
 
 One job reaches its runner through this chain:
