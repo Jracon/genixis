@@ -47,10 +47,15 @@ Jobs of this repository claim its runner: `gate` and `reports` (.forgejo/workflo
 | --- | --- | --- |
 | `runnerSettings` | the uuid of the runner row, the URL of the forge, the label `native:host`, the capacity of one | both instance entries (forgejo.nix, instances) |
 | `age.secrets.<name>` | the encrypted runner token of each runner row | the `token_url` entry of each instance (docs/secrets.md, the consumer list) |
+| `agenix-rules.nix` | the host `services` as the only recipient of each encrypted token file | the agenix CLI on the encrypt path (agenix-rules.nix) |
 | `runnerHostPackages` | the bare tools of a claimed job, for example nix, git, and python3 | each claimed job (Workflows and Runner, item 5) |
 | `runnerUnitConfig` | the memory bound of each daemon and the read-only mount of `/etc/nixos` | both daemon units (forgejo.nix, systemd.services) |
 
+A check tool comes from the flake of the checkout, so a red check reproduces on the revision of its own pull request (.forgejo/workflows/ci.yaml, the gate steps).
+
 The consumer list of the secrets topology names the token path of each daemon (docs/secrets.md, Structure View of the Secrets Topology). The memory bound holds one gate at a time inside the memory wall of the host (Workflows and Runner, item 5).
+
+Each daemon unit sits outside the user slice, so the slice cap of the spawn-storm layers bounds no daemon (forgejo.nix, docs/services.md). The shared unit config lands only on the units that an override line names (forgejo.nix). A third instance without its line runs with no memory bound, and `/etc/nixos` stays visible to its jobs (forgejo.nix, runnerUnitConfig).
 
 The read-only mount of `/etc/nixos` hides the machine config of the host from each job (modules/virtualisation/oci-containers/forgejo/forgejo.nix, runnerUnitConfig). The `--impure` evaluation of every host of the gate then loads the dummy configuration instead of the config of `services` (common/dummy-configuration.nix).
 
