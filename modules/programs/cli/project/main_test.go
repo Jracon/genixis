@@ -574,6 +574,84 @@ func TestSpawnVerifiedTrunkStartsAtTheOriginTip(t *testing.T) {
 	}
 }
 
+// ------------------------------------------------- the include list of a claim
+
+// The provisioning of a claim follows the .worktreeinclude that the tree of
+// the new worktree tracks, not the copy that main/ holds (issue 999): the
+// branch of a spawn starts from a base that the claim verified against
+// origin, so the tree carries a tracked change to the list even while main/
+// still lags the pull of the change. A spawned leg cannot pull main/, and it
+// cannot start itself again, so the copy of main/ would provision a
+// worktree that contradicts the tracked state of its own branch. The listed
+// files are untracked files of main/, so the copy still comes from main/.
+func TestSpawnProvisionsByTheListTheTreeTracks(t *testing.T) {
+	s := newScratch(t)
+	// the material of both lists lives in main/ as untracked files
+	must(t, os.MkdirAll(filepath.Join(s.main, "temp"), 0o755))
+	must(t, os.WriteFile(filepath.Join(s.main, "temp", "bin"), []byte("copy of main"), 0o644))
+	must(t, os.WriteFile(filepath.Join(s.main, "temp", "jar"), []byte("pinned jar"), 0o644))
+	// main/ tracks the list v1, which names temp/bin alone
+	must(t, os.WriteFile(filepath.Join(s.main, ".worktreeinclude"), []byte("temp/bin\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(s.main, ".gitignore"), []byte("temp/bin\ntemp/jar\n"), 0o644))
+	git(t, s.main, "add", ".gitignore", ".worktreeinclude")
+	git(t, s.main, "commit", "--quiet", "--message", "list v1")
+	// origin holds the changed list v2, and main/ does not pull it, so the
+	// spawn below runs inside the pull lag of the change
+	git(t, s.home, "init", "--quiet", "--bare", "origin.git")
+	origin := filepath.Join(s.home, "origin.git")
+	git(t, s.main, "remote", "add", "origin", origin)
+	git(t, s.main, "push", "--quiet", "origin", "main")
+	git(t, s.main, "checkout", "--quiet", "-b", "tip")
+	must(t, os.WriteFile(filepath.Join(s.main, ".worktreeinclude"), []byte("temp/bin\ntemp/jar\n"), 0o644))
+	git(t, s.main, "add", ".worktreeinclude")
+	git(t, s.main, "commit", "--quiet", "--message", "list v2")
+	git(t, s.main, "push", "--quiet", "origin", "tip:main")
+	git(t, s.main, "checkout", "--quiet", "main")
+
+	// the branch starts at the origin tip, so its tree tracks v2
+	code, _, stderr := s.run("spawn", s.dir, "feat/lag", "--headless", "--print-settings",
+		"--verified-trunk", "main", "x")
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("spawn inside the lag exit = %d: %s", code, stderr)
+	}
+	tree := filepath.Join(s.dir, "feat-lag")
+	// the tree tracks the changed list, so the provisioning followed it:
+	// the jar of v2 reached the worktree out of main/
+	for _, file := range []string{"bin", "jar"} {
+		if _, err := os.Stat(filepath.Join(tree, "temp", file)); err != nil {
+			t.Errorf("the worktree holds no temp/%s, so the list of its tree did not provision it: %v", file, err)
+		}
+	}
+	// the lag exists: main/ itself still tracks v1, which names no temp/jar
+	mainList, err := os.ReadFile(filepath.Join(s.main, ".worktreeinclude"))
+	must(t, err)
+	if strings.Contains(string(mainList), "temp/jar") {
+		t.Errorf("main/ tracks the changed list, so the setup holds no lag: %q", mainList)
+	}
+}
+
+// A tree that tracks no .worktreeinclude keeps the list of main/: the claim
+// of a branch from a commit that predates the list provisions the worktree
+// by the copy of main/. This repository commits no .worktreeinclude today,
+// so the fallback serves its claims.
+func TestAddKeepsMainListForATreeThatTracksNone(t *testing.T) {
+	s := newScratch(t)
+	// the material of the list lives in main/ as an untracked file
+	must(t, os.MkdirAll(filepath.Join(s.main, "temp"), 0o755))
+	must(t, os.WriteFile(filepath.Join(s.main, "temp", "bin"), []byte("copy of main"), 0o644))
+	must(t, os.WriteFile(filepath.Join(s.main, ".worktreeinclude"), []byte("temp/bin\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(s.main, ".gitignore"), []byte("temp/bin\n"), 0o644))
+	git(t, s.main, "add", ".gitignore", ".worktreeinclude")
+	git(t, s.main, "commit", "--quiet", "--message", "list")
+	// a branch at the commit that predates the list: its tree tracks no
+	// .worktreeinclude
+	git(t, s.main, "branch", "old", "main~1")
+	s.run("add", s.dir, "feat/old", "--from", "old")
+	if _, err := os.Stat(filepath.Join(s.dir, "feat-old", "temp", "bin")); err != nil {
+		t.Errorf("the worktree holds no temp/bin, so the fallback list of main/ did not provision it: %v", err)
+	}
+}
+
 // -------------------------------------------------- the headless session id
 
 // The stub claude of the headless tests: a `claude --bg` run prints the
@@ -1089,6 +1167,48 @@ func TestCloseRefusalNamesWorktreeOfIncludedFiles(t *testing.T) {
 	}
 	if !strings.Contains(stderr, filepath.Join(tree, "temp", "bin")) {
 		t.Errorf("stderr lists no path inside the worktree: %q", stderr)
+	}
+	if _, err := os.Stat(tree); err != nil {
+		t.Errorf("a refused close removed the worktree")
+	}
+}
+
+// close compares and removes the included copies by the same list that
+// provisioned the worktree: the .worktreeinclude that the tree of the
+// worktree tracks, else the copy of main/ (issue 999). A differing copy that
+// the tree names refuses the close, and an entry that the tree does not name
+// provisions nothing, so the list of the tree replaces the list of main/.
+func TestCloseComparesByTheListTheTreeTracks(t *testing.T) {
+	s := newScratch(t)
+	// the material of both lists lives in main/ as untracked files
+	must(t, os.MkdirAll(filepath.Join(s.main, "temp"), 0o755))
+	must(t, os.WriteFile(filepath.Join(s.main, "temp", "bin"), []byte("copy of main"), 0o644))
+	must(t, os.WriteFile(filepath.Join(s.main, "temp", "jar"), []byte("pinned jar"), 0o644))
+	// main/ tracks a list that names temp/bin alone
+	must(t, os.WriteFile(filepath.Join(s.main, ".worktreeinclude"), []byte("temp/bin\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(s.main, ".gitignore"), []byte("temp/bin\ntemp/jar\n"), 0o644))
+	git(t, s.main, "add", ".gitignore", ".worktreeinclude")
+	git(t, s.main, "commit", "--quiet", "--message", "list v1")
+	// a branch with a changed list that names temp/jar alone
+	git(t, s.main, "checkout", "--quiet", "-b", "dev")
+	must(t, os.WriteFile(filepath.Join(s.main, ".worktreeinclude"), []byte("temp/jar\n"), 0o644))
+	git(t, s.main, "add", ".worktreeinclude")
+	git(t, s.main, "commit", "--quiet", "--message", "list v2")
+	git(t, s.main, "checkout", "--quiet", "main")
+	s.run("add", s.dir, "feat/dev", "--from", "dev")
+	tree := filepath.Join(s.dir, "feat-dev")
+	// the list of the tree provisions temp/jar and no temp/bin: the tree
+	// tracks the changed list, so the entry of main/ names nothing
+	if _, err := os.Stat(filepath.Join(tree, "temp", "bin")); !os.IsNotExist(err) {
+		t.Errorf("the worktree holds temp/bin, so the list of main/ provisioned it beside the list of the tree")
+	}
+	must(t, os.WriteFile(filepath.Join(tree, "temp", "jar"), []byte("changed copy"), 0o644))
+	code, _, stderr := s.run("close", tree)
+	if spec.ExitCode(code) != spec.GeneralError {
+		t.Fatalf("exit = %d, want %d: %s", code, spec.GeneralError, stderr)
+	}
+	if !strings.Contains(stderr, filepath.Join(tree, "temp", "jar")) {
+		t.Errorf("stderr lists no jar path inside the worktree: %q", stderr)
 	}
 	if _, err := os.Stat(tree); err != nil {
 		t.Errorf("a refused close removed the worktree")

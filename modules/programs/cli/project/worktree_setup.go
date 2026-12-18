@@ -83,7 +83,7 @@ func setupWorktree(mainDir, dir, tree string) {
 	if filesEqual(filepath.Join(tree, ".envrc"), filepath.Join(mainDir, ".envrc")) && envrcStateOf(mainDir) == envrcAllowed {
 		_ = exec.Command("direnv", "allow", tree).Run()
 	}
-	materialize(mainDir, tree, readIncludeLists(mainDir, dir))
+	materialize(mainDir, tree, readIncludeLists(mainDir, dir, tree))
 }
 
 // scratchIgnore is the one line of <checkout>/.scratch/.gitignore: the
