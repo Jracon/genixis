@@ -19,7 +19,7 @@ This section is the structure view of the runner wiring of `modules/virtualisati
 
 ### What runs when
 
-The module of the forgejo group declares both daemons beside the forgejo container, and the host `services` loads it (flake.nix, the services host entry). The `services.forgejo-runner.instances` entries of the module generate one daemon unit per instance (modules/virtualisation/oci-containers/forgejo/forgejo.nix, instances). Each daemon starts at boot and restarts ten seconds after a failure (the forgejo-runner module of NixOS, `wantedBy` and `Restart`).
+The module of the forgejo group declares both daemons beside the forgejo container, and the host `services` loads it (flake.nix, the services host entry). The `services.forgejo-runner.instances` entries of the module generate one daemon unit per instance (modules/virtualisation/oci-containers/forgejo/forgejo.nix, instances). Each daemon starts at boot and restarts ten seconds after a failure (the forgejo-runner module of NixOS, `wantedBy`, `Restart`, and `RestartSec`).
 
 Each declaration pairs one daemon with the runner row of one repository, and the table names each pair (modules/virtualisation/oci-containers/forgejo/forgejo.nix, runnerSettings and age.secrets).
 
