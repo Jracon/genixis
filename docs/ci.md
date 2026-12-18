@@ -37,7 +37,7 @@ One job reaches its runner through this chain:
 3. Each daemon claims the job through the label `native` of its settings (modules/virtualisation/oci-containers/forgejo/forgejo.nix, runnerSettings). Each daemon holds a capacity of one, so the jobs of its repository run one at a time (Workflows and Runner, item 5).
 4. The `host` part of the label `native:host` runs each claimed job directly on the host through the sandboxed nix-daemon (Workflows and Runner, item 5).
 
-Four jobs of this repository claim its runner: `gate` and `reports` (.forgejo/workflows/ci.yaml), `check-commit-subjects` (.forgejo/workflows/check-commit-subjects.yaml), and `update-flake` (.forgejo/workflows/update-flake.yaml). The workflows of `jracon/Minecraft_Recomposed` claim the second daemon, and they live outside this tree.
+Jobs of this repository claim its runner: `gate` and `reports` (.forgejo/workflows/ci.yaml), `check-commit-subjects` (.forgejo/workflows/check-commit-subjects.yaml), and `update-flake` (.forgejo/workflows/update-flake.yaml). The workflows of `jracon/Minecraft_Recomposed` claim the second daemon, and they live outside this tree.
 
 ### What relies on what else
 
