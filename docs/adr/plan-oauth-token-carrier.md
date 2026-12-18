@@ -22,7 +22,7 @@ The OAuth token in the env object of the plan file, because the plan file is sto
 
 ## Consequences
 
-A leg under the claude plan reads its OAuth token through the bind of the tier, and a host that commits no claude_oauth.age file builds no claude plan: the minus prefix of the bind keeps every leg unit startable while the secret is absent. A rotated OAuth token reaches a headless session at its next spawn, because the tool reads the file at session start, and a windowed pane at its next restart. The settings bytes of an OAuth plan carry no `apiKeyHelper`, and the golden fixtures pin that shape.
+A leg under the claude plan reads its OAuth token through the bind of the tier, and a host that commits no claude_oauth.age file builds no claude plan: the minus prefix of the bind keeps every leg unit startable while the secret is absent. A rotated OAuth token reaches a headless session at its next spawn, because the tool reads the file at session start, and a windowed pane at its next restart. The shell of a windowed pane sources the start script, so the token stays in the environment of that shell after the claude process exits. The settings bytes of an OAuth plan carry no `apiKeyHelper`, and the golden fixtures pin that shape.
 
 ## Status
 
