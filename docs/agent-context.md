@@ -125,9 +125,9 @@ The https path changes no boundary. A push keeps ssh and its project rule, `git 
 
 ## Plans
 
-1. Plan `zai` is on for every user exactly when the encrypted token file is committed. A secret that agenix cannot decrypt fails every secret of the user, so the token file gates the plan (docs/secrets.md).
-2. One token file lands at `~/.config/project/plans/zai.token`, and the session reads it through the helper of the plan, never from a settings value.
-3. Each plan file holds the endpoint variables and a timeout, and no token.
+1. A plan is on for every user exactly when its encrypted token file is committed: `zai` through zai_token, `claude` through claude_oauth. A secret that agenix cannot decrypt fails every secret of the user, so the token file gates the plan (docs/secrets.md).
+2. One token file lands inside `~/.config/project/plans` for each plan: `zai.token` holds the API key, which the session reads through the helper of the plan, and `claude.oauth` holds the OAuth setup token, which the session-start path of the project tool reads and exports as `CLAUDE_CODE_OAUTH_TOKEN` into the process environment of the claude call (issue 995). No session reads a token from a settings value.
+3. Each plan file holds the endpoint variables, and no token.
 4. The zai plan sets `CLAUDE_CODE_AUTO_MODE_SERVER` to 0. The endpoint does not pass the server-side safety check of auto mode through, so auto mode without the variable asks about each Bash call that no allow rule covers, and a session that no person answers refuses the call. The variable keeps the built-in classifier of auto mode on (issue 436).
 
 ## Forge Hook Answers
@@ -227,7 +227,7 @@ The table maps each command form that this repository names for agent work to th
 4. A headless session never waits for a person. What enforcement would ask about, it denies, and the session reports on its entity and stops.
 5. Enforcement stands in two layers. A local gate answers first, and the forge answers last. Both hold the same trunk rules. docs/ci.md holds the gate side.
 6. A replacement lands and passes its probe before the rule it replaces is deleted.
-7. Each plan token reaches its process through the file that the process reads, under the token rule of docs/secrets.md (docs/adr/project-tool-plan-tokens.md).
+7. Each plan token reaches its process through the file that the process reads, under the token rule of docs/secrets.md (docs/adr/project-tool-plan-tokens.md). The OAuth token of a plan rides the environment of the claude process, which the session-start path of the project tool builds from the file it reads (docs/adr/plan-oauth-token-carrier.md).
 8. A description file reaches the forge only from the scratch directory of the worktree, because the forge and its mirror would carry any file that a session can read (docs/adr/scratch-description-files.md).
 9. Rules, skills, and memory stay harness-neutral in their source. Each harness materializes its own format from one declarative source, so a second harness changes no policy.
 10. Hook, hook rules, sandbox profiles, branch protection, and the tea wrapper are security spine: an agent writes them, and the owner reviews them line by line and merges them (docs/adr/spine-work-by-agents.md).

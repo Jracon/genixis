@@ -1772,6 +1772,108 @@ func TestSpawnPrintSettingsWithPlan(t *testing.T) {
 	}
 }
 
+// A plan file of the OAuth form loads like one of the tokenFile form, and
+// its settings carry the env and the plan name with no apiKeyHelper: the
+// token rides the process environment of the claude call alone. A plan that
+// names no token form or both forms refuses, and the error names the plan
+// and the forms (issue 995).
+func TestSpawnPlanOfTheOAuthForm(t *testing.T) {
+	s := newScratch(t)
+	s.run("add", s.dir, "feat/x")
+	token := filepath.Join(s.home, "oauth")
+	must(t, os.WriteFile(token, []byte("tok\n"), 0o600))
+	plans := filepath.Join(s.home, ".config", "project", "plans")
+	must(t, os.MkdirAll(plans, 0o755))
+	write := func(name, body string) {
+		must(t, os.WriteFile(filepath.Join(plans, name), []byte(body), 0o644))
+	}
+	write("claude.json", `{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com"},"oauthTokenFile":"`+token+`"}`)
+
+	code, stdout, stderr := s.run("spawn", s.dir, "feat/x", "--headless", "--plan", "claude", "--print-settings", "x")
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("exit = %d: %s", code, stderr)
+	}
+	got := strings.TrimSpace(stdout)
+	for _, needle := range []string{
+		`"ANTHROPIC_BASE_URL":"https://api.anthropic.com"`,
+		`"PROJECT_PLAN":"claude"`,
+	} {
+		if !strings.Contains(got, needle) {
+			t.Errorf("settings miss %s", needle)
+		}
+	}
+	if strings.Contains(got, "apiKeyHelper") || strings.Contains(got, token) {
+		t.Errorf("the settings of an OAuth plan carry the token path: %s", got)
+	}
+
+	// neither form refuses, and the error names the plan and both forms
+	write("bare.json", `{"env":{"A":"1"}}`)
+	code, _, stderr = s.run("spawn", s.dir, "feat/x", "--headless", "--plan", "bare", "--print-settings", "x")
+	if spec.ExitCode(code) != spec.GeneralError {
+		t.Errorf("no-form plan exit = %d, want %d", code, spec.GeneralError)
+	}
+	if !strings.Contains(stderr, "plan bare names no token file and no oauthTokenFile") {
+		t.Errorf("no-form plan error names not the plan and the forms: %q", stderr)
+	}
+	// both forms refuse with the plan named
+	key := filepath.Join(s.home, "key")
+	must(t, os.WriteFile(key, []byte("k"), 0o600))
+	write("both.json", `{"tokenFile":"`+key+`","oauthTokenFile":"`+token+`"}`)
+	code, _, stderr = s.run("spawn", s.dir, "feat/x", "--headless", "--plan", "both", "--print-settings", "x")
+	if spec.ExitCode(code) != spec.GeneralError {
+		t.Errorf("both-form plan exit = %d, want %d", code, spec.GeneralError)
+	}
+	if !strings.Contains(stderr, "plan both names both a token file and an oauthTokenFile") {
+		t.Errorf("both-form plan error names not the plan: %q", stderr)
+	}
+	// an OAuth token file that no longer reads refuses with the agenix hint
+	write("gone.json", `{"oauthTokenFile":"`+filepath.Join(s.home, "gone.token")+`"}`)
+	code, _, stderr = s.run("spawn", s.dir, "feat/x", "--headless", "--plan", "gone", "--print-settings", "x")
+	if spec.ExitCode(code) != spec.GeneralError {
+		t.Errorf("missing-token plan exit = %d, want %d", code, spec.GeneralError)
+	}
+	if !strings.Contains(stderr, "plan gone can't read its oauthTokenFile") ||
+		!strings.Contains(stderr, "agenix secret decrypted") {
+		t.Errorf("missing-token plan error carries no agenix hint: %q", stderr)
+	}
+}
+
+// A headless spawn under an OAuth plan exports CLAUDE_CODE_OAUTH_TOKEN into
+// the process environment of the claude call: the fake claude of the scratch
+// PATH prints the value it reads, the read trims the trailing newline of the
+// token file, and the isolation switch stays set beside it. The token value
+// itself reaches no settings bytes and no diagnostic line (issue 995).
+func TestHeadlessSpawnExportsTheOAuthToken(t *testing.T) {
+	s := newScratch(t)
+	s.fakeBin(t, "claude", fakeClaudeScript(
+		"printf 'oauth=<%s>\\n' \"$CLAUDE_CODE_OAUTH_TOKEN\"\n"+
+			"printf 'isolation=<%s>\\n' \"$CLAUDE_BG_ISOLATION\"\n"+
+			"printf 'backgrounded · 7c5dcf5d · demo: feat/x\\n'\n",
+		"[]",
+	))
+	s.run("add", s.dir, "feat/x")
+	token := filepath.Join(s.home, "oauth")
+	must(t, os.WriteFile(token, []byte("  tok-with-space\n"), 0o600))
+	plans := filepath.Join(s.home, ".config", "project", "plans")
+	must(t, os.MkdirAll(plans, 0o755))
+	must(t, os.WriteFile(filepath.Join(plans, "claude.json"), []byte(
+		`{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com"},"oauthTokenFile":"`+token+`"}`), 0o644))
+
+	code, _, stderr := s.run("spawn", s.dir, "feat/x", "--headless", "--plan", "claude",
+		"--permission-mode", "dontAsk", "work")
+	if spec.ExitCode(code) != spec.Success {
+		t.Fatalf("exit = %d: %s", code, stderr)
+	}
+	// the environment of the child claude holds the trimmed token and the
+	// isolation switch, which proves that the second pair kept the first
+	if !strings.Contains(stderr, "oauth=<tok-with-space>") {
+		t.Errorf("the claude environment holds no trimmed token: %q", stderr)
+	}
+	if !strings.Contains(stderr, "isolation=<none>") {
+		t.Errorf("the isolation switch lost its pair: %q", stderr)
+	}
+}
+
 // ---------------------------------------------------------------- completions
 
 func TestCompletionProtocol(t *testing.T) {
@@ -2144,7 +2246,7 @@ func TestIdeOpenLocalAttachesInTheTerminal(t *testing.T) {
 	s := newScratch(t)
 	log := s.fakeTmux(t)
 	var stderr bytes.Buffer
-	if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil); err != nil {
+	if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil, ""); err != nil {
 		t.Fatalf("ideOpen = %v", err)
 	}
 	out := readLog(t, log)
@@ -2174,7 +2276,7 @@ func TestIdeOpenDetachedBuildSwitchesTheClient(t *testing.T) {
 	s.tmuxAnswer(t, "", "#{window_width}", "120")
 	s.tmuxAnswer(t, "", "#{window_height}", "40")
 	var stderr bytes.Buffer
-	if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil); err != nil {
+	if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil, ""); err != nil {
 		t.Fatalf("ideOpen = %v", err)
 	}
 	out := readLog(t, log)
@@ -2241,7 +2343,7 @@ func TestIdeOpenBehindForwardReachesTheGui(t *testing.T) {
 	s.tmuxAnswer(t, "@1", "#{session_attached}", "1")
 	s.tmuxAnswer(t, "@1", "#S", "demo")
 	var stderr bytes.Buffer
-	if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil); err != nil {
+	if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil, ""); err != nil {
 		t.Fatalf("ideOpen = %v", err)
 	}
 	tmuxOut := readLog(t, tmuxLog)
@@ -2291,7 +2393,7 @@ func TestAttachPathNamesPassTheDenylistBehindAForward(t *testing.T) {
 			var stderr bytes.Buffer
 			switch tc.name {
 			case "ideOpen":
-				if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil); err != nil {
+				if err := ideOpen(&stderr, "demo", s.dir, "", s.main, nil, ""); err != nil {
 					t.Fatalf("ideOpen = %v", err)
 				}
 			case "switchToWindow":
@@ -2405,25 +2507,30 @@ func TestEnvrcStateOf(t *testing.T) {
 	}
 }
 
-// The environment of the claude call holds the named pair once, an inherited
-// entry of the same key loses, and every other entry stays.
+// The environment of the claude call holds each named pair once, an inherited
+// entry of the same key loses, every other entry stays, and a chained call
+// keeps the pair of the earlier one.
 func TestEnvWith(t *testing.T) {
 	t.Setenv("CLAUDE_BG_ISOLATION", "worktree")
 	t.Setenv("ENVWITH_PROBE", "kept")
-	switchEntries, kept := 0, false
-	for _, entry := range envWith("CLAUDE_BG_ISOLATION", "none") {
+	env := envWith(os.Environ(), "CLAUDE_BG_ISOLATION", "none")
+	env = envWith(env, "CLAUDE_CODE_OAUTH_TOKEN", "tok")
+	switchEntries, tokenEntries, kept := 0, 0, false
+	for _, entry := range env {
 		switch entry {
 		case "CLAUDE_BG_ISOLATION=none":
 			switchEntries++
 		case "CLAUDE_BG_ISOLATION=worktree":
 			t.Errorf("an inherited entry of the key survived: %s", entry)
+		case "CLAUDE_CODE_OAUTH_TOKEN=tok":
+			tokenEntries++
 		case "ENVWITH_PROBE=kept":
 			kept = true
 		}
 	}
-	if switchEntries != 1 || !kept {
-		t.Errorf("envWith answered %d switch entries, kept = %v, want one and true",
-			switchEntries, kept)
+	if switchEntries != 1 || tokenEntries != 1 || !kept {
+		t.Errorf("envWith answered %d switch and %d token entries, kept = %v, want one, one, and true",
+			switchEntries, tokenEntries, kept)
 	}
 }
 

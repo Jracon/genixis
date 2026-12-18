@@ -255,40 +255,88 @@ let
   tools = lib.mapAttrsToList (
     name: tool: "- `${name}`: ${tool.description}"
   ) config.genixis.claude.tools;
+
+  # the JSON body of one plan file: the env object with the endpoint and the
+  # three model slots, plus the token file of the one form that the plan
+  # names. Each plan names exactly one of the two forms, and the writer
+  # asserts that at build time: the loader of the project tool refuses a plan
+  # that names neither form or both (issue 995)
+  planJSON =
+    name: plan:
+    assert lib.assertMsg (
+      (plan.tokenFile != null) != (plan.oauthTokenFile != null)
+    ) "the plan ${name} must name exactly one of tokenFile and oauthTokenFile";
+    builtins.toJSON (
+      {
+        env = {
+          ANTHROPIC_BASE_URL = plan.baseUrl;
+          ANTHROPIC_DEFAULT_HAIKU_MODEL = plan.models.haiku;
+          ANTHROPIC_DEFAULT_OPUS_MODEL = plan.models.opus;
+          ANTHROPIC_DEFAULT_SONNET_MODEL = plan.models.sonnet;
+        }
+        // plan.extraEnv;
+      }
+      // (lib.optionalAttrs (plan.tokenFile != null) { inherit (plan) tokenFile; })
+      // (lib.optionalAttrs (plan.oauthTokenFile != null) { inherit (plan) oauthTokenFile; })
+    );
 in
 {
   config = {
     # the token of a plan is an agenix secret of the user, decrypted with the ~/.ssh/genixis_user key of that
-    # user (see ssh.nix); a secret that agenix can't decrypt fails every secret of the user, so the plan is on
-    # for every user exactly when the encrypted token is committed (`agenix -e` creates the file)
-    age.secrets = lib.mkIf (builtins.pathExists ./claude/zai_token.age) {
-      zai_token = {
-        file = ./claude/zai_token.age;
-        path = "${config.xdg.configHome}/project/plans/zai.token";
-      };
-    };
+    # user (see ssh.nix); a secret that agenix can't decrypt fails every secret of the user, so a plan is on
+    # for every user exactly when its encrypted token is committed (`agenix -e` creates the file). The zai
+    # token holds an API key, the claude token an OAuth setup token of the claude.ai subscription
+    # (issue 995)
+    age.secrets =
+      (lib.optionalAttrs (builtins.pathExists ./claude/zai_token.age) {
+        zai_token = {
+          file = ./claude/zai_token.age;
+          path = "${config.xdg.configHome}/project/plans/zai.token";
+        };
+      })
+      // (lib.optionalAttrs (builtins.pathExists ./claude/claude_oauth.age) {
+        claude_oauth = {
+          file = ./claude/claude_oauth.age;
+          path = "${config.xdg.configHome}/project/plans/claude.oauth";
+        };
+      });
 
-    genixis.claude.plans = lib.mkIf (builtins.pathExists ./claude/zai_token.age) {
-      # the models of the manual setup on https://docs.z.ai/devpack/tool/claude, with its 1M-token context
-      zai = {
-        baseUrl = "https://api.z.ai/api/anthropic";
-        extraEnv = {
-          API_TIMEOUT_MS = "3000000";
-          CLAUDE_CODE_AUTO_COMPACT_WINDOW = "1000000";
-          # api.z.ai does not pass the server-side safety check of auto mode through, so auto mode
-          # would ask about each Bash call that no allow rule covers; this keeps the built-in
-          # classifier of auto mode on (issue 436)
-          CLAUDE_CODE_AUTO_MODE_SERVER = "0";
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+    genixis.claude.plans =
+      (lib.optionalAttrs (builtins.pathExists ./claude/zai_token.age) {
+        # the models of the manual setup on https://docs.z.ai/devpack/tool/claude, with its 1M-token context
+        zai = {
+          baseUrl = "https://api.z.ai/api/anthropic";
+          extraEnv = {
+            API_TIMEOUT_MS = "3000000";
+            CLAUDE_CODE_AUTO_COMPACT_WINDOW = "1000000";
+            # api.z.ai does not pass the server-side safety check of auto mode through, so auto mode
+            # would ask about each Bash call that no allow rule covers; this keeps the built-in
+            # classifier of auto mode on (issue 436)
+            CLAUDE_CODE_AUTO_MODE_SERVER = "0";
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+          };
+          models = {
+            haiku = "glm-5.3-flash[1m]";
+            opus = "glm-5.3[1m]";
+            sonnet = "glm-5.3[1m]";
+          };
+          tokenFile = config.age.secrets.zai_token.path;
         };
-        models = {
-          haiku = "glm-5.3-flash[1m]";
-          opus = "glm-5.3[1m]";
-          sonnet = "glm-5.3[1m]";
+      })
+      // (lib.optionalAttrs (builtins.pathExists ./claude/claude_oauth.age) {
+        # the claude.ai subscription of the owner, through the OAuth setup token of `claude setup-token`
+        # (issue 995): the three model slots name the current model of each tier, and the sandbox tier
+        # derives its proxy entry for api.anthropic.com from the base URL
+        claude = {
+          baseUrl = "https://api.anthropic.com";
+          models = {
+            haiku = "claude-haiku-5-5";
+            opus = "claude-opus-5-5";
+            sonnet = "claude-sonnet-5-5";
+          };
+          oauthTokenFile = config.age.secrets.claude_oauth.path;
         };
-        tokenFile = config.age.secrets.zai_token.path;
-      };
-    };
+      });
 
     # the tea wrapper: the forge policy as one command for a person at a terminal. The hook delegates
     # to the same file, so both consumers share one policy home (issue 556). The command shadows no tea.
@@ -356,21 +404,14 @@ in
       );
     };
 
-    # `project open|spawn --plan <name>` reads these; the token stays in its file, and Claude Code reads it
-    # through apiKeyHelper, so it never shows in a settings value or on a command line
+    # `project open|spawn --plan <name>` reads these; the token stays in its file. The tokenFile form
+    # reaches Claude Code through apiKeyHelper of the settings bytes, the oauthTokenFile form through
+    # the process environment of the claude call (issue 995), so the token never shows in a settings
+    # value or on a command line
     xdg.configFile = lib.mapAttrs' (
       name: plan:
       lib.nameValuePair "project/plans/${name}.json" {
-        text = builtins.toJSON {
-          env = {
-            ANTHROPIC_BASE_URL = plan.baseUrl;
-            ANTHROPIC_DEFAULT_HAIKU_MODEL = plan.models.haiku;
-            ANTHROPIC_DEFAULT_OPUS_MODEL = plan.models.opus;
-            ANTHROPIC_DEFAULT_SONNET_MODEL = plan.models.sonnet;
-          }
-          // plan.extraEnv;
-          inherit (plan) tokenFile;
-        };
+        text = planJSON name plan;
       }
     ) config.genixis.claude.plans;
   };
@@ -411,8 +452,15 @@ in
             };
 
             tokenFile = lib.mkOption {
-              description = "The path of a file that holds the token of the endpoint, for example an agenix secret. The session reads it through apiKeyHelper, which caches its result (five minutes by default, re-run on expiry or auth failure), so a rotated token reaches a running session only then.";
-              type = lib.types.str;
+              default = null;
+              description = "The path of a file that holds the API key of the endpoint, for example an agenix secret. The session reads it through apiKeyHelper, which caches its result (five minutes by default, re-run on expiry or auth failure), so a rotated token reaches a running session only then. A plan names exactly one of this option and oauthTokenFile.";
+              type = lib.types.nullOr lib.types.str;
+            };
+
+            oauthTokenFile = lib.mkOption {
+              default = null;
+              description = "The path of a file that holds an OAuth token of the endpoint, for example an agenix secret of a setup token of `claude setup-token`. The session-start call of the project tool reads the file and exports CLAUDE_CODE_OAUTH_TOKEN into the process environment of the claude call, so no settings value and no command line carries the token. A plan names exactly one of this option and tokenFile.";
+              type = lib.types.nullOr lib.types.str;
             };
           };
         }

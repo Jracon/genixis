@@ -27,21 +27,21 @@ import (
 // window. A call that came over ssh from `project` on another machine
 // instead makes or finds the window without attaching. It prints the
 // session name for the caller.
-func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideArgs []string) error {
+func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideArgs []string, oauthTokenFile string) error {
 	window := ideWindow(path)
 	// a plan applies only where claude starts: when the open window of this
 	// checkout runs another plan (or none), restart its claude pane under
 	// the requested settings
 	if window != "" {
 		if current := tmuxWindowOption(window, "@ide_plan"); current != planName {
-			if err := replan(stderr, window, planName, ideArgs); err != nil {
+			if err := replan(stderr, window, planName, ideArgs, oauthTokenFile); err != nil {
 				return err
 			}
 		}
 	}
 	if os.Getenv("PROJECT_REMOTE_ARGV") != "" {
 		if window == "" {
-			if err := ideBuild(prepend("--detach", project, path, ideArgs), stderr, false); err != nil {
+			if err := ideBuild(prepend("--detach", project, path, ideArgs), stderr, false, oauthTokenFile); err != nil {
 				return err
 			}
 		}
@@ -55,7 +55,7 @@ func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideAr
 		// window, because its GUI can show one
 		if guiTabReachable() {
 			if window == "" {
-				return buildErr(stderr, prepend("--detach", project, path, ideArgs))
+				return buildErr(stderr, prepend("--detach", project, path, ideArgs), oauthTokenFile)
 			}
 			session := tmuxDisplay(window, "#S")
 			attached := tmuxDisplay(window, "#{session_attached}")
@@ -68,7 +68,7 @@ func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideAr
 			}
 			return nil
 		}
-		return buildErr(stderr, prepend("--session", project, path, ideArgs))
+		return buildErr(stderr, prepend("--session", project, path, ideArgs), oauthTokenFile)
 	}
 	if window != "" && tmuxDisplay(window, "#{session_id}") == tmuxDisplay("", "#{session_id}") {
 		_, _ = tmux("select-window", "-t", window)
@@ -77,7 +77,7 @@ func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideAr
 	if window == "" {
 		current := tmuxDisplay("", "#S")
 		if current == sessionName(project) || len(tmuxWindowsUnder(dir)) > 0 {
-			return buildErr(stderr, append([]string{path}, ideArgs...))
+			return buildErr(stderr, append([]string{path}, ideArgs...), oauthTokenFile)
 		}
 	} else {
 		return switchToWindow(stderr, window)
@@ -86,7 +86,7 @@ func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideAr
 	// project its own detached session and window. A shell that does not
 	// sit behind a forward switches this client below, so the build prints
 	// no attach hint (issue 532)
-	if err := ideBuild(prepend("--detach", project, path, ideArgs), stderr, !guiForwarded()); err != nil {
+	if err := ideBuild(prepend("--detach", project, path, ideArgs), stderr, !guiForwarded(), oauthTokenFile); err != nil {
 		return err
 	}
 	// behind a forward the detach path has opened the tab of the session
@@ -106,8 +106,8 @@ func ideOpen(stderr io.Writer, project, dir, planName string, path string, ideAr
 // ideOpen. A direct return of the *toolError of the builder would hand a
 // typed nil to the caller: the error interface of a nil pointer reads as
 // non-nil, so every successful build would report a failure.
-func buildErr(stderr io.Writer, argv []string) error {
-	if err := ideBuild(argv, stderr, false); err != nil {
+func buildErr(stderr io.Writer, argv []string, oauthTokenFile string) error {
+	if err := ideBuild(argv, stderr, false, oauthTokenFile); err != nil {
 		return err
 	}
 	return nil
@@ -188,7 +188,10 @@ func tmuxWindowOption(window, option string) string {
 // pane environment. The settings of `project open` that the restart
 // passes carry no marker, and the forge hook reads it (entry 15 of the same
 // audit). What waited at a prompt in the old process is lost.
-func replan(stderr io.Writer, window, planName string, claudeArgs []string) error {
+// oauthTokenFile reaches the pane start script of the new plan, so a plan
+// of the OAuth form carries its token into the restarted pane too
+// (issue 995).
+func replan(stderr io.Writer, window, planName string, claudeArgs []string, oauthTokenFile string) error {
 	agent := tmuxWindowOption(window, "@ide_agent")
 	editor := tmuxWindowOption(window, "@ide_editor")
 	sock := tmuxWindowOption(window, "@ide_sock")
@@ -209,7 +212,7 @@ func replan(stderr io.Writer, window, planName string, claudeArgs []string) erro
 	if id := ide.SessionUUID(sock); ide.TranscriptExists(tmuxWindowOption(window, "@ide_dir"), id) {
 		args = append([]string{"--resume", id}, claudeArgs...)
 	}
-	if err := claudePaneStart(agent, sock, args); err != nil {
+	if err := claudePaneStart(agent, sock, args, oauthTokenFile); err != nil {
 		return err
 	}
 	_, _ = tmux("set-option", "-w", "-t", window, "@ide_plan", planName)

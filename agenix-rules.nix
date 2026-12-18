@@ -5,7 +5,7 @@ let
   # one pair per host that consumes a system secret; the private half lives only in the system channel of that host
   hostKeys = names: map (name: readKey ./.ssh/agenix/hosts/${name}.pub) names;
 
-  # one pair per user; it decrypts only the two user secrets, so both name every user key.
+  # one pair per user; it decrypts only the three user secrets, so each names every user key.
   # the key of nixos is pending: add it to this list when its public half exists (see docs/secrets.md)
   userKeys = map (name: readKey ./.ssh/agenix/users/${name}.pub) [
     "dev"
@@ -16,6 +16,7 @@ in
 {
   ".ssh/config.age".publicKeys = userKeys;
   "modules/programs/cli/claude/zai_token.age".publicKeys = userKeys;
+  "modules/programs/cli/claude/claude_oauth.age".publicKeys = userKeys;
   "modules/services/dispatcher/webhook.age".publicKeys = hostKeys [ "services" ];
   "modules/services/tailscale/client_secret.age".publicKeys = hostKeys [
     "media"

@@ -32,10 +32,16 @@ type EnvPair struct {
 }
 
 // Plan is one plan file of ~/.config/project/plans, as claude.nix writes it:
-// an env object and a token file. Env preserves the file's key order.
+// an env object and one token file of two forms. The tokenFile form holds an
+// API key: Build turns it into the apiKeyHelper of the settings bytes. The
+// oauthTokenFile form holds an OAuth token: the session-start path reads the
+// file and exports it into the process environment of the claude call, so the
+// settings bytes of such a plan carry no token key at all (issue 995). Env
+// preserves the file's key order.
 type Plan struct {
-	Env       []EnvPair
-	TokenFile string
+	Env            []EnvPair
+	TokenFile      string
+	OAuthTokenFile string
 }
 
 // LoadPlanFile reads one plan file. It keeps the env keys in file order,
@@ -91,6 +97,10 @@ func LoadPlanFile(path string) (Plan, error) {
 		case "tokenFile":
 			if err := dec.Decode(&plan.TokenFile); err != nil {
 				return Plan{}, fmt.Errorf("%s: tokenFile: %w", path, err)
+			}
+		case "oauthTokenFile":
+			if err := dec.Decode(&plan.OAuthTokenFile); err != nil {
+				return Plan{}, fmt.Errorf("%s: oauthTokenFile: %w", path, err)
 			}
 		default:
 			if err := dec.Decode(new(json.RawMessage)); err != nil {
@@ -358,12 +368,14 @@ func Build(s Settings) []byte {
 		b.WriteByte('"')
 	}
 	b.WriteString(`}`)
-	if s.Plan != nil {
+	if s.Plan != nil && s.Plan.TokenFile != "" {
 		// apiKeyHelper cats the token file, so the token is in no settings
 		// value and on no command line. Claude Code caches the helper result
 		// (five minutes by default, re-run on expiry or auth failure). A
 		// rotated token reaches a running session only then. @sh
-		// single-quotes the path
+		// single-quotes the path. A plan of the oauthTokenFile form writes no
+		// helper: its token rides the process environment of the claude call,
+		// which the session-start path builds (issue 995)
 		b.WriteString(`,"apiKeyHelper":"cat `)
 		b.WriteString(shell.Quote(s.Plan.TokenFile))
 		b.WriteByte('"')
