@@ -53,12 +53,13 @@ class InflightEntry(TypedDict, total=False):
 
 class SessionRecord(TypedDict, total=False):
     """One branch of sessions.json: the transcript a later leg of the branch
-    resumes, and whether the background isolation switch reached its session
-    (issue 823).
+    resumes, whether the background isolation switch reached its session
+    (issue 823), and the plan the session ran under (issue 996).
     """
 
     config_dir: str
     isolation_switch: bool
+    plan: str
     uuid: str
     windowed: bool
     worktree: str
