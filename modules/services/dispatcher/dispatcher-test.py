@@ -7875,6 +7875,96 @@ def park_write_rows() -> None:
 
 park_write_rows()
 
+
+# ------------------------------------- the closed-entity feedback rule
+
+
+# the feedback rule of a command word on a closed entity (issue 1002): the
+# comment router drops the delivery of a closed entity before any command
+# rule runs, and the person who wrote the word learned no cause on the
+# entity. One comment names the closed state, the shape of the no-target
+# wake, and no leg starts. A merged pull request whose branch died carries
+# the closed state, so the state rule answers before the head read of the
+# pull request path runs
+def closed_entity_command_rows() -> None:
+    """The rows of the closed-entity feedback of the comment router."""
+    clear_spool()
+    comments_before = len(park_comments())
+    spawns_before = len(spawns())
+
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(160, "/loop please continue", state_name="closed"),
+        "cl-1",
+    )
+    bodies = park_comments()[comments_before:]
+    check(
+        "a /loop comment on a closed issue posts one cause comment and starts no leg",
+        len(bodies) == 1
+        and "160" in bodies[0]
+        and "closed" in bodies[0]
+        and event_rules.COMMAND_PREFIX in bodies[0]
+        and "cl-1.json" not in events()
+        and len(spawns()) == spawns_before,
+    )
+
+    calls_before = len(tea_calls())
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(161, "/loop more work", state_name="closed", is_pr=True),
+        "cl-2",
+    )
+    calls = tea_calls()[calls_before:]
+    bodies = park_comments()[comments_before:]
+    check(
+        "a command comment on a closed pull request posts the cause comment with no head read",
+        len(bodies) == 2
+        and "161" in bodies[1]
+        and "closed" in bodies[1]
+        and len([call for call in calls if call[:2] == ["comments", "add"]]) == 1
+        and "cl-2.json" not in events(),
+    )
+
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(160, "/watch", state_name="closed"),
+        "cl-3",
+    )
+    bodies = park_comments()[comments_before:]
+    check(
+        "a /watch comment on a closed entity posts the same cause comment",
+        len(bodies) == 3 and event_rules.WATCH_COMMAND in bodies[2],
+    )
+
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(160, "please continue", state_name="closed"),
+        "cl-4",
+    )
+    check(
+        "a plain comment on a closed entity posts no comment and starts no leg",
+        len(park_comments()) == comments_before + 3 and "cl-4.json" not in events(),
+    )
+
+    # a comment of the agent login keeps its release behavior on a closed
+    # entity, because the sender rule runs before the state rule
+    inflight_mod.take_slot("ai/issue-162", "s-162", "sid-162", 162)
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(162, "the leg ended", sender=AGENT, state_name="closed"),
+        "cl-5",
+    )
+    check(
+        "an agent comment on a closed entity releases its entry and posts no comment",
+        "ai/issue-162" not in inflight_mod.inflight()
+        and ["stop", "sid-162"] in claude_calls()
+        and "cl-5.json" not in events()
+        and len(park_comments()) == comments_before + 3,
+    )
+
+
+closed_entity_command_rows()
+
 os.environ["DISPATCHER_TEST_SYSTEMD_RUN_LOG"] = str(scope_log)
 
 server.shutdown()
