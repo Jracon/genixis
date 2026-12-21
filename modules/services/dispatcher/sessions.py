@@ -23,7 +23,12 @@ def branch_sessions() -> SessionsState:
 
 
 def record_session(
-    branch: str, uuid: str, worktree: str, windowed: bool, runtime=None
+    branch: str,
+    uuid: str,
+    worktree: str,
+    windowed: bool,
+    runtime=None,
+    plan: str = "",
 ) -> None:
     """Write the session record of one branch (issue #524). The record holds
     the latest transcript UUID of the branch, the worktree it runs in, and
@@ -39,7 +44,10 @@ def record_session(
     isolation switch reached the session (issue 823): a plain headless
     spawn of this dispatcher starts its session under the switch, and a
     windowed spawn starts none. A record without the mark resumes nothing,
-    so no resume writes the mark over a session that lacks it.
+    so no resume writes the mark over a session that lacks it. The record
+    names the plan of the session too (issue 996), the label plan or the
+    environment knob that the spawn resolved, and the resume read compares
+    it with the plan of the new spawn.
     """
     with state_lock:
         state = branch_sessions()
@@ -49,6 +57,7 @@ def record_session(
                 "windowed": windowed,
                 "worktree": worktree,
                 "isolation_switch": not windowed,
+                "plan": plan,
             }
             if isinstance(runtime, dict) and runtime.get("config_dir"):
                 state[branch]["config_dir"] = runtime["config_dir"]
@@ -121,7 +130,7 @@ def session_progress(branch: str) -> float:
         return 0.0
 
 
-def resume_uuid(branch: str) -> str:
+def resume_uuid(branch: str, plan: str) -> str:
     """The UUID that a worker, nudge, or refinement leg of this branch
     resumes, or "". A record exists only after a spawn of the branch
     returned its envelope
@@ -133,7 +142,12 @@ def resume_uuid(branch: str) -> str:
     isolation switch resumes nothing too (issue 823). A resumed session
     keeps the launch state of its recording, the switch included. No
     carrier of a new spawn reaches that state. The leg then starts fresh,
-    and its record carries the mark.
+    and its record carries the mark. A record whose plan differs from the
+    plan of the new spawn resumes nothing too (issue 996), the same shape:
+    the plan rode the launch state of its recording, and no carrier of a
+    new spawn reaches that state. A record that names no plan predates the
+    field, so the code cannot prove the plan of its session, and the leg
+    starts fresh once at the deploy of the mark.
     """
     entry = branch_sessions().get(branch)
     if not isinstance(entry, dict):
@@ -142,6 +156,7 @@ def resume_uuid(branch: str) -> str:
     if (
         entry.get("windowed")
         or not entry.get("isolation_switch")
+        or entry.get("plan") != plan
         or not transcript_exists(
             str(entry.get("worktree") or ""), uuid, str(entry.get("config_dir") or "")
         )

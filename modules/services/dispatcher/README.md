@@ -43,6 +43,7 @@ rule that each term serves.
 | status labels | the `status/` family: rough, ask, ready, report, verified |
 | ask status | the label that names a wait for a human answer |
 | needs-owner | the label that marks a thread that a person must act on |
+| plan label | the label of the `plan/` family that names the plan of the legs of one entity |
 | readiness gate | the check of the six Readiness lines before a worker |
 | windowed | the leg kind whose prompts a person answers in the view |
 | serving trunk | the base branch of a leg, named by the clone config |
@@ -104,7 +105,7 @@ issue #74 adds the state directory of the first instance to the backup set.
 | `failed/` | Deliveries whose leg failed after every retry. |
 | `inflight.json` | The in-flight map: branch to session name, session id, entity, the windowed mark of its leg, start time, the deliveries that arrived while the branch was blocked and were superseded, and under the sandbox tier the config directory and the template instances of the leg. |
 | `links.json` | The pull request to issue links, read from the closing keyword or the `Refs` keyword of each pull request body. |
-| `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, under the sandbox tier the config directory that holds the transcript, and whether the background isolation switch reached the session (issue 823). The record survives the release of the in-flight entry, so a later worker, nudge, or refinement leg of the branch resumes the session (issue #524). |
+| `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, under the sandbox tier the config directory that holds the transcript, whether the background isolation switch reached the session (issue 823), and the plan the session ran under (issue 996). The record survives the release of the in-flight entry, so a later worker, nudge, or refinement leg of the branch resumes the session (issue #524). |
 | `poll-cursor.json` | The cursor of the poll fallback: the newest comment id of each issue and of each open `ai/` pull request, the pull requests it already queued, and, per pull request, the last CI status with its head commit that it saw. |
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
@@ -169,7 +170,7 @@ sequenceDiagram
     I-->>W: the branch is free, or the event stays queued
     W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)
     W->>G: point the review branch at the tip of the head branch, for a reviewer event (prepare_review_branch)
-    G->>G: fetch the entity, build the prompt, arm the trunk envrc (entity_payload, PROMPT_BUILDERS, allow_main_envrc)
+    G->>G: fetch the entity, resolve the plan, build the prompt, arm the trunk envrc (entity_payload, spawn_plan, PROMPT_BUILDERS, allow_main_envrc)
     G->>L: start the leg-unit instance, with the request file of the leg state (spawn_tier_leg, modules/services/sandbox-tier.nix)
     L-->>G: answer the envelope of the spawn, from the leg state files (run_spawn)
     G->>D: write the in-flight entry, record the session, move the event to processed/ (spawned_event_record)
@@ -222,7 +223,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | `issue_comment` | A plain comment of a person on any other entity. | Ignored. Plain prose starts nothing (issue #525); the commands, the status edges, the answer of the ask status, and the `needs-owner` label carry every start. |
 | any | A label action (`label_updated`, `label_cleared`) of the issues shape on an open issue, and the sender is a person. The rule keys on the payload shape, not the event header (machine decision 34), and the diff of the label state of the payload against the recorded state yields a new status edge (see The status labels and the refinement role). | The leg that the edge names: the rough status starts the refinement leg on any issue content, and the ready status takes the command-comment path, whose gate parks an issue whose brief answers no class. The person-set change is the human act that resets the wake bounds and the breed bound of every pair that names the issue, the same reset that a human comment carries (stage 2). |
 | any | The same, and the sender is the agent login. | Ignored, with one ruled exception (issue 631, stage 2): the diff shows the ask status gone and no new edge, the clear that the refinement continuation writes when its report names the brief final, and the ruled chain starts inside the breed bound (see The chained starts and their bound). The label state is recorded for the diff either way. |
-| any | A label action of the issues shape on a closed issue, any other action or shape, or a diff that yields no new status edge. | Ignored. |
+| any | A label action of the issues shape on a closed issue, any other action or shape, or a diff that yields no new status edge, a plan label change for example (see The plan labels). | Ignored. |
 | `pull_request` | `opened` or `synchronized`, head branch starts with `ai/`. | Reviewer leg on `ai/review-N`. |
 | `pull_request` | `closed`, head branch starts with `ai/`. | The in-flight entries of both legs of the pull request are released. The red-gate bound of the pull request ends, and the wake bounds of every pair that names it reset. The `needs-owner` mark comes off the pull request when it holds one, through one label read (issue #582). No spawn. |
 | `pull_request` | Any other action or head branch. | Ignored. |
@@ -383,6 +384,65 @@ runs a refinement continuation on the recorded session, and the ready status or
 worker. The hand prompt is
 `dispatcher.py prompt refinement <issue>`, and the spawn of the leg names the verified
 trunk like a worker spawn (machine decision 34).
+
+## The plan labels
+
+The plan label family (issue 996) routes the plan of a leg through the forge.
+The family is the exclusive `plan/` scope, the shape of the `status/` scope: a
+label names one plan file of the config tree,
+`<xdg config home>/project/plans/<name>.json`, the same file the loader of the
+project tool resolves, and the forge holds at most one label of the scope per
+entity. The label marks a routing, never a stage: it starts nothing, whatever
+sets or clears it, and a person starts the leg through the standing surface —
+a loop command, a watch command, or a status edge.
+
+The read sits at spawn time, inside the entity payload fetch (spawning.py,
+`entity_payload`): the reads the payload already makes carry the labels, so
+the plan read adds no tea call, and the webhook path and the poll path route
+alike, because both converge on the sweep. The issue that a leg works rules
+the worker, the refinement, the research, the research-review, and the nudge
+legs of that issue. The pull request rules its reviewer leg alone. The nudge
+leg keeps the plan of its issue and never the label of its pull request: the
+nudge resumes the recorded session of the branch (machine decision 29), so a
+plan change rides the fresh start that the resume guard rules.
+
+The resolution (spawning.py, `spawn_plan`): a label of the family names the
+plan, the part of the label behind the prefix, and the file check mirrors the
+loader of the project tool, so a name that holds a slash names no plan file.
+An entity without a label of the family runs under the plan knob of its role,
+`DISPATCHER_WORKER_PLAN` or `DISPATCHER_REVIEWER_PLAN`, and a payload fetch
+that failed before it read the labels serves the same knob, the fail-open rule
+of every tea read of the receiver. A label that names no plan file, and a
+label state that holds two labels of the family, fail the event before the
+spawn: the standing failure comment of a failed spawn carries the cause, so no
+spawn burns the quota of a plan that no session could start by hand. The knob
+of the family is `DISPATCHER_PLAN_LABEL_PREFIX`, and the units set nothing:
+the code default is the deployment value.
+
+The session record of the branch names the plan of the recorded transcript
+(`sessions.json`), and the resume read answers nothing when the plan of the new
+spawn differs from the recorded plan (spawning.py, `resume_uuid`), the
+isolation-switch shape of issue 823: one field on the record, one clause on
+the resume. The first leg under a new plan starts fresh with the full brief,
+and the forge thread of the entity carries the handoff, the same carrier the
+loop uses when a transcript is gone. A record that predates the field names no
+plan, so every branch starts fresh once at the deploy of the mark. No
+transcript read rides this routing
+(docs/adr/window-session-words-ride-the-forge.md).
+
+The owner steps, the precedent of machine decision 35:
+
+1. Create one label of the family on the forge for each plan file that a leg
+   may run under, named `plan/<plan>`.
+2. Set the git config key `forge.humanLabels` of the clone to hold every plan
+   label name, beside the human-only status names, so the forge hook denies
+   every agent command that names one: no leg writes the label, and a label
+   change of the agent login starts no leg either way.
+3. Verify the exclusivity before the protocol runs: set the label on one test
+   issue and on one test pull request, add a second label of the family, and
+   read that the forge replaced the first. Then label one live entity and
+   verify, through the spawn envelope or the journal, that its next leg runs
+   under the named plan.
 
 ## The windowed route of allowlist work
 
@@ -824,8 +884,14 @@ a labeled entity as on any other.
    comment, because the supersede feedback belongs to the block and not to every
    command.
 3. The spawn runs `systemd-run --user --scope --collect --quiet
-   --expand-environment=no project spawn <project> <branch> --plan zai --headless
-   --permission-mode auto <prompt>`. The mode value reads
+   --expand-environment=no project spawn <project> <branch> --plan <plan>
+   --headless
+   --permission-mode auto <prompt>`. The plan value resolves at spawn time
+   (issue 996, see The plan labels): a plan label of the entity that rules the
+   spawn names it, and the plan knob of the role serves otherwise
+   (`DISPATCHER_WORKER_PLAN`, `DISPATCHER_REVIEWER_PLAN`). A label that names
+   no plan file fails the event before the spawn, and the standing failure
+   comment of a failed spawn carries the cause. The mode value reads
    `DISPATCHER_PERMISSION_MODE` of the units: auto is the deployment interim of
    issue 826, dontAsk is the code default of spawning.py, and the interim
    reopens when a harness build passes the plain-leg tracked-file edit under
@@ -844,7 +910,11 @@ a labeled entity as on any other.
    isolation switch resumes nothing too: a resumed session keeps the launch
    state of its recording, and no carrier of a new spawn reaches that state
    (issue 823), so that leg starts fresh with the full brief, and the record
-   of the fresh spawn marks the switch for the legs that follow. A worker
+   of the fresh spawn marks the switch for the legs that follow. A record
+   whose plan differs from the plan of the new spawn resumes nothing the same
+   way (issue 996): the plan rode the launch state of its recording, so that
+   leg starts fresh with the full brief, and the record of the fresh spawn
+   names its plan. A worker
    event adds `--verified-trunk <serving trunk>`: the
    selected trunk of the leg names it (machine decision 30), and a project
    that names no trunk names the default branch that `origin/HEAD` holds in
@@ -2407,3 +2477,28 @@ The phase text leaves these open. The brief of the pull request repeats them.
     of `DISPATCHER_REPO`. It lost because the clone is the source of the
     fact: a knob can drift from the tree that it claims to describe, and
     the probe reads the tree at every prompt build.
+44. The plan of a leg routes through a forge label of the exclusive `plan/`
+    family (issue 996, the ruling of the owner in the session of 2026-12-17:
+    forge labels name the plan, a label on an issue rules the legs that work
+    the issue, a label on a pull request rules the reviewer leg, and the
+    model choice rides the plan file, because a plan already pins all three
+    model slots). The label starts nothing: the family adds no edge, and a
+    label diff that yields no status edge stays ignored. The nudge leg keeps
+    the plan of its issue, not the label of its pull request, because the
+    nudge resumes the recorded session of the branch (machine decision 29)
+    and the plan mark of the record bounds the fresh start. The label read
+    rides the entity payload fetch, so the plan resolution adds no tea call
+    and a failed payload fetch serves the plan knob of the role, the
+    fail-open rule of the receiver. The plan knobs of the roles keep their
+    place as the fallback (machine decision 4), and the label overrides them
+    per entity. The units set nothing: the code default `plan/` is the
+    deployment value. The ruling accepts three risks: the automatic legs of
+    a labeled entity burn the quota of the named plan, a leg that hits the
+    rate limit of the named plan can cycle through the stall release and its
+    replacement, and the cheap tiers of a leg move with the plan, because a
+    plan pins all three model slots. The lost alternatives: a model label
+    family beside the plan family, because it needs a model flag on the
+    project tool and splits one decision across two surfaces; a git config
+    key of the clone beside `project.trunks`, because it names no entity and
+    the trunk precedent deferred the entity-level override to a shown need
+    (machine decision 30), the need this decision answers.

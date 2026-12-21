@@ -39,6 +39,7 @@ holds the full rule that each term serves:
     status labels   the status/ family: rough, ask, ready, report, verified
     ask status      the label that names a wait for a human answer
     needs-owner     the label that marks a thread that a person must act on
+    plan label      the label of the plan/ family that names the plan of the legs of one entity
     readiness gate  the check of the six Readiness lines before a worker
     windowed        the leg kind whose prompts a person answers in the view
     serving trunk   the base branch of a leg, named by the clone config

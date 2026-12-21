@@ -583,6 +583,12 @@ for name, text in (
 os.environ.update(
     {
         "HOME": str(home),
+        # the plan directory of the stub home answers the plan file check of
+        # the spawn (issue 996): the check resolves the xdg config home the
+        # way the loader of the project tool does, so the pin keeps a runner
+        # that exports the variable outside the harness from sending the
+        # check at a plan tree the harness holds no file of
+        "XDG_CONFIG_HOME": str(home / ".config"),
         "DISPATCHER_STATE_DIR": str(state),
         "DISPATCHER_PROJECT": "genixis-test",
         "DISPATCHER_TEA": str(stubs / "tea-stub"),
@@ -4050,6 +4056,7 @@ def session_resume_rows() -> None:
             "windowed": False,
             "worktree": "/nowhere",
             "isolation_switch": True,
+            "plan": "zai",
         },
     )
 
@@ -5950,6 +5957,218 @@ def posted_comments() -> list:
     ]
 
 
+# --------------------------------------------------------- the plan labels
+
+
+def plan_label_rows() -> None:
+    """The rows of the plan label family (issue 996)."""
+    global scenario
+
+    clear_spool()
+    # the plan tree of the stub home: the file check of the spawn resolves
+    # the directory the loader of the project tool reads, so one plan file
+    # models a deployed plan, and a label that names no file of the tree
+    # models a label set with no plan behind it
+    plan_dir = home / ".config" / "project" / "plans"
+    plan_dir.mkdir(parents=True, exist_ok=True)
+    (plan_dir / "claude.json").write_text("{}\n", encoding="utf-8")
+    (plan_dir / "zai.json").write_text("{}\n", encoding="utf-8")
+
+    scenario = {
+        "issues_list": [{"index": 170}, {"index": 171}],
+        "issues": {
+            "170": {
+                "index": 170,
+                "body": ready_body(),
+                "labels": [{"name": "plan/claude"}],
+                "comments": [],
+            },
+            "171": {"index": 171, "body": ready_body(), "comments": []},
+        },
+        "pulls_list": [],
+        "pulls": {},
+    }
+    write_scenario(scenario)
+
+    # the labeled issue spawns its worker under the named plan, and the
+    # session record of the branch names the plan
+    loop_comment(170, "the labeled run", delivery="pl-1")
+    spool_mod.sweep()
+    labeled = spawns()[-1]
+    check(
+        "a worker leg of an issue that holds a plan label spawns under the named plan",
+        labeled["argv"][2] == "ai/issue-170"
+        and labeled["argv"][labeled["argv"].index("--plan") + 1] == "claude"
+        and sessions.branch_sessions().get("ai/issue-170", {}).get("plan") == "claude",
+    )
+    inflight_mod.release_entity(170)
+
+    # an entity without a label of the family runs under the plan knob of
+    # the role: the patch proves the spawn reads the knob, not the code
+    # default alone
+    setattr(spawning, "WORKER_PLAN", "stub-worker")
+    loop_comment(171, "the unlabeled run", delivery="pl-2")
+    spool_mod.sweep()
+    unlabeled = spawns()[-1]
+    check(
+        "a worker leg of an issue with no plan label spawns under the plan knob",
+        unlabeled["argv"][2] == "ai/issue-171"
+        and unlabeled["argv"][unlabeled["argv"].index("--plan") + 1] == "stub-worker"
+        and sessions.branch_sessions().get("ai/issue-171", {}).get("plan")
+        == "stub-worker",
+    )
+    inflight_mod.release_entity(171)
+    setattr(spawning, "WORKER_PLAN", "zai")
+
+    # the resume guard of the plan mark: a record that names another plan
+    # resumes nothing, the fresh leg carries the full brief, and its record
+    # names the plan of the label
+    transcript_dir = home / ".claude" / "projects" / "-nowhere"
+    transcript_dir.mkdir(parents=True, exist_ok=True)
+    (transcript_dir / "uuid-ai-issue-170.jsonl").write_text("{}\n", encoding="utf-8")
+    sessions.record_session(
+        "ai/issue-170", "uuid-ai-issue-170", "/nowhere", False, "zai"
+    )
+    loop_comment(170, "the plan switched under the label", delivery="pl-3")
+    spool_mod.sweep()
+    switched = spawns()[-1]
+    check(
+        "a leg whose recorded session ran under another plan resumes nothing",
+        switched["argv"][2] == "ai/issue-170"
+        and "--resume" not in switched["argv"]
+        and "resumes the recorded session" not in switched["argv"][-1]
+        and "first entity read of this leg" in switched["argv"][-1]
+        and sessions.branch_sessions().get("ai/issue-170", {}).get("plan") == "claude",
+    )
+    inflight_mod.release_entity(170)
+
+    # a record of the same plan resumes: the record of the fresh spawn
+    # named its plan, so the next leg of the same plan continues the session
+    loop_comment(170, "the same plan again", delivery="pl-3b")
+    spool_mod.sweep()
+    resumed = spawns()[-1]
+    check(
+        "a leg whose recorded session ran under the same plan resumes it",
+        resumed["argv"][resumed["argv"].index("--resume") + 1] == "uuid-ai-issue-170",
+    )
+    inflight_mod.release_entity(170)
+
+    # the reviewer leg reads the label of its pull request, and the nudge
+    # leg of the same pull request keeps the plan of its issue: the pull
+    # holds plan/zai and the issue holds plan/claude, so each leg of the
+    # pair proves its own ruling entity
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["pulls_list"] = [
+        {"index": 180, "head": {"ref": "ai/issue-170"}, "body": "Closes #170"}
+    ]
+    scenario["pulls"]["180"] = {
+        "index": 180,
+        "head": {"ref": "ai/issue-170"},
+        "headSha": "abc123",
+        "body": "Closes #170",
+        "labels": [{"name": "plan/zai"}],
+    }
+    write_scenario(scenario)
+    event_rules.handle_payload(
+        "pull_request",
+        pr_event("synchronized", 180, "ai/issue-170", "Closes #170"),
+        "pl-4",
+    )
+    spool_mod.sweep()
+    reviewer = spawns()[-1]
+    check(
+        "a reviewer leg of a pull request that holds a plan label runs under it",
+        reviewer["argv"][2] == "ai/review-180"
+        and reviewer["argv"][reviewer["argv"].index("--plan") + 1] == "zai",
+    )
+    inflight_mod.release_entity(180)
+    loop_comment(170, "more work through the pull request", delivery="pl-5")
+    spool_mod.sweep()
+    nudge = spawns()[-1]
+    check(
+        "a nudge leg of a labeled pull request keeps the plan of its issue",
+        nudge["argv"][2] == "ai/issue-170"
+        and nudge["argv"][nudge["argv"].index("--plan") + 1] == "claude",
+    )
+    inflight_mod.release_entity(180)
+
+    # a label that names no plan file fails the event: the standing failure
+    # comment of a failed spawn carries the cause, and no spawn happened
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["pulls_list"] = []
+    scenario["pulls"] = {}
+    scenario["issues"]["171"]["labels"] = [{"name": "plan/nosuch"}]
+    write_scenario(scenario)
+    spawns_before = len(spawns())
+    comments_before = len(posted_comments())
+    loop_comment(171, "the label names no plan", delivery="pl-6")
+    spool_mod.sweep()
+    failure_body = posted_comments()[-1]
+    check(
+        "a label that names no plan file fails the event with the failure comment",
+        len(spawns()) == spawns_before
+        and len(posted_comments()) == comments_before + 1
+        and (state / "failed" / "pl-6.json").exists()
+        and failure_body.startswith("dispatcher: the worker leg on ai/issue-171 failed")
+        and "plan/nosuch" in failure_body
+        and "names no plan file" in failure_body,
+    )
+
+    # the plan label starts nothing on the webhook path: a set and a clear
+    # of a family label yield no status edge, and the label state is
+    # recorded for the diff either way
+    event_rules.handle_payload("issues", label_event(171, ["plan/claude"]), "pl-7a")
+    event_rules.handle_payload(
+        "issues",
+        label_event(171, [], sender="jracon", action="label_cleared"),
+        "pl-7b",
+    )
+    check(
+        "a plan label change starts no leg on the webhook path",
+        "pl-7a.json" not in events()
+        and "pl-7b.json" not in events()
+        and label_state(171) == [],
+    )
+
+    # the plan label starts nothing on the poll path: the diff of the label
+    # state reads no edge in a family label, whatever sets or clears it
+    clear_spool()
+    (state / "poll-cursor.json").unlink(missing_ok=True)
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues_list"] = [{"index": 171}, {"index": 172}]
+    scenario["issues"]["171"]["labels"] = [{"name": "plan/claude"}]
+    scenario["issues"]["172"] = {
+        "index": 172,
+        "body": ready_body(),
+        "labels": [{"name": "plan/claude"}],
+        "comments": [],
+    }
+    write_scenario(scenario)
+    fallback.poll()
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["171"]["labels"] = []
+    scenario["issues"]["172"]["comments"].append(
+        {"id": 55, "author": "jracon", "body": "/loop the poll run"}
+    )
+    write_scenario(scenario)
+    spawns_before = len(spawns())
+    fallback.poll()
+    polled = spawns()[-1]
+    check(
+        "a plan label change starts no leg on the poll path, and a command on a labeled issue spawns under the named plan",
+        len(spawns()) == spawns_before + 1
+        and len(events()) == 0
+        and label_state(171) == []
+        and polled["argv"][2] == "ai/issue-172"
+        and polled["argv"][polled["argv"].index("--plan") + 1] == "claude",
+    )
+    inflight_mod.release_entity(172)
+    clear_spool()
+
+
+plan_label_rows()
+
+
 def stall_release_rows() -> None:
     """The rows of the stall release."""
     global scenario
@@ -5978,7 +6197,9 @@ def stall_release_rows() -> None:
         """
         branch = f"ai/issue-{number}"
         inflight_mod.take_slot(branch, f"s-{number}", f"sid-{number}", entity, windowed)
-        sessions.record_session(branch, f"uuid-ai-issue-{number}", "/nowhere", False)
+        sessions.record_session(
+            branch, f"uuid-ai-issue-{number}", "/nowhere", False, plan="zai"
+        )
         return stall_transcript(number, 2000)
 
     def holds_stall(number: int, listing: str) -> bool:
@@ -6013,7 +6234,7 @@ def stall_release_rows() -> None:
         ),
     )
 
-    sessions.record_session("ai/issue-71", "uuid-ai-issue-71", "/nowhere", False)
+    sessions.record_session("ai/issue-71", "uuid-ai-issue-71", "/nowhere", False, "zai")
     stall_transcript(71, 2000)
     spawns_before = len(spawns())
     comments_before = len(posted_comments())
@@ -6099,7 +6320,7 @@ def stall_release_rows() -> None:
     inflight_mod.release_inflight("ai/issue-72")
 
     inflight_mod.take_slot("ai/issue-73", "s-73", "sid-73", 73)
-    sessions.record_session("ai/issue-73", "uuid-ai-issue-73", "/nowhere", False)
+    sessions.record_session("ai/issue-73", "uuid-ai-issue-73", "/nowhere", False, "zai")
     check(
         "a plain entry whose transcript the read cannot find holds",
         holds_stall(
