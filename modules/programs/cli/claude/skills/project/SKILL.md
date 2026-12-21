@@ -14,8 +14,10 @@ that you make with `git worktree add` lacks them, and the build fails.
 Two files list untracked files in `main/` for new worktrees. `project` uses the entries of both files. Each file is
 optional.
 
-- `main/.worktreeinclude` is in the repo and can be committed. `project` always reads it from `main/`, not from the
-  branch of the worktree. A change to it in a branch takes effect after the branch merges and `main/` pulls it.
+- `main/.worktreeinclude` is in the repo and can be committed. Each new worktree reads the copy that its own tree
+  tracks. A tree that tracks no `.worktreeinclude` reads the copy in `main/`. A change to it in a branch takes
+  effect at the next worktree that starts from that branch. The listed files are untracked files of `main/`, and
+  each copy still comes from `main/`.
 - `<dir>/.projectinclude` is outside every repo and is never committed. It holds the entries of one machine only.
 
 Each line is a gitignore pattern (`#` starts a comment). A leading `/` anchors the pattern to the root of the repo. A

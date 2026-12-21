@@ -12,8 +12,9 @@ import (
 //
 // Two files list them, in gitignore syntax. Both are optional:
 //
-//	main/.worktreeinclude  committed, shared by every clone. Always read
-//	                      from main/, never from the branch of a worktree
+//	main/.worktreeinclude  committed, shared by every clone. A worktree
+//	                      reads the copy that its own tree tracks, else the
+//	                      copy of main/
 //	<dir>/.projectinclude  outside every repo, the entries of one machine
 //
 // A leading @ makes a symlink instead of a copy, and a leading ~ makes a
@@ -28,17 +29,36 @@ type includeLists struct {
 	links []string
 }
 
+// trackedListPath answers the .worktreeinclude that governs the worktree at
+// tree: the copy that the tree of the worktree tracks, else the copy of
+// main/. The copy of the tree closes the pull lag of main/ (issue 999): a
+// new branch starts from a base that the claim verified against origin, so
+// the tree of the worktree carries a tracked change to the list even while
+// main/ still lags the pull of the change. A spawned leg cannot pull main/,
+// and it cannot start itself again, so the copy of main/ alone would
+// provision a worktree that contradicts the tracked state of its own branch.
+// The listed files are untracked files of main/, so the copy source stays
+// main/ whichever copy of the list governs.
+func trackedListPath(mainDir, tree string) string {
+	treeList := filepath.Join(tree, ".worktreeinclude")
+	_, err := os.Stat(treeList)
+	if err == nil {
+		return treeList
+	}
+	return filepath.Join(mainDir, ".worktreeinclude")
+}
+
 // readIncludeLists merges the two list files of a project and lists the
 // files of each class. The listing runs through git's exclude machinery
 // (`git ls-files --others --ignored --directory --exclude-from=<class
 // lines>`), once per class with the prefix stripped, so the patterns keep
 // the exact gitignore meaning they had in the fish implementation. The tool
 // never reimplements gitignore.
-func readIncludeLists(mainDir, projectDir string) includeLists {
+func readIncludeLists(mainDir, projectDir, tree string) includeLists {
 	var lists includeLists
 	var copies, discards, links []string
 	for _, path := range []string{
-		filepath.Join(mainDir, ".worktreeinclude"),
+		trackedListPath(mainDir, tree),
 		filepath.Join(projectDir, ".projectinclude"),
 	} {
 		raw, err := os.ReadFile(path)
