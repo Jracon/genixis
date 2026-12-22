@@ -89,6 +89,12 @@ def sweep() -> None:
         if not locked:
             log.info("another sweep runs, exit")
             return
+        # the dead-session walk of the windowed entries and holds (issue 831)
+        # runs before the pace floor and the event processing: it spends no
+        # spawn attempt, and an entry or a record that it frees lets a queued
+        # event of its branch run on this pass
+        release_dead_windowed()
+        drop_dead_windowed_holds()
         if not pace_ok():
             # the events stay queued: the sweep timer takes them when the
             # spacing passes, one leg per sweep (issue #225)
@@ -233,7 +239,11 @@ def process_event(event: EventRecord, path: Path) -> bool:
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
-from inflight import claim_slot, take_slot  # noqa: E402
+from inflight import (  # noqa: E402
+    claim_slot,
+    release_dead_windowed,
+    take_slot,
+)
 from sessions import record_session  # noqa: E402
 from spawning import (  # noqa: E402
     prepare_review_branch,
@@ -246,3 +256,4 @@ from spawning import (  # noqa: E402
     trunk_set,
     verify_trunks,
 )
+from wake import drop_dead_windowed_holds  # noqa: E402

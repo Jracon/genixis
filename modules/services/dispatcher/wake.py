@@ -200,6 +200,86 @@ def take_wake_hold(
         ]
 
 
+def drop_dead_windowed_holds() -> None:
+    """One pass of the dead-session walk over the parked records of the
+    windowed cause (issue 831): each record past the quiet bound whose
+    session ended leaves the hold with one comment on its entity, so the
+    record that waits for the final comment of a dead leg waits never and
+    names no dead wait on the board. The windowed leg that dies
+    mid-continuation holds no in-flight entry — its interim comment freed
+    the entry and parked it here — so the walk of the in-flight map alone
+    names no death of that shape. The walk keeps every record of the
+    delivery cause and every record whose session lives, the same state read
+    as the walk of the map: `done` is the park wait of issue #505, and
+    `working` and `blocked` name a leg at its turn. A listing that fails
+    keeps the record, the same rule as the claim-time read. The quiet bound
+    (DEAD_GRACE) keeps a record out of the walk until the delivery window of
+    a final comment passed, so the last comment of the leg still spends its
+    record. A record with no session id in its entry, and a record with no
+    branch, name nothing to read, and the expiry of the window prunes them.
+    The drop stops no session, and the teardown ends the sandbox half of the
+    leg. The drop re-reads the hold under the state lock and matches each
+    dead record on its branch, its cause, and its slide time, so a record
+    that a comment of the agent login spent, slid, or parked anew between
+    the two reads survives the drop.
+    """
+    records: list[WakeholdRecord] = wakehold()
+    dead: list[tuple[WakeholdRecord, str]] = []
+    for record in records:
+        if record.get("cause") != HOLD_WINDOWED:
+            continue
+        entry: InflightEntry = record.get("entry") or {}
+        session_id = str(entry.get("session_id") or "")
+        branch = str(record.get("branch") or "")
+        if not session_id or not branch:
+            continue
+        try:
+            quiet = time.time() - float(record.get("since") or 0) >= DEAD_GRACE
+        except (TypeError, ValueError):
+            quiet = False
+        if not quiet:
+            continue
+        words = session_states(entry)
+        if words is None:
+            continue
+        state = words.get(session_id)
+        if state is not None and not leg_is_dead(entry, state):
+            continue
+        dead.append((record, state or ""))
+    if not dead:
+        return
+    with state_lock:
+        current = wakehold()
+        survived = [
+            record
+            for record in current
+            if not any(
+                record.get("branch") == gone.get("branch")
+                and record.get("cause") == gone.get("cause")
+                and record.get("since") == gone.get("since")
+                for gone, _ in dead
+            )
+        ]
+        store_json(state_path("wakehold.json"), survived)
+    for gone, state in dead:
+        gone_entry: InflightEntry = gone.get("entry") or {}
+        branch = str(gone.get("branch") or "")
+        log.info(
+            "the windowed session of the parked record of branch %s ended, "
+            "drop the record and signal the entity",
+            branch,
+        )
+        teardown_leg_runtime(gone_entry, branch)
+        report_dead_windowed(
+            branch,
+            gone_entry,
+            state,
+            "The dispatcher dropped the parked record of the branch, the "
+            "record that served the final comment of the leg, and stopped no "
+            "session.",
+        )
+
+
 def stopfail() -> StopfailState:
     """The released sessions whose stop failed (issue #696), one list of
     records per entity: the session id, the branch, the reason of the failed
@@ -492,4 +572,11 @@ from events import (  # noqa: E402
     refs_issue,
     set_needs_owner,
 )
+from inflight import (  # noqa: E402
+    DEAD_GRACE,
+    leg_is_dead,
+    report_dead_windowed,
+    session_states,
+)
+from runtime import teardown_leg_runtime  # noqa: E402
 from spawning import tea_read  # noqa: E402

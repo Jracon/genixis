@@ -36,6 +36,7 @@ holds the full rule that each term serves:
     red gate        a failed machine gate on the head of an open ai/ pull
     stall report    the comment that names a leg with no transcript write
     stop-fail       the comment that names a session that a stop could not end
+    dead report     the comment that names a windowed leg whose session ended
     status labels   the status/ family: rough, ask, ready, report, verified
     ask status      the label that names a wait for a human answer
     needs-owner     the label that marks a thread that a person must act on
