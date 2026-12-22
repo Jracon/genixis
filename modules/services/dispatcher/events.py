@@ -272,12 +272,25 @@ def is_stopfail_report(body: str) -> bool:
     return body.startswith(STOPFAIL_MARK)
 
 
+def is_dead_report(body: str) -> bool:
+    """True when the body is the dead report of the dispatcher (issue 831):
+    the comment that the dead-session walk of the sweep posts on the entity
+    of a windowed leg whose session ended with no final comment. The report
+    rides the login of the agent, so the self-trigger rule must skip it: the
+    report names a leg that the dispatcher released, and a release on the
+    report would stop the successor leg of the entity together with its
+    session.
+    """
+    return body.startswith(DEAD_MARK)
+
+
 def is_dispatcher_note(body: str) -> bool:
     """True when the body is a report of the dispatcher itself, so no comment
     of the agent login declares the end of a leg on it: the stall report of
-    issue #665 and the stop-failure report of issue #696.
+    issue #665, the stop-failure report of issue #696, and the dead report
+    of issue #831.
     """
-    return is_stall_report(body) or is_stopfail_report(body)
+    return is_stall_report(body) or is_stopfail_report(body) or is_dead_report(body)
 
 
 def refs_issue(body: str):
@@ -393,7 +406,10 @@ def handle_agent_comment(number, comment: str, delivery: str) -> None:
     releases nothing. A stop-failure report releases nothing for the same
     cause (issue #696): it names a session that a release could not stop,
     and the successor leg of that session may hold the slot when the
-    delivery arrives.
+    delivery arrives. The dead report of the dead-session walk releases
+    nothing for the same cause (issue 831): it names a windowed leg that
+    the dispatcher released, and a release on the report would stop the
+    successor leg of the entity together with its session.
     """
     if number is None or is_dispatcher_note(comment):
         return
@@ -1364,6 +1380,7 @@ def report_breed_bound(entity: int) -> None:
 # of the module body would read a partially initialized sibling
 from gates import gate_delivery, gate_green  # noqa: E402
 from inflight import (  # noqa: E402
+    DEAD_MARK,
     STALL_MARK,
     inflight,
     record_link,

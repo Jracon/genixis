@@ -6387,6 +6387,263 @@ def stall_release_rows() -> None:
 
 stall_release_rows()
 
+# ------------------------------- the dead-session walk of the windowed legs
+# (issue 831): a windowed entry or a parked windowed record past the quiet
+# bound whose session ended leaves the state with one dead report on its
+# entity, so a held windowed entry whose session is gone holds no branch and
+# no board wait, and a windowed leg that dies mid-continuation leaves its
+# signal. The walk holds an entry on done, the park wait of issue #505, on a
+# listing that fails, and on a fresh entry inside the quiet bound, the same
+# holds as the claim-time read
+
+
+def dead_windowed_rows() -> None:
+    """The rows of the dead-session walk of the windowed entries and holds."""
+    global scenario
+
+    clear_spool()
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["97"] = {"index": 97, "body": ready_body(), "comments": []}
+    scenario["issues"]["99"] = {"index": 99, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+
+    # face two of the issue: the held entry. The queued command of a person
+    # waits in the spool while the entry holds the branch, the listing names
+    # no session of the entry, and the walk of the next sweep frees the entry
+    # with the dead report, stops no session, parks the entry for a final
+    # comment in delivery, and lets the queued command run on the same pass
+    inflight_mod.take_slot("ai/issue-97", "s-97", "sid-97", 97, True)
+    inflight = inflight_mod.inflight()
+    inflight["ai/issue-97"]["since"] = int(time.time()) - 4000
+    common.store_json(state / "inflight.json", inflight)
+    loop_comment(97, "continue the thread", delivery="dead-1")
+    os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
+        [{"id": "other", "kind": "background", "state": "working"}]
+    )
+    spawns_before = len(spawns())
+    comments_before = len(posted_comments())
+    claude_before = len(claude_calls())
+    spool_mod.sweep()
+    dead_body = (
+        posted_comments()[-1] if len(posted_comments()) > comments_before else ""
+    )
+    successor = inflight_mod.inflight().get("ai/issue-97") or {}
+    check(
+        "a held windowed entry whose listing names no session frees with the dead report",
+        all(
+            [
+                successor.get("windowed") is False,
+                successor.get("session_id") == "sid-ai/issue-97",
+                len(spawns()) == spawns_before + 1,
+                processed("dead-1") is not None,
+                len(posted_comments()) == comments_before + 1,
+                dead_body.startswith("dispatcher: the windowed leg session "),
+                "sid-97" in dead_body,
+                "ai/issue-97" in dead_body,
+                "no state word" in dead_body,
+                not [
+                    call
+                    for call in claude_calls()[claude_before:]
+                    if call[:1] == ["stop"]
+                ],
+                any(
+                    record.get("branch") == "ai/issue-97"
+                    and record.get("cause") == "delivery"
+                    for record in wake_mod.wakehold()
+                ),
+            ]
+        ),
+    )
+    inflight_mod.release_entity(97)
+
+    # the holds of the walk: an entry on done, the park wait, on a listing
+    # that fails, on a fresh entry inside the quiet bound, on a plain entry,
+    # and on an entry with no mark. Each row seeds the entry, sets the
+    # listing, runs one sweep, and reads the map
+    def walk_holds(
+        listing, windowed=True, session_id="sid-99", age=4000, unmarked=False
+    ):
+        """One sweep over a seeded entry of branch ai/issue-99: True when the
+        entry holds after the pass. The age rides the argument, so one row
+        seeds a fresh entry inside the quiet bound and the others seed aged
+        ones. An unmarked entry carries no windowed key, the shape that the
+        code before issue #605 wrote.
+        """
+        inflight_mod.take_slot("ai/issue-99", "s-99", session_id, 99, windowed)
+        inflight = inflight_mod.inflight()
+        inflight["ai/issue-99"]["since"] = int(time.time()) - age
+        if unmarked:
+            inflight["ai/issue-99"].pop("windowed")
+        common.store_json(state / "inflight.json", inflight)
+        os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = listing
+        spool_mod.sweep()
+        held = "ai/issue-99" in inflight_mod.inflight()
+        inflight_mod.release_inflight("ai/issue-99")
+        return held
+
+    comments_before = len(posted_comments())
+    check(
+        "the walk holds a windowed entry on done, the park wait",
+        walk_holds(
+            json.dumps([{"id": "sid-99", "kind": "background", "state": "done"}])
+        ),
+    )
+    check(
+        "the walk holds a windowed entry on a listing that fails",
+        walk_holds(""),
+    )
+    check(
+        "the walk holds a fresh windowed entry inside the quiet bound",
+        walk_holds(
+            json.dumps([{"id": "other", "kind": "background", "state": "working"}]),
+            age=60,
+        ),
+    )
+    check(
+        "the walk holds a plain entry whose listing names no session",
+        walk_holds(
+            json.dumps([{"id": "other", "kind": "background", "state": "working"}]),
+            windowed=False,
+        ),
+    )
+    check(
+        "the walk holds an unmarked entry whose listing names no session",
+        walk_holds(
+            json.dumps([{"id": "other", "kind": "background", "state": "working"}]),
+            unmarked=True,
+        ),
+    )
+    check(
+        "no hold of the walk posts a comment",
+        len(posted_comments()) == comments_before,
+    )
+
+    # face one of the issue: the parked record. The interim comment of the
+    # windowed leg freed its entry and parked it for the final comment, the
+    # session ended after the words comment, and the walk of the sweep drops
+    # the record with the same dead report. The quiet bound keeps the record
+    # of a fresh death until the delivery window of a final comment passed,
+    # so the last comment of the leg still spends its record
+    inflight_mod.take_slot("ai/issue-103", "s-103", "sid-103", 103, True)
+    inflight_mod.release_entity(103)
+    os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
+        [{"id": "sid-103", "kind": "background", "state": "stopped"}]
+    )
+    comments_before = len(posted_comments())
+    spool_mod.sweep()
+    check(
+        "a parked record inside the quiet bound keeps, the delivery window of a comment",
+        any(
+            record.get("branch") == "ai/issue-103" and record.get("cause") == "windowed"
+            for record in wake_mod.wakehold()
+        )
+        and len(posted_comments()) == comments_before,
+    )
+    held = wake_mod.wakehold()
+    for record in held:
+        if record.get("branch") == "ai/issue-103":
+            record["since"] = int(time.time()) - 4000
+    common.store_json(state / "wakehold.json", held)
+    spool_mod.sweep()
+    record_body = (
+        posted_comments()[-1] if len(posted_comments()) > comments_before else ""
+    )
+    check(
+        "a parked record past the quiet bound whose session ended drops with the dead report",
+        all(
+            [
+                not any(
+                    record.get("branch") == "ai/issue-103"
+                    for record in wake_mod.wakehold()
+                ),
+                len(posted_comments()) == comments_before + 1,
+                record_body.startswith("dispatcher: the windowed leg session "),
+                "sid-103" in record_body,
+                "ai/issue-103" in record_body,
+                "stopped" in record_body,
+                "parked record" in record_body,
+            ]
+        ),
+    )
+
+    # the dead report rides the login of the agent: the self-trigger rule of
+    # both paths must skip it, because a successor leg of the entity can hold
+    # the slot when the delivery arrives
+    inflight_mod.take_slot("ai/issue-104", "s-104", "sid-104", 104)
+    claude_before = len(claude_calls())
+    event_rules.handle_payload(
+        "issue_comment", comment_event(104, record_body, sender=AGENT), "dead-2"
+    )
+    check(
+        "a dead report that the receiver reads releases nothing and stops no session",
+        all(
+            [
+                "ai/issue-104" in inflight_mod.inflight(),
+                not [
+                    call
+                    for call in claude_calls()[claude_before:]
+                    if call[:1] == ["stop"]
+                ],
+            ]
+        ),
+    )
+
+    clear_spool()
+    (state / "poll-cursor.json").unlink(missing_ok=True)
+    write_scenario(
+        {
+            "issues_list": [{"index": 104}],
+            "issues": {
+                "104": {
+                    "index": 104,
+                    "comments": [{"id": 31, "author": AGENT, "body": record_body}],
+                }
+            },
+            "pulls_list": [],
+            "pulls": {},
+        }
+    )
+    inflight_mod.take_slot("ai/issue-104", "s-104b", "sid-104b", 104)
+    claude_before = len(claude_calls())
+    fallback.poll()
+    check(
+        "a dead report that the poll reads releases nothing and stops no session",
+        all(
+            [
+                "ai/issue-104" in inflight_mod.inflight(),
+                not [
+                    call
+                    for call in claude_calls()[claude_before:]
+                    if call[:1] == ["stop"]
+                ],
+            ]
+        ),
+    )
+    inflight_mod.release_entity(104)
+
+    # an entry that names no entity comments nothing: the journal alone holds
+    # the death, the same shape as the stall report. The listing names the
+    # session failed, so the row also proves the state word of an ended
+    # session on the map surface
+    inflight_mod.take_slot("ai/issue-105", "s-105", "sid-105", None, True)
+    inflight = inflight_mod.inflight()
+    inflight["ai/issue-105"]["since"] = int(time.time()) - 4000
+    common.store_json(state / "inflight.json", inflight)
+    os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
+        [{"id": "sid-105", "kind": "background", "state": "failed"}]
+    )
+    comments_before = len(posted_comments())
+    spool_mod.sweep()
+    check(
+        "a windowed entry with no entity frees with no comment",
+        "ai/issue-105" not in inflight_mod.inflight()
+        and len(posted_comments()) == comments_before,
+    )
+    os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
+
+
+dead_windowed_rows()
+
 # --------------------------- the failed stop of a released session (issue 696)
 
 

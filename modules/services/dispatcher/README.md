@@ -40,6 +40,7 @@ rule that each term serves.
 | red gate | a failed machine gate on the head of an open `ai/` pull |
 | stall report | the comment that names a leg with no transcript write |
 | stop-fail | the comment that names a session that a stop could not end |
+| dead report | the comment that names a windowed leg whose session ended |
 | status labels | the `status/` family: rough, ask, ready, report, verified |
 | ask status | the label that names a wait for a human answer |
 | needs-owner | the label that marks a thread that a person must act on |
@@ -73,10 +74,10 @@ resolves at call time.
 | `common.py` | The shared layer: the state directory and its JSON helpers, the state lock of the process, and the knobs that name the forge, the project, and the tools. |
 | `events.py` | The event rules: the delivery handlers and their dispatch table, the status labels and their diff, the readiness gate, the queue rules of a start, and the breed bound. |
 | `gates.py` | The red gate: the gate mapping from a delivery to its pull request, and the bound counter of `redgate.json`. |
-| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the requeue of a stopped reviewer, the stop of the background session, and the link map. |
-| `wake.py` | The wake: the wake command and its bound, the wake hold, the stop-failure records, and the reset that a human act carries. |
+| `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the dead-session walk of the windowed entries, the requeue of a stopped reviewer, the stop of the background session, and the link map. |
+| `wake.py` | The wake: the wake command and its bound, the wake hold, the dead-session walk of the parked windowed records, the stop-failure records, and the reset that a human act carries. |
 | `spawning.py` | The spawn machinery: the spawn plans, the trunk selection, the entity payload, the prompt builders, the plain and the sandboxed spawn, and the failure reports. |
-| `spool.py` | The spool: the sweep lock, the pace floor, and the event processing that turns one queued event into at most one spawn. |
+| `spool.py` | The spool: the sweep lock, the pace floor, the dead-session walk that opens each pass, and the event processing that turns one queued event into at most one spawn. |
 | `receiver.py` | The webhook receiver: the HTTP server, the signature check, and the request deadline. |
 | `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
 | `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
@@ -110,7 +111,7 @@ issue #74 adds the state directory of the first instance to the backup set.
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
 | `breedgate.json` | The bound of the agent-chained starts (issue 631, stage 2): per entity, how many ruled transitions fired, and whether the dispatcher already told the owner. |
-| `wakehold.json` | The parked entries of a release (issues #612 and #897): one record per freed entry, with its entity, its branch, the cause of the park, the entry itself, and the time of the release. The record answers the wake rule of a final comment that the forge delivers after the release. A record of the delivery cause lives no longer than `DISPATCHER_WAKE_HOLD` (default 10 minutes). A record of the windowed cause, the interim free of a windowed leg, survives the later interim comments of the leg and lives `DISPATCHER_WINDOWED_WAKE_HOLD` (default 2 hours) past its last comment. |
+| `wakehold.json` | The parked entries of a release (issues #612 and #897): one record per freed entry, with its entity, its branch, the cause of the park, the entry itself, and the time of the release. The record answers the wake rule of a final comment that the forge delivers after the release. A record of the delivery cause lives no longer than `DISPATCHER_WAKE_HOLD` (default 10 minutes). A record of the windowed cause, the interim free of a windowed leg, survives the later interim comments of the leg and lives `DISPATCHER_WINDOWED_WAKE_HOLD` (default 2 hours) past its last comment. The dead-session walk drops a record of the windowed cause past the quiet bound whose session ended (issue 831). |
 | `stopfail.json` | The released sessions whose stop failed (issue #696): per entity, one record per session, with the session id, the branch, the reason of the failed stop, and the time of it. A comment of the agent login that releases in-flight entries of the entity inside the window posts one comment that names the exception, and a record older than `DISPATCHER_STOPFAIL_HOLD` (default 2 hours) answers nothing. |
 | `pace.json` | The pace of the spawns: the time of the last spawn attempt. One sweep pass starts one leg at most, and a pass inside the spacing of the last start starts none. |
 | `sweep.lock` | The lock that keeps one sweep at a time. |
@@ -166,6 +167,7 @@ sequenceDiagram
     T->>U: fire the run service every minute (dispatcher.nix, OnUnitActiveSec)
     U->>W: run one sweep pass (dispatcher.py, main)
     W->>W: take the sweep lock, check the pace (SweepLock, pace_ok)
+    W->>I: walk the windowed entries and the parked records, free each dead session with one comment (release_dead_windowed, drop_dead_windowed_holds)
     W->>I: claim the branch, with the release rules of the entry first (claim_slot)
     I-->>W: the branch is free, or the event stays queued
     W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)
@@ -194,8 +196,8 @@ stateDiagram-v2
     IF --> FW: the leg works its brief and ends with the four acts of the forge write (spawning.py, worker_prompt)
     FW --> RL: the final comment frees the entries of the entity (events.py, handle_agent_comment) and stops the session (inflight.py, release_entity)
     IF --> FL: an interim comment of a windowed leg frees the entry and stops no session (inflight.py, release_entity)
-    FL --> RL: the dead-session rule or the TTL ends the leg (inflight.py, claim_slot)
-    IF --> RL: a dead session, a stall, or the TTL (inflight.py, claim_slot), or the release verb of the owner (fallback.py, release_branch)
+    FL --> RL: the dead-session rule, the dead-session walk, or the TTL ends the leg (inflight.py, claim_slot, wake.py, drop_dead_windowed_holds)
+    IF --> RL: a dead session, a stall, the dead-session walk, or the TTL (inflight.py, claim_slot, release_dead_windowed), or the release verb of the owner (fallback.py, release_branch)
     RL --> [*]: the entry of the branch is off the map (inflight.py, release_inflight)
     FA --> [*]: the event record stays in failed/ for the trace (spool.py, move_event)
 ```
@@ -212,7 +214,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | --- | --- | --- |
 | `ping` | Always. | Ignored. |
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
-| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released: the session of a plain entry stops, and a windowed entry keeps its session, because the windowed route rules the interim comments of its leg (issue #897, see The windowed route of allowlist work). A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). The blocked report of the reviewer itself beside a plain entry takes the same requeue: the strand runs one accepted duplicate (issue 880, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
+| `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released: the session of a plain entry stops, and a windowed entry keeps its session, because the windowed route rules the interim comments of its leg (issue #897, see The windowed route of allowlist work). A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). The blocked report of the reviewer itself beside a plain entry takes the same requeue: the strand runs one accepted duplicate (issue 880, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. A dead report releases nothing either (issue 831): it names a windowed leg that the dispatcher released, and a release on the report would stop the successor leg of the entity together with its session. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
 | `issue_comment` | The issue is closed, and the sender is a person. | A comment whose first word is `/loop` or `/watch` posts one dispatcher comment on the entity that names the closed state as the cause, the feedback shape of the no-target wake (issue 1002, see The wake rule and its bound). No leg starts, because a closed pull request names no live branch and the loop does not continue merged work there. A plain comment posts no comment and starts nothing. |
 | `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
 | `issue_comment` | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. |
@@ -541,6 +543,18 @@ record survives every interim comment of the leg, and it lives
 `DISPATCHER_WINDOWED_WAKE_HOLD` (default 2 hours, the in-flight TTL) past the last
 comment of the leg (see The wake rule and its bound).
 
+A windowed leg that dies mid-continuation leaves its signal (issue 831). The interim
+comment of the leg freed its entry and parked it, or the entry still holds the branch
+at its park wait; the sweep walks both surfaces on every pass, past the quiet bound of
+`DISPATCHER_DEAD_GRACE` (default 10 minutes), and a session that the listing names
+`failed` or `stopped`, or names not at all, ends the wait. The entry releases or the
+parked record drops, one dead report names the death on the entity of the leg, and the
+report names the command comment as the restart route. The walk holds every entry and
+record whose session lives — `done` is the park wait above — and a listing that fails
+holds them, so the two-hour TTL stays the backstop. The walk stops no session; the
+release of the walk ends the sandbox half of the leg. The owner ruled the forge signal
+in the windowed run of 2026-12-21 on issue 831.
+
 The probe of Readiness B of issue 470 binds the correctness claim: one ruled allowlist
 entry lands on the branch of a watched leg, and a later headless session reads the new
 rule with no denial.
@@ -825,7 +839,33 @@ a labeled entity as on any other.
    dead session wakes nothing by itself: only the comment of the agent login
    carries the wake rule, and the release parks its freed entry in the wake
    hold, so a final comment that the forge delivers after the release still
-   wakes its target (issue #612, see The wake rule and its bound). The stall
+   wakes its target (issue #612, see The wake rule and its bound). Apart from
+   the claim, every sweep pass walks the map and the parked records of the
+   windowed cause (issue 831): a windowed entry or record past the quiet
+   bound of `DISPATCHER_DEAD_GRACE` (default 10 minutes) whose listing
+   succeeds and names its session `failed` or `stopped`, or names no session
+   of it, frees with one dead report on the entity of the leg. The ruling of
+   the owner on issue 831 names the forge signal: a windowed leg that dies
+   mid-continuation posts no final comment, and the report is the trace that
+   the thread and the board carry. The walk holds an entry and a record on
+   every state word that names no end — `done` is the park wait of issue
+   #505 — and a listing that fails holds them, so the two-hour TTL stays the
+   backstop. The quiet bound covers the listing lag of a fresh spawn and the
+   delivery window of a final comment, so the last comment of a leg still
+   spends its parked record. The walk reads the windowed mark alone: a plain
+   entry and an entry with no mark keep the claim-time rules and the TTL.
+   The walk stops no session — the session ended on its own, and a stop of
+   an id that no listing names would fail and post the stop-fail comment —
+   but its release ends the sandbox half of the leg and parks a freed entry
+   in the wake hold with the delivery cause, and the self-trigger rule skips
+   the dead report by its first words (`dispatcher: the windowed leg session
+   `), the same exception as the stall report. The walk removes the
+   in-flight block of the freed branch before the event processing, so the
+   branch serves the next event pass with no claim-time wait. A queued event
+   of the freed branch runs on the same pass only when the pass reaches the
+   event processing: a pass inside the spacing returns at the pace floor
+   before it, and one pass spends its one spawn attempt on the first queued
+   event alone. The stall
    release and the two-hour TTL release park nothing: the stall release stops
    a session that still works, so no final comment of that leg sits in
    delivery, and a leg past the TTL posted its final comment long before the
@@ -1418,8 +1458,9 @@ with `/wake` wakes through the same rule as the webhook (issue #525); a comment
 that begins with the research mark frees the research entries of the entity alone
 and starts the adversarial review, the same surface as the webhook path (issue 631,
 stage 2); the
-stall report of a stalled leg and a stop-failure report release nothing, the
-same exceptions as the webhook path (issues #665 and #696). The poll
+stall report of a stalled leg, a stop-failure report, and a dead report
+release nothing, the same exceptions as the webhook path (issues #665,
+#696, and 831). The poll
 also reads the comments of each open `ai/` pull request: an agent comment
 releases the slots of the legs of that pull request, a final comment with
 `/wake` wakes, a comment that holds no verdict word and stops a reviewer
@@ -1607,8 +1648,15 @@ The phase text leaves these open. The brief of the pull request repeats them.
    new code first sweeps. A read that fails holds the entry, so a
    harness build that answers no `--all` listing keeps the two-hour backstop,
    and the release entry point of the owner steps works whatever the build
-   answers. The machine decision that lost: a shorter TTL, because it would cut
-   legs that legitimately run long and windowed legs that legitimately wait.
+   answers. The dead-session walk of issue 831 splits the empty word of the
+   claim-time read: a listing that succeeds and names no session of a windowed
+   entry past the quiet bound names a session that ended and left the listing,
+   and the walk frees the entry with one dead report, while a listing that
+   fails still holds it. The walk reads the windowed mark alone and holds on
+   `done`, the park wait, so it narrows the claim-time rule instead of
+   widening it. The machine decision that lost: a shorter TTL, because it
+   would cut legs that legitimately run long and windowed legs that
+   legitimately wait.
 4. Both legs run under the plan `zai`. A second plan for the reviewer, when one
    exists, is one environment change in the unit (`DISPATCHER_REVIEWER_PLAN`).
 5. The `/loop` and `/watch` command prefixes are fixed. A command comment of a

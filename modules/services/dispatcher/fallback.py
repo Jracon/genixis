@@ -111,7 +111,9 @@ def poll_issue_comments(
             # and the replacement leg of the same entity may already
             # hold the slot when the poll reads the report. A
             # stop-failure report releases nothing for the same cause
-            # (issue #696). The research mark (issue 631, stage 2)
+            # (issue #696). A dead report of the dead-session walk
+            # releases nothing for the same cause (issue 831). The
+            # research mark (issue 631, stage 2)
             # frees the research entries of the entity alone and
             # starts the adversarial review, the same surface as the
             # webhook path
@@ -235,7 +237,9 @@ def poll_pull_comments(
             # and the replacement nudge leg of the same pull request
             # may already hold the slot when the poll reads the
             # report. A stop-failure report releases nothing for the
-            # same cause (issue #696)
+            # same cause (issue #696). A dead report of the
+            # dead-session walk releases nothing for the same cause
+            # (issue 831)
             freed = (
                 None
                 if is_dispatcher_note(body)

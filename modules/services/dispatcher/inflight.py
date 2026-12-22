@@ -37,6 +37,24 @@ STALL_GRACE = int(os.environ.get("DISPATCHER_STALL_GRACE", str(30 * 60)))
 # block of the predecessor, and the same pass spawns the replacement leg of
 # the entity, whose entry a release would stop
 STALL_MARK = "dispatcher: the leg session "
+# the quiet bound of the dead-session walk (issue 831): the seconds that a
+# windowed entry or a parked windowed record must sit past its spawn or its
+# last slide before the walk of the sweep may read its session and release
+# it. The bound covers the two races of a fresh death: the listing of the
+# harness can lag the envelope of a spawn that just started, and the final
+# comment of a leg can sit in the delivery window of the forge while its
+# session ended already. The knob is read at import time, like every knob
+# of this module
+DEAD_GRACE = int(os.environ.get("DISPATCHER_DEAD_GRACE", str(10 * 60)))
+# the first words of the dead report (issue 831): the comment that the
+# dead-session walk of the sweep posts on the entity of a windowed leg whose
+# session ended with no final comment. The owner ruled the forge signal, so
+# the board and the thread name a death that no comment of the leg carries.
+# The report rides the login of the agent, so the self-trigger rule must
+# skip it: the report names a leg that the dispatcher released, and a
+# release on the report would stop the successor leg of the entity together
+# with its session
+DEAD_MARK = "dispatcher: the windowed leg session "
 
 
 def inflight() -> InflightState:
@@ -177,6 +195,102 @@ def report_stalled_leg(branch: str, entry: InflightEntry) -> None:
         )
     log.error("leg stalled: %s", body)
     post_comment(entity, body)
+
+
+def report_dead_windowed(
+    branch: str, entry: InflightEntry, state: str, act: str
+) -> None:
+    """One comment on the entity of a windowed leg whose session ended (issue
+    831): the ruling of the owner names the forge signal, so a death that no
+    comment of the leg carries still shows on the thread and the board. The
+    comment names the session, the branch, the state evidence of the listing,
+    and the act of the dispatcher, and it names the command comment as the
+    restart route, because the release alone starts no leg. The caller runs
+    the comment after the state change, and the entry or the record is off
+    the state when it lands, so the self-trigger rule of an agent comment
+    releases nothing, the same shape as the stall report. The mark opens the
+    body, so is_dispatcher_note skips the delivery of the comment itself. An
+    entry that names no entity comments nothing: the journal alone holds the
+    death, the same shape as the stall report.
+    """
+    entity = as_int(entry.get("entity"))
+    session_id = str(entry.get("session_id") or "")
+    word = state or "no state word, and the listing names no session of the entry"
+    body = (
+        DEAD_MARK + f"{session_id} of branch {branch} ended with no final comment: the "
+        f"listing of the harness answers {word}. {act} The park rule of a "
+        "windowed leg waits on a live session, so the branch serves the next "
+        "event and the board names no dead wait. Restart the thread with a "
+        "command comment when the work must continue."
+    )
+    log.error("windowed leg died: %s", body)
+    if entity is not None:
+        post_comment(entity, body)
+
+
+def release_dead_windowed() -> None:
+    """One pass of the dead-session walk over the in-flight map (issue 831):
+    each windowed entry past the quiet bound whose session ended leaves the
+    map with one comment on its entity, so a held entry whose session is gone
+    holds no branch and no board wait. The walk holds an entry on every state
+    word that names no end, the same read as leg_is_dead: `done` is the park
+    wait of issue #505, and `working` and `blocked` name a leg at its turn. A
+    listing that fails holds the entry, the same rule as the claim-time read,
+    so the TTL stays the backstop. The quiet bound (DEAD_GRACE) keeps a fresh
+    entry out of the walk, so a listing that lags the envelope of a spawn
+    releases nothing. The walk reads an entry that carries the windowed mark
+    alone: a plain entry keeps the claim-time rules and the TTL, and an entry
+    with no mark names no kind, so the TTL stays its backstop too. An entry
+    with no session id names no session to read, and the claim-time shape
+    holds it. The release stops no session, the windowed rule of issue #897:
+    the session ended on its own, and a stop of an id that no listing names
+    would fail and post the stop-fail comment on the entity. The teardown
+    still ends the sandbox half of the leg, and the release parks the freed
+    entry in the wake hold with the delivery cause, the same park as the
+    claim-time dead release, so a final comment that sits in the delivery
+    window of the forge still wakes its target (issue #612).
+    """
+    for branch, entry in list(inflight().items()):
+        if entry.get("windowed") is not True:
+            continue
+        session_id = str(entry.get("session_id") or "")
+        if not session_id:
+            continue
+        try:
+            quiet = time.time() - float(entry.get("since") or 0) >= DEAD_GRACE
+        except (TypeError, ValueError):
+            quiet = False
+        if not quiet:
+            continue
+        words = session_states(entry)
+        if words is None:
+            continue
+        state = words.get(session_id)
+        if state is not None and not leg_is_dead(entry, state):
+            continue
+        entity = as_int(entry.get("entity"))
+        log.info(
+            "the windowed session of branch %s ended with no comment, release "
+            "its entry and signal the entity",
+            branch,
+        )
+        with state_lock:
+            state_map = inflight()
+            freed = state_map.pop(branch, None)
+            if freed is not None:
+                store_json(state_path("inflight.json"), state_map)
+        if freed is None:
+            continue
+        teardown_leg_runtime(entry, branch)
+        if entity:
+            hold_wake(entity, branch, entry)
+        report_dead_windowed(
+            branch,
+            entry,
+            state or "",
+            "The dispatcher released the in-flight entry of the branch, ended "
+            "the sandbox of the leg, and stopped no session.",
+        )
 
 
 def take_slot(
@@ -520,6 +634,54 @@ def background_sessions(entry: InflightEntry | None = None) -> list[tuple[str, s
     return pairs
 
 
+def session_states(entry: InflightEntry | None = None) -> dict[str, str] | None:
+    """The state words of every background session, as one id-to-word mapping
+    read with `claude agents --json --all`, or None when the listing fails.
+    The claim-time read flattens a listing that names no session of the map
+    into the empty word (session_state), which holds the entry, and the
+    dead-session walk of the sweep needs the difference: a listing that
+    succeeds and names no session of a windowed entry names a session that
+    ended and left the listing, while a listing that fails names nothing and
+    must hold the entry, the same rule as the claim-time read. The entry
+    names the config directory of its leg under the tier, and the listing
+    runs against that harness instance (claude_env).
+    """
+    try:
+        result = subprocess.run(
+            [CLAUDE, "agents", "--json", "--all"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=claude_env(entry),
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("could not list the sessions for the liveness read: %s", err)
+        return None
+    if result.returncode != 0:
+        log.info(
+            "claude agents --json --all answered %s: %s",
+            result.returncode,
+            (result.stderr or "").strip()[:200],
+        )
+        return None
+    try:
+        listed = json.loads(result.stdout or "")
+    except ValueError:
+        log.warning("claude agents --json --all printed no json")
+        return None
+    if not isinstance(listed, list):
+        log.warning("claude agents --json --all printed no list")
+        return None
+    words: dict[str, str] = {}
+    for item in listed:
+        if not isinstance(item, dict):
+            continue
+        listed_id = str(item.get("id") or "")
+        if listed_id:
+            words[listed_id] = str(item.get("state") or "")
+    return words
+
+
 def session_state(session_id: str, entry: InflightEntry | None = None) -> str:
     """The state word of one background session, read with
     `claude agents --json --all`. The listing of the harness names one state
@@ -533,36 +695,10 @@ def session_state(session_id: str, entry: InflightEntry | None = None) -> str:
     The entry names the config directory of its leg under the tier, and the
     listing runs against that harness instance (claude_env).
     """
-    try:
-        result = subprocess.run(
-            [CLAUDE, "agents", "--json", "--all"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=claude_env(entry),
-        )
-    except (OSError, subprocess.SubprocessError) as err:
-        log.warning("could not list the sessions for the liveness read: %s", err)
+    words = session_states(entry)
+    if words is None:
         return ""
-    if result.returncode != 0:
-        log.info(
-            "claude agents --json --all answered %s: %s",
-            result.returncode,
-            (result.stderr or "").strip()[:200],
-        )
-        return ""
-    try:
-        listed = json.loads(result.stdout or "")
-    except ValueError:
-        log.warning("claude agents --json --all printed no json")
-        return ""
-    if not isinstance(listed, list):
-        log.warning("claude agents --json --all printed no list")
-        return ""
-    for item in listed:
-        if isinstance(item, dict) and str(item.get("id") or "") == session_id:
-            return str(item.get("state") or "")
-    return ""
+    return words.get(session_id, "")
 
 
 def stop_session(
