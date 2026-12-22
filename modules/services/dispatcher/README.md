@@ -167,6 +167,7 @@ sequenceDiagram
     T->>U: fire the run service every minute (dispatcher.nix, OnUnitActiveSec)
     U->>W: run one sweep pass (dispatcher.py, main)
     W->>W: take the sweep lock, check the pace (SweepLock, pace_ok)
+    W->>I: walk the windowed entries and the parked records, free each dead session with one comment (release_dead_windowed, drop_dead_windowed_holds)
     W->>I: claim the branch, with the release rules of the entry first (claim_slot)
     I-->>W: the branch is free, or the event stays queued
     W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)
@@ -195,8 +196,8 @@ stateDiagram-v2
     IF --> FW: the leg works its brief and ends with the four acts of the forge write (spawning.py, worker_prompt)
     FW --> RL: the final comment frees the entries of the entity (events.py, handle_agent_comment) and stops the session (inflight.py, release_entity)
     IF --> FL: an interim comment of a windowed leg frees the entry and stops no session (inflight.py, release_entity)
-    FL --> RL: the dead-session rule or the TTL ends the leg (inflight.py, claim_slot)
-    IF --> RL: a dead session, a stall, or the TTL (inflight.py, claim_slot), or the release verb of the owner (fallback.py, release_branch)
+    FL --> RL: the dead-session rule, the dead-session walk, or the TTL ends the leg (inflight.py, claim_slot, wake.py, drop_dead_windowed_holds)
+    IF --> RL: a dead session, a stall, the dead-session walk, or the TTL (inflight.py, claim_slot, release_dead_windowed), or the release verb of the owner (fallback.py, release_branch)
     RL --> [*]: the entry of the branch is off the map (inflight.py, release_inflight)
     FA --> [*]: the event record stays in failed/ for the trace (spool.py, move_event)
 ```
