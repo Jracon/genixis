@@ -91,8 +91,9 @@ def sweep() -> None:
             return
         # the dead-session walk of the windowed entries and holds (issue 831)
         # runs before the pace floor and the event processing: it spends no
-        # spawn attempt, and an entry or a record that it frees lets a queued
-        # event of its branch run on this pass
+        # spawn attempt, and an entry or a record that it frees removes the
+        # in-flight block of the branch, so the branch serves the next event
+        # pass with no claim-time wait
         release_dead_windowed()
         drop_dead_windowed_holds()
         if not pace_ok():

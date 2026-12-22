@@ -859,9 +859,13 @@ a labeled entity as on any other.
    but its release ends the sandbox half of the leg and parks a freed entry
    in the wake hold with the delivery cause, and the self-trigger rule skips
    the dead report by its first words (`dispatcher: the windowed leg session
-   `), the same exception as the stall report. A queued event of the freed
-   branch runs on the same pass, because the walk opens the sweep before the
-   event processing. The stall
+   `), the same exception as the stall report. The walk removes the
+   in-flight block of the freed branch before the event processing, so the
+   branch serves the next event pass with no claim-time wait. A queued event
+   of the freed branch runs on the same pass only when the pass reaches the
+   event processing: a pass inside the spacing returns at the pace floor
+   before it, and one pass spends its one spawn attempt on the first queued
+   event alone. The stall
    release and the two-hour TTL release park nothing: the stall release stops
    a session that still works, so no final comment of that leg sits in
    delivery, and a leg past the TTL posted its final comment long before the
