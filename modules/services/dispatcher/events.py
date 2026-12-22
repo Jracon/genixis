@@ -406,7 +406,10 @@ def handle_agent_comment(number, comment: str, delivery: str) -> None:
     releases nothing. A stop-failure report releases nothing for the same
     cause (issue #696): it names a session that a release could not stop,
     and the successor leg of that session may hold the slot when the
-    delivery arrives.
+    delivery arrives. The dead report of the dead-session walk releases
+    nothing for the same cause (issue 831): it names a windowed leg that
+    the dispatcher released, and a release on the report would stop the
+    successor leg of the entity together with its session.
     """
     if number is None or is_dispatcher_note(comment):
         return
