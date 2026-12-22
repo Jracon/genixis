@@ -138,11 +138,15 @@ def spawned_event_record(
     path: Path,
     envelope: SpawnEnvelope | None,
     runtime: LegRuntime | None,
+    plan: str,
 ) -> None:
     """Record the spawn that answered: the in-flight entry of the branch,
     the session record, and the move of the event to processed/. The
     session record of the branch (issue #524) survives the release of the
-    in-flight entry, so it lands before the event leaves the spool.
+    in-flight entry, so it lands before the event leaves the spool. The
+    plan names the plan the spawn resolved (issue 996), and the record
+    carries it, so the resume read of the next leg of the branch compares
+    it with its own plan.
     """
     data = (envelope or {}).get("data") or {}
     take_slot(
@@ -165,6 +169,7 @@ def spawned_event_record(
         str(data.get("worktree") or ""),
         bool(event.get("windowed")),
         runtime,
+        plan,
     )
     move_event(path, "processed")
 
@@ -219,7 +224,7 @@ def process_event(event: EventRecord, path: Path) -> bool:
         return True
     if kind == "reviewer":
         prepare_review_branch(branch, str(event.get("head_branch") or ""))
-    code, envelope, runtime, failure_cause = spawn_leg(
+    code, envelope, runtime, failure_cause, plan = spawn_leg(
         kind,
         entity,
         branch,
@@ -229,7 +234,7 @@ def process_event(event: EventRecord, path: Path) -> bool:
         trunks,
     )
     if code == 0:
-        spawned_event_record(event, path, envelope, runtime)
+        spawned_event_record(event, path, envelope, runtime, plan)
         return True
     move_event(path, "failed")
     report_failure(kind, entity, branch, code, envelope, failure_cause)

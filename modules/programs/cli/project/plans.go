@@ -44,6 +44,11 @@ func planNames() []string {
 // loadPlan resolves one plan by name. It returns the plan and its name, or
 // a toolError that carries the reason. A token file that cannot be read
 // stops the session, because every request through the endpoint would fail.
+// A plan names one token form: tokenFile, which the settings bytes turn into
+// the apiKeyHelper, or oauthTokenFile, which the session-start path reads and
+// exports as CLAUDE_CODE_OAUTH_TOKEN (issue 995). A plan that names neither
+// form or both forms refuses, because no consumer could rule which credential
+// the session sends.
 func loadPlan(name string) (*settings.Plan, *toolError) {
 	if strings.Contains(name, "/") {
 		return nil, errNotFound("no plan %s; plans: %s", name, planList())
@@ -56,11 +61,21 @@ func loadPlan(name string) (*settings.Plan, *toolError) {
 	if err != nil {
 		return nil, wrapGeneral(err)
 	}
-	if plan.TokenFile == "" {
-		return nil, errGeneral("plan %s names no token file", name)
+	if plan.TokenFile == "" && plan.OAuthTokenFile == "" {
+		return nil, errGeneral("plan %s names no token file and no oauthTokenFile", name)
 	}
-	if info, err := os.Stat(plan.TokenFile); err != nil || info.IsDir() {
-		return nil, errGeneral("plan %s can't read its token file %s (is its agenix secret decrypted?)", name, plan.TokenFile)
+	if plan.TokenFile != "" && plan.OAuthTokenFile != "" {
+		return nil, errGeneral("plan %s names both a token file and an oauthTokenFile; name one", name)
+	}
+	if plan.TokenFile != "" {
+		if info, err := os.Stat(plan.TokenFile); err != nil || info.IsDir() {
+			return nil, errGeneral("plan %s can't read its token file %s (is its agenix secret decrypted?)", name, plan.TokenFile)
+		}
+	}
+	if plan.OAuthTokenFile != "" {
+		if info, err := os.Stat(plan.OAuthTokenFile); err != nil || info.IsDir() {
+			return nil, errGeneral("plan %s can't read its oauthTokenFile %s (is its agenix secret decrypted?)", name, plan.OAuthTokenFile)
+		}
 	}
 	return &plan, nil
 }

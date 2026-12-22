@@ -82,8 +82,8 @@ func runClose(action string, argv []string, stdout, stderr io.Writer) (spec.Exit
 	// the discards, and the copies that still match main, and refuse while
 	// any copy differs
 	lists := includeLists{}
-	if hasIncludeFiles(mainDir, dir) {
-		lists = readIncludeLists(mainDir, dir)
+	if hasIncludeFiles(mainDir, dir, tree) {
+		lists = readIncludeLists(mainDir, dir, tree)
 	}
 	// change nothing while there is uncommitted work: git worktree remove
 	// would refuse, but only after the links and copies below were gone.
@@ -220,10 +220,11 @@ func resolveCloseTarget(target string) (string, *toolError) {
 	return top, nil
 }
 
-// hasIncludeFiles reports whether either include list exists.
-func hasIncludeFiles(mainDir, dir string) bool {
+// hasIncludeFiles reports whether either include list exists: the
+// .worktreeinclude that governs the worktree at tree, and the machine list.
+func hasIncludeFiles(mainDir, dir, tree string) bool {
 	for _, path := range []string{
-		filepath.Join(mainDir, ".worktreeinclude"),
+		trackedListPath(mainDir, tree),
 		filepath.Join(dir, ".projectinclude"),
 	} {
 		if _, err := os.Stat(path); err == nil {

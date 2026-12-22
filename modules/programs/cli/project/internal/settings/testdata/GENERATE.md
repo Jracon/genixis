@@ -60,6 +60,22 @@ session permission rule; jq renders it as `Read(/` + `/abs/path`.
 The same command with `--arg planName zai` and `$plan` from the plan object
 above.
 
+## spawn with an OAuth plan (spawn-headless-plan-oauth.json, issue 995)
+
+A plan of the OAuth form names no `tokenFile`, so the fish plan object holds
+the env object alone and no `apiKeyHelper`: the token of such a plan rides
+the process environment of the claude call, which the session-start path of
+the tool builds, and no settings key carries it. The fish implementation
+never wrote this shape; the Go builder derives it from the same merge, and
+the jq form of the plan object is:
+
+    jq -cn '{env}' plan-claude.json
+
+with plan `claude`: env `ANTHROPIC_BASE_URL=https://api.anthropic.com`, the
+three `ANTHROPIC_DEFAULT_*_MODEL` values `claude-haiku-5-5`,
+`claude-opus-5-5`, `claude-sonnet-5-5`. The spawn command is the headless
+one with `--arg planName claude` and this `$plan`.
+
 ## The background isolation switch (issue 814, 2026-12-05)
 
 Every headless shape gained a third env entry after the markers:

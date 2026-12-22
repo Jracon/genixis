@@ -165,7 +165,7 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 			if args.plan != "" {
 				return nil, errArg("%s is a plain repo, so it can't start a session with --plan", dir)
 			}
-			if err := ideBuild([]string{dir}, stderr, false); err != nil {
+			if err := ideBuild([]string{dir}, stderr, false, ""); err != nil {
 				return nil, err
 			}
 			return result, nil
@@ -203,7 +203,7 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		if settingsExit(claudeArgs) {
 			return result, nil
 		}
-		if err := ideOpen(stderr, project, dir, planName, mainDir, append([]string{"main"}, claudeArgs...)); err != nil {
+		if err := ideOpen(stderr, project, dir, planName, mainDir, append([]string{"main"}, claudeArgs...), planOAuthTokenFile(plan)); err != nil {
 			return nil, asToolError(err)
 		}
 		return result, nil
@@ -299,9 +299,9 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 			claudeArgs = append(claudeArgs, "--resume", args.resume)
 		}
 		if !args.headless {
-			return spawnWindowed(stderr, result, project, tree, branch, claudeArgs, prompt)
+			return spawnWindowed(stderr, result, project, tree, branch, claudeArgs, prompt, planOAuthTokenFile(plan))
 		}
-		return spawnHeadless(stderr, result, tree, project, branch, claudeArgs, prompt)
+		return spawnHeadless(stderr, result, tree, project, branch, claudeArgs, prompt, planOAuthTokenFile(plan))
 	}
 
 	// open with a branch: the session settings carry the same permission
@@ -314,10 +314,22 @@ func runSession(action string, args *sessionArgs, positionals []string, stdout, 
 		return result, nil
 	}
 	warmDirenv(tree)
-	if err := ideOpen(stderr, project, dir, planName, tree, append([]string{branch}, claudeArgs...)); err != nil {
+	if err := ideOpen(stderr, project, dir, planName, tree, append([]string{branch}, claudeArgs...), planOAuthTokenFile(plan)); err != nil {
 		return nil, asToolError(err)
 	}
 	return result, nil
+}
+
+// planOAuthTokenFile names the OAuth token file of a plan, and the empty
+// string under no plan and under the tokenFile form. It is the one value of
+// a plan that the settings bytes never carry: the session-start paths read
+// the file and export its content into the environment of the claude call
+// (issue 995).
+func planOAuthTokenFile(plan *settings.Plan) string {
+	if plan == nil {
+		return ""
+	}
+	return plan.OAuthTokenFile
 }
 
 // asToolError passes a toolError through and classifies anything else as a

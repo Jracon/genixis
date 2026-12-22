@@ -7,7 +7,7 @@ How the repository stores secrets and key material, and which key decrypts what.
 This repository holds two key channels, and no key crosses them:
 
 1. System channel. Each host that consumes a system secret holds one host key, and the key decrypts only the secrets of that host. Its identity is `/root/.ssh/genixis_host` on Linux and `/Users/<primary user>/.ssh/genixis_host` on Darwin, set by common/agenix.nix. A host that declares no system secret holds no host key, so the file need not exist there.
-2. User channel. User key `~/.ssh/genixis_user` is the only key a Home Manager layer reads, set by ssh.nix of modules/programs/cli. It decrypts the two user secrets, so both name every user key.
+2. User channel. User key `~/.ssh/genixis_user` is the only key a Home Manager layer reads, set by ssh.nix of modules/programs/cli. It decrypts the three user secrets, so each names every user key.
 
 Each key of the two channels is a native age key pair of the post-quantum hybrid type ML-KEM-768 + X25519. A public half carries the age1pq1 prefix. age-keygen generates a pair of this type by default. For each encrypted file, age-inspect names the recipient type mlkem768x25519. agenix-rules.nix names no ssh-ed25519 recipient. age warns on each use of a legacy key of that type, and a future version of age blocks encryption with it (https://age-encryption.org/pq-warning).
 
@@ -15,7 +15,7 @@ Each key of the two channels is a native age key pair of the post-quantum hybrid
 
 One rules file, agenix-rules.nix, maps each encrypted file to its recipients:
 
-1. User secrets, for every user key (`dev`, `jademeskill`, `root`): `.ssh/config.age` and `modules/programs/cli/claude/zai_token.age`.
+1. User secrets, for every user key (`dev`, `jademeskill`, `root`): `.ssh/config.age`, `modules/programs/cli/claude/zai_token.age`, and `modules/programs/cli/claude/claude_oauth.age`, the OAuth setup token of the claude plan (issue 995).
 2. Secrets of the host `services`: the dispatcher webhook, the caddy environment, the dawarich pair, the forgejo runner tokens, the invidious triple, the mealie, monica, and vaultwarden environments, the monica database, the radicale pair, the wger pair.
 3. Secrets of the host `media`: the gluetun environment, the recyclarr environment, the romm pair.
 4. One secret crosses two hosts: the tailscale client secret names both `media` and `services`.
@@ -24,7 +24,7 @@ Public halves sit in the repository: `.ssh/agenix/hosts/<host>.pub` for the two 
 
 ## Plan Tokens
 
-Plan tokens are user secrets, and the inventory above lists the encrypted token of the plan. docs/agent-context.md states when the plan is on, where the token lands, and how a session reads it. The token rule lives in the Security Law below.
+Plan tokens are user secrets, and the inventory above lists the encrypted token of each plan. A plan names one token form: the API-key form, which the settings bytes of a session turn into an `apiKeyHelper`, or the OAuth form, which the session-start path of the project tool reads and exports into the process environment of the claude call (issue 995). docs/agent-context.md states when the plan is on, where the token lands, and how a session reads it. The token rule lives in the Security Law below, and the record docs/adr/plan-oauth-token-carrier.md states the carrier shape of the OAuth form.
 
 ## SSH Layer Rules
 
@@ -58,7 +58,7 @@ The owner runs the encrypt path, and docs/runbook.md holds its steps. A new reci
 
 The system channel runs on the two NixOS server hosts. The server roles load common/agenix.nix beside the agenix NixOS module (flake.nix, serverRoleModules). common/agenix.nix sets the host key of the platform as the identity path and puts the agenix CLI into the system packages (common/agenix.nix, age.identityPaths). The module decrypts each declared secret in the activation scripts of the system (agenix.nixosModules.default, system.activationScripts.agenixInstall). Each decryption lands in a new generation under `/run/agenix.d`, and the symlink `/run/agenix` points at the live generation (agenix.nixosModules.default, age.secretsDir). The desktop role loads no agenix module, so the desktop host holds no host key (flake.nix, desktopConfiguration). No secret of the inventory names the Darwin host, so its system channel decrypts nothing (agenix-rules.nix).
 
-The user channel runs in every home of every platform. The home module list of the flake loads the Home Manager module of agenix for each home (flake.nix, homeModules). ssh.nix names the user key as the only identity of the channel (modules/programs/cli/ssh.nix, age.identityPaths). The plan zai turns on exactly when the encrypted token file sits in the tree (modules/programs/cli/claude.nix, age.secrets.zai_token).
+The user channel runs in every home of every platform. The home module list of the flake loads the Home Manager module of agenix for each home (flake.nix, homeModules). ssh.nix names the user key as the only identity of the channel (modules/programs/cli/ssh.nix, age.identityPaths). A plan turns on exactly when its encrypted token file sits in the tree: zai through zai_token, claude through claude_oauth (modules/programs/cli/claude.nix, age.secrets).
 
 Each activation of a home decrypts the user secrets. On Linux, the decryption builds a new generation under `/run/user/<uid>/agenix.d` and points `/run/user/<uid>/agenix` at it (modules/services/sandbox-tier.nix, planToken). On Darwin, the launchd agent `activate-agenix` carries the decryption, and the section Agenix on Darwin states when it runs.
 
@@ -68,7 +68,8 @@ Each consumer reads the decrypted file through the path attribute of its age.sec
 2. The dispatcher receivers read the webhook secret through the environment of their units, which run as user services of dev (modules/services/dispatcher/dispatcher.nix, DISPATCHER_WEBHOOK_SECRET_FILE).
 3. Each container module reads its environment file or its config file, for example the caddy environment (modules/virtualisation/oci-containers/caddy/caddy.nix).
 4. The tailscale server reads the client secret as its auth key file (modules/services/tailscale/server.nix, authKeyFile).
-5. The sandbox tier binds the plan token alone, read-only, into each leg unit (modules/services/sandbox-tier.nix, planToken).
+5. The sandbox tier binds the plan tokens alone, read-only, into each leg unit: the API-key token of zai and the OAuth token of claude (modules/services/sandbox-tier.nix, planToken and oauthPlanToken).
+6. The two runner daemons read their runner tokens through the `token_url` entry of each instance, which names the path attribute of its secret (modules/virtualisation/oci-containers/forgejo/forgejo.nix, secrets.server.connections.default.token_url).
 
 ### What relies on what else
 
@@ -80,7 +81,7 @@ The rules file is the one map from each encrypted file to its recipients, and th
 | `.ssh/agenix/` | the public halves of the two channels | `agenix-rules.nix`, through readKey |
 | `common/agenix.nix` | the host key path of each platform, the agenix CLI package | the agenix modules of NixOS and Darwin (flake.nix, serverRoleModules and darwinConfiguration) |
 | `modules/programs/cli/ssh.nix` | the user key path, the ssh_config secret | the Home Manager module of agenix, `programs.ssh` |
-| `modules/programs/cli/claude.nix` | the zai_token secret and its bind to the plans | the plan of each session, the sandbox tier |
+| `modules/programs/cli/claude.nix` | the zai_token and claude_oauth secrets and their bind to the plans | the plan of each session, the sandbox tier |
 | `modules/programs/darwin/default.nix` | the Darwin secrets directories, the KeepAlive override | the launchd agent `activate-agenix` |
 
 ## Security Law

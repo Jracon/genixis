@@ -164,14 +164,21 @@ func escapedControl(r rune) bool {
 // the tty, and macOS drops what passes about 1 KiB. A long command
 // therefore goes through this script instead of the pane input. The pane
 // sources it with a leading space, which keeps the line out of the fish
-// history.
-func ClaudeStartScript(start string, args []string) []byte {
+// history. A plan of the OAuth form adds one line between them: the shell
+// of the pane reads the token file itself and exports CLAUDE_CODE_OAUTH_TOKEN,
+// so the token rides the environment of the claude process alone and the
+// script holds the path only (issue 995).
+func ClaudeStartScript(start string, args []string, oauthTokenFile string) []byte {
 	parts := make([]string, 0, len(args)+1)
 	parts = append(parts, "claude")
 	for _, arg := range args {
 		parts = append(parts, FishEscape(arg))
 	}
-	return []byte("command rm -f " + FishEscape(start) + "\n" + strings.Join(parts, " ") + "\n")
+	script := "command rm -f " + FishEscape(start) + "\n"
+	if oauthTokenFile != "" {
+		script += "set -x CLAUDE_CODE_OAUTH_TOKEN (cat " + FishEscape(oauthTokenFile) + ")\n"
+	}
+	return []byte(script + strings.Join(parts, " ") + "\n")
 }
 
 // ClaudePaneSource is the line that the pane sources the start script with.

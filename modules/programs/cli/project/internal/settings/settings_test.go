@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,6 +36,19 @@ var zaiPlan = &Plan{
 		{Key: "ANTHROPIC_DEFAULT_SONNET_MODEL", Value: "glm-4.6"},
 	},
 	TokenFile: "/run/agenix/zai_token",
+}
+
+// claudePlan is the plan of the claude.ai subscription: the same env shape
+// with the model slots on claude model names, and the OAuth token file in
+// the place of the API-key token file (issue 995).
+var claudePlan = &Plan{
+	Env: []EnvPair{
+		{Key: "ANTHROPIC_BASE_URL", Value: "https://api.anthropic.com"},
+		{Key: "ANTHROPIC_DEFAULT_HAIKU_MODEL", Value: "claude-haiku-5-5"},
+		{Key: "ANTHROPIC_DEFAULT_OPUS_MODEL", Value: "claude-opus-5-5"},
+		{Key: "ANTHROPIC_DEFAULT_SONNET_MODEL", Value: "claude-sonnet-5-5"},
+	},
+	OAuthTokenFile: "/run/agenix/claude_oauth",
 }
 
 func golden(t *testing.T, name string) []byte {
@@ -82,6 +96,13 @@ func TestBuildMatchesFrozenBytes(t *testing.T) {
 			Plan:        zaiPlan,
 			Markers:     headless(),
 			PlanName:    "zai",
+		}},
+		{"spawn-headless-plan-oauth.json", Settings{
+			MemoryDir:   fixtureDir + "/.claude/memory",
+			Permissions: &Permissions{Reads: fixtureReads, GitDir: fixtureMain + "/.git"},
+			Plan:        claudePlan,
+			Markers:     headless(),
+			PlanName:    "claude",
 		}},
 	}
 	for _, tc := range cases {
@@ -139,6 +160,21 @@ func TestShQuoting(t *testing.T) {
 	want := `{"autoMemoryDirectory":"/m","env":{"PROJECT_PLAN":""},"apiKeyHelper":"cat '/run/it'\''s token'","hooks":{"PostToolUse":[{"matcher":"Write|Edit|NotebookEdit","hooks":[{"type":"command","command":"project ide follow"}]}]}}`
 	if string(got) != want {
 		t.Errorf("@sh drift\n got: %s\nwant: %s", got, want)
+	}
+}
+
+// A plan of the OAuth form writes no apiKeyHelper: its token rides the
+// process environment of the claude call, which the session-start path
+// builds, so the settings bytes of such a plan hold no token key at all
+// (issue 995). The golden case above pins the whole bytes; this test pins
+// the one property in plain sight.
+func TestOAuthPlanWritesNoApiKeyHelper(t *testing.T) {
+	got := Build(Settings{MemoryDir: "/m", Plan: claudePlan, PlanName: "claude"})
+	if strings.Contains(string(got), "apiKeyHelper") {
+		t.Errorf("the settings of an OAuth plan carry an apiKeyHelper: %s", got)
+	}
+	if !strings.Contains(string(got), `"PROJECT_PLAN":"claude"`) {
+		t.Errorf("the settings of an OAuth plan name no plan: %s", got)
 	}
 }
 
@@ -322,7 +358,8 @@ func TestDiscoverReads(t *testing.T) {
 	}
 }
 
-// A plan file keeps its env key order through LoadPlanFile.
+// A plan file keeps its env key order through LoadPlanFile, and the
+// oauthTokenFile key reads beside tokenFile.
 func TestLoadPlanFileKeepsOrder(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "zai.json")
@@ -334,7 +371,20 @@ func TestLoadPlanFileKeepsOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.TokenFile != "/run/tok" || len(plan.Env) != 2 || plan.Env[0].Key != "B" || plan.Env[1].Key != "A" {
+	if plan.TokenFile != "/run/tok" || plan.OAuthTokenFile != "" || len(plan.Env) != 2 ||
+		plan.Env[0].Key != "B" || plan.Env[1].Key != "A" {
+		t.Errorf("plan = %+v", plan)
+	}
+	path = filepath.Join(dir, "claude.json")
+	body = `{"env":{"A":"1"},"oauthTokenFile":"/run/agenix/claude_oauth"}`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = LoadPlanFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.TokenFile != "" || plan.OAuthTokenFile != "/run/agenix/claude_oauth" || len(plan.Env) != 1 {
 		t.Errorf("plan = %+v", plan)
 	}
 }

@@ -483,9 +483,32 @@ def handle_issue_comment(number: int, comment: str, issue: dict, delivery: str) 
         queue_answered_issue(delivery, number)
 
 
+def report_closed_command(number: int, comment: str) -> None:
+    """Report one command word of a person on a closed entity (issue 1002).
+    The router drops the comment of a closed entity before any command rule
+    runs, so the person who wrote a command word learned no cause on the
+    entity. One comment names the closed state, the feedback shape of the
+    no-target wake, and no leg starts. A plain comment of a person stays
+    silent: prose starts nothing by design.
+    """
+    word = comment.split()[0]
+    body = (
+        f"dispatcher: a comment of a person on entity {number} began with "
+        f"{word}, but the entity is closed, and no rule of the loop starts a "
+        f"leg on a closed entity. No leg started. The word {word} belongs on "
+        "an open entity: an open issue starts its worker leg, and a comment "
+        "on an open pull request whose head branch starts with ai/ continues "
+        "the work of that pull request."
+    )
+    log.error("command word on a closed entity: %s", body)
+    post_comment(number, body)
+
+
 def handle_comment_delivery(payload: dict, sender: str, delivery: str) -> None:
     """Route one comment delivery by its author: the agent login releases,
-    and a person continues the thread.
+    and a person continues the thread. A command word of a person on a
+    closed entity posts one comment that names the closed state as the
+    cause (issue 1002).
     """
     issue = payload.get("issue") or {}
     number = as_int(issue.get("number"))
@@ -493,7 +516,15 @@ def handle_comment_delivery(payload: dict, sender: str, delivery: str) -> None:
     if sender == AGENT_LOGIN:
         handle_agent_comment(number, comment, delivery)
         return
-    if number is None or issue.get("state") != "open":
+    if number is None:
+        return
+    if issue.get("state") != "open":
+        # the drop of the closed entity stays: no rule of the loop starts
+        # a leg there. A command word of a person gets one answer on the
+        # entity, the feedback shape of the no-target wake (issue 1002),
+        # so the person who wrote the word learns the cause
+        if is_loop_command(comment) or is_watch_command(comment):
+            report_closed_command(number, comment)
         return
     # a human comment on an entity is the human act that resets every
     # wake bound of a pair which names the entity (issue #525). The

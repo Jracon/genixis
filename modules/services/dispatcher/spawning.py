@@ -28,6 +28,7 @@ from common import (
     SYSTEMD_RUN,
     TEA,
     as_int,
+    label_names,
     log,
     ref_name,
 )
@@ -50,6 +51,17 @@ from sessions import resume_uuid
 
 WORKER_PLAN = os.environ.get("DISPATCHER_WORKER_PLAN", "zai")
 REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
+# the plan label family of the forge (issue 996): the label that an entity
+# holds names the plan file of its legs. The family is exclusive in its
+# scope, a person sets and clears it, and it starts nothing: the read rides
+# the entity payload fetch at spawn time, so the webhook path and the poll
+# path route alike. A label of the family is human-only through
+# forge.humanLabels, so no leg writes it. The name behind the prefix must
+# name a plan file of the config tree, the rule the loader of the project
+# tool resolves, so a label that names no plan file fails the event before
+# a spawn burns the quota of the wrong plan. The units set nothing: the
+# code default is the deployment value
+PLAN_LABEL_PREFIX = os.environ.get("DISPATCHER_PLAN_LABEL_PREFIX", "plan/")
 # dontAsk turns a command that no rule allows into a denial the leg sees, so
 # it comments that it is blocked and stops. acceptEdits would hang the leg at
 # a prompt no person answers. bypassPermissions follows only when the sandbox
@@ -390,6 +402,66 @@ def tea_read(*args: str):
         raise
 
 
+def plans_dir() -> Path:
+    """The plan directory that the project tool reads
+    (modules/programs/cli/project/plans.go, plansDir): the xdg config home
+    of the user, or ~/.config when the variable holds nothing, then
+    project/plans. The dispatcher runs as the user whose config tree holds
+    the plans, so the file that this directory names is the file the loader
+    of the spawn reads.
+    """
+    config = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(config) / "project" / "plans"
+
+
+def role_plan(kind: str) -> str:
+    """The plan of the environment knob of one role: the fallback of an
+    entity that holds no label of the plan family, and of a payload fetch
+    that failed before it read the labels (issue 996).
+    """
+    return REVIEWER_PLAN if kind == "reviewer" else WORKER_PLAN
+
+
+def spawn_plan(kind: str, payload: dict) -> tuple[str, str]:
+    """The plan of one spawn and its failure cause (issue 996). A label of
+    the family that the ruling entity holds names the plan, the part of the
+    label behind the prefix; no label, and a payload that carries no label
+    read, serve the plan knob of the role, the fail-open rule of every tea
+    read of the receiver. A cause answers in the place of a plan when the
+    label state holds two labels of the family, which the exclusivity of
+    the scope admits never, or when the label names no plan file: the
+    caller fails the event, and the standing failure comment of a failed
+    spawn carries the cause, so no spawn runs under a plan that no session
+    could start by hand. The file check mirrors the loader of the project
+    tool, so a name with a slash names no plan file, the refusal of that
+    loader.
+    """
+    labels = payload.get("plan_labels")
+    if not isinstance(labels, list):
+        return role_plan(kind), ""
+    family = [name for name in labels if str(name).startswith(PLAN_LABEL_PREFIX)]
+    if not family:
+        return role_plan(kind), ""
+    if len(family) > 1:
+        listed = " and ".join(str(name) for name in family)
+        return "", (
+            f"The entity holds {listed}, two labels of the plan family "
+            f"{PLAN_LABEL_PREFIX}, and the exclusivity of the scope admits one. "
+            "jracon: remove one of the labels, then comment or push again to "
+            "requeue the leg."
+        )
+    label = str(family[0])
+    name = label[len(PLAN_LABEL_PREFIX) :]
+    path = plans_dir() / (name + ".json")
+    if "/" in name or not path.is_file():
+        return "", (
+            f"The label {label} names no plan file: no {path} answers. "
+            "jracon: create the plan or clear the label, then comment or push "
+            "again to requeue the leg."
+        )
+    return name, ""
+
+
 def entity_payload(kind: str, entity: int, issue) -> dict:
     """Fetch the entity of a leg at spawn time, after the fetch of the clone
     and before the spawn command (issue #311). A worker, refinement,
@@ -403,19 +475,23 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
     read time, the rendered reads, the linked issue, and the cut reason:
     an empty reason fits, "unavailable" names a failed fetch or an answer
     that holds no JSON, and "cap" names a payload past PAYLOAD_LIMIT. A cut
-    answer carries no reads, and the prompt names the cut instead.
+    answer carries no reads, and the prompt names the cut instead. The
+    answer also carries the label names of the entity that rules the plan
+    of the spawn (issue 996): the issue that a worker, refinement,
+    research, research-review, or nudge leg works, and the pull request
+    that a reviewer leg reads, because the reads the payload already makes
+    carry the labels and the plan read adds no tea call. A fetch that
+    failed answers no label list, and the plan knob of the role serves.
     """
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     reads = []
     linked = None
+    ruling: list[str] | None = None
     try:
         if kind in ("worker", "refinement", "research", "research-review"):
-            reads.append(
-                (
-                    f"tea issues {entity} --comments",
-                    tea_read("issues", str(entity), "--comments"),
-                )
-            )
+            data = tea_read("issues", str(entity), "--comments")
+            reads.append((f"tea issues {entity} --comments", data))
+            ruling = label_names(data.get("labels") if isinstance(data, dict) else None)
         else:
             pull = tea_read("pulls", str(entity))
             reads.append((f"tea pulls {entity}", pull))
@@ -433,24 +509,51 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
             )
             body = pull.get("body") if isinstance(pull, dict) else ""
             linked = as_int(issue) or linked_issue(str(body or ""))
+            issue_data = None
             if linked:
-                reads.append(
-                    (
-                        f"tea issues {linked} --comments",
-                        tea_read("issues", str(linked), "--comments"),
-                    )
+                issue_data = tea_read("issues", str(linked), "--comments")
+                reads.append((f"tea issues {linked} --comments", issue_data))
+            # the pull request rules the plan of the reviewer leg, and the
+            # linked issue rules the plan of the nudge leg, which resumes
+            # the recorded session of its branch and never takes a plan
+            # from the pull request (issue 996)
+            if kind == "reviewer":
+                ruling = label_names(
+                    pull.get("labels") if isinstance(pull, dict) else None
+                )
+            else:
+                ruling = label_names(
+                    issue_data.get("labels") if isinstance(issue_data, dict) else None
                 )
     except Exception as err:  # noqa: BLE001 - a payload problem cuts the payload, never the leg
         log.info("payload fetch of entity %s failed: %s", entity, err)
-        return {"time": stamp, "reads": "", "issue": None, "cut": "unavailable"}
+        return {
+            "time": stamp,
+            "reads": "",
+            "issue": None,
+            "cut": "unavailable",
+            "plan_labels": None,
+        }
     rendered = "\n".join(
         name + "\n" + json.dumps(data, sort_keys=True, ensure_ascii=False)
         for name, data in reads
     )
     if len(rendered.encode("utf-8")) > PAYLOAD_LIMIT:
         log.info("payload of entity %s passes the cap, cut it", entity)
-        return {"time": stamp, "reads": "", "issue": None, "cut": "cap"}
-    return {"time": stamp, "reads": rendered, "issue": linked, "cut": ""}
+        return {
+            "time": stamp,
+            "reads": "",
+            "issue": None,
+            "cut": "cap",
+            "plan_labels": ruling,
+        }
+    return {
+        "time": stamp,
+        "reads": rendered,
+        "issue": linked,
+        "cut": "",
+        "plan_labels": ruling,
+    }
 
 
 def payload_cut_note(payload: dict) -> str:
@@ -1084,12 +1187,9 @@ def build_worker_prompt(
     windowed: bool,
     resume: str,
     trunk: tuple[str, bool],
-) -> tuple[str, str]:
-    """The worker row of the prompt table: the worker brief and the worker plan."""
-    return (
-        worker_prompt(entity, branch, payload, windowed, resume, trunk),
-        WORKER_PLAN,
-    )
+) -> str:
+    """The worker row of the prompt table: the worker brief."""
+    return worker_prompt(entity, branch, payload, windowed, resume, trunk)
 
 
 def build_nudge_prompt(
@@ -1101,12 +1201,9 @@ def build_nudge_prompt(
     windowed: bool,
     resume: str,
     trunk: tuple[str, bool],
-) -> tuple[str, str]:
-    """The nudge row of the prompt table: the nudge brief and the worker plan."""
-    return (
-        nudge_prompt(entity, branch, cause, payload, windowed, resume, trunk),
-        WORKER_PLAN,
-    )
+) -> str:
+    """The nudge row of the prompt table: the nudge brief."""
+    return nudge_prompt(entity, branch, cause, payload, windowed, resume, trunk)
 
 
 def build_refinement_prompt(
@@ -1118,11 +1215,9 @@ def build_refinement_prompt(
     windowed: bool,
     resume: str,
     trunk: tuple[str, bool],
-) -> tuple[str, str]:
-    """The refinement row of the prompt table: the refinement brief and the
-    worker plan.
-    """
-    return refinement_prompt(entity, branch, payload, resume, cause), WORKER_PLAN
+) -> str:
+    """The refinement row of the prompt table: the refinement brief."""
+    return refinement_prompt(entity, branch, payload, resume, cause)
 
 
 def build_research_prompt(
@@ -1134,9 +1229,9 @@ def build_research_prompt(
     windowed: bool,
     resume: str,
     trunk: tuple[str, bool],
-) -> tuple[str, str]:
-    """The research row of the prompt table: the research brief and the worker plan."""
-    return research_prompt(entity, branch, payload, cause), WORKER_PLAN
+) -> str:
+    """The research row of the prompt table: the research brief."""
+    return research_prompt(entity, branch, payload, cause)
 
 
 def build_research_review_prompt(
@@ -1148,11 +1243,9 @@ def build_research_review_prompt(
     windowed: bool,
     resume: str,
     trunk: tuple[str, bool],
-) -> tuple[str, str]:
-    """The research-review row of the prompt table: the review brief and the
-    worker plan.
-    """
-    return research_review_prompt(entity, branch, payload, cause), WORKER_PLAN
+) -> str:
+    """The research-review row of the prompt table: the review brief."""
+    return research_review_prompt(entity, branch, payload, cause)
 
 
 def build_reviewer_prompt(
@@ -1164,16 +1257,16 @@ def build_reviewer_prompt(
     windowed: bool,
     resume: str,
     trunk: tuple[str, bool],
-) -> tuple[str, str]:
-    """The reviewer row of the prompt table: the review brief and the
-    reviewer plan.
-    """
-    return reviewer_prompt(entity, branch, issue, payload), REVIEWER_PLAN
+) -> str:
+    """The reviewer row of the prompt table: the review brief."""
+    return reviewer_prompt(entity, branch, issue, payload)
 
 
-# the dispatch table of the spawn: one prompt builder per leg kind, and
-# each builder answers the prompt and its plan. The worker row serves a
-# kind the table names not, the shape of the condition chain it replaces
+# the dispatch table of the spawn: one prompt builder per leg kind. The
+# plan of the spawn resolves at spawn time from the label of the entity
+# that rules it (spawn_plan, issue 996), so the table carries the brief
+# alone. The worker row serves a kind the table names not, the shape of
+# the condition chain it replaces
 PROMPT_BUILDERS = {
     "worker": build_worker_prompt,
     "nudge": build_nudge_prompt,
@@ -1569,20 +1662,26 @@ def spawn_leg(
     cause=None,
     windowed=False,
     trunks: list[str] | None = None,
-) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str]:
+) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str, str]:
     """Run project spawn --headless and parse the phase 3 envelope, and
-    answer (code, envelope, runtime, failure_cause). Exit codes 11 and 12
-    are retried with a delay. Every other failure goes back to the caller,
-    which comments on the entity. The failure_cause is the empty string
-    when an envelope answered — the envelope phases report their own error
-    codes — and otherwise names the phase that failed and its error line,
-    so the comment of a pre-envelope failure carries them (issue 621). The
-    cause opens the prompt of a nudge leg: it says what
-    started the leg. The payload fetch (issue #311) runs once here, before
-    the retry loop, so every retry of one spawn speaks of the same read. A
-    windowed event (issue #470) swaps the permission mode: the session
-    waits at its prompts, and the owner answers them in the view window.
-    The reviewer leg is never windowed, because it edits nothing.
+    answer (code, envelope, runtime, failure_cause, plan). Exit codes 11
+    and 12 are retried with a delay. Every other failure goes back to the
+    caller, which comments on the entity. The failure_cause is the empty
+    string when an envelope answered — the envelope phases report their own
+    error codes — and otherwise names the phase that failed and its error
+    line, so the comment of a pre-envelope failure carries them (issue
+    621). The plan is the plan the spawn resolved: the caller records it
+    on the session of the branch, so a later leg of the branch reads the
+    plan mark of its resume. The cause opens the prompt of a nudge leg: it
+    says what started the leg. The payload fetch (issue #311) runs once
+    here, before the retry loop, so every retry of one spawn speaks of the
+    same read. The plan read (issue 996) runs beside it, and its failure
+    cause answers before any spawn: a label that names no plan file, and a
+    label state that holds two labels of the family, fail the event with
+    code 1 and no envelope. A windowed event (issue #470) swaps the
+    permission mode: the session waits at its prompts, and the owner
+    answers them in the view window. The reviewer leg is never windowed,
+    because it edits nothing.
 
     A worker, nudge, or refinement leg of a branch with a recorded session
     resumes it (issue #524): the prompt carries the sentences of a resumed
@@ -1597,10 +1696,13 @@ def spawn_leg(
     whose session started without the background isolation switch resumes
     nothing too: the switch rides the launch state that a resume keeps, and
     no carrier of a new spawn reaches it, so that leg starts fresh
-    (issue 823, machine decision 29 of the README). The
-    refinement leg is never windowed (machine decision 34), and neither is a
-    research leg nor its review, because a chained start names no permission
-    mode. The research spawn
+    (issue 823, machine decision 29 of the README). A record whose plan
+    differs from the plan of the new spawn resumes nothing too (issue 996):
+    the plan rode the launch state of its recording the same way, so that
+    leg starts fresh with the full brief, and its record names its plan.
+    The refinement leg is never windowed (machine decision 34), and neither
+    is a research leg nor its review, because a chained start names no
+    permission mode. The research spawn
     names the verified trunk like a worker spawn, because the tool applies a
     base to a new branch alone.
 
@@ -1610,16 +1712,19 @@ def spawn_leg(
     tier, so the caller records only what exists.
     """
     payload = entity_payload(kind, entity, issue)
+    plan, plan_failure = spawn_plan(kind, payload)
+    if plan_failure:
+        return 1, None, None, plan_failure, ""
     resume = ""
     if kind in ("worker", "nudge", "refinement") and not windowed:
-        resume = resume_uuid(branch)
+        resume = resume_uuid(branch, plan)
     # the selection of the leg (issue 640): the prompts name it through
     # named_trunk, and the base flag below names it directly, because the
     # flag also carries the default branch of a project that names no
     # trunk
     selection = selected_trunk(branch, trunk_set() if trunks is None else trunks)
     prompt_trunk = named_trunk(selection)
-    prompt, plan = PROMPT_BUILDERS.get(kind, build_worker_prompt)(
+    prompt = PROMPT_BUILDERS.get(kind, build_worker_prompt)(
         entity,
         branch,
         str(cause or ""),
@@ -1641,8 +1746,10 @@ def spawn_leg(
     allow_main_envrc()
     runtime = prepare_leg_runtime(branch)
     if runtime is None:
-        return spawn_plain_scope(spawn_args, branch)
-    return spawn_tier_leg(spawn_args, runtime, branch)
+        code, envelope, _, failure_cause = spawn_plain_scope(spawn_args, branch)
+        return code, envelope, None, failure_cause, plan
+    code, envelope, runtime, failure_cause = spawn_tier_leg(spawn_args, runtime, branch)
+    return code, envelope, runtime, failure_cause, plan
 
 
 def clear_spawn_envelopes(runtime: LegRuntime, branch: str) -> None:

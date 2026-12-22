@@ -19,8 +19,11 @@ func spawnWindowDiag(branch, project string) string {
 }
 
 // spawnWindowed starts the session in a window of its own, where the user
-// can watch the agent and answer its permission prompts.
-func spawnWindowed(stderr io.Writer, result *sessionResult, project, tree, branch string, claudeArgs []string, prompt string) (*sessionResult, *toolError) {
+// can watch the agent and answer its permission prompts. oauthTokenFile is
+// the OAuth token file of the plan, empty under no plan and under the
+// tokenFile form: the claude pane of the window reads it itself, so the token
+// rides the pane environment alone (issue 995).
+func spawnWindowed(stderr io.Writer, result *sessionResult, project, tree, branch string, claudeArgs []string, prompt, oauthTokenFile string) (*sessionResult, *toolError) {
 	if os.Getenv("PROJECT_REMOTE_ARGV") != "" && ideWindow(tree) != "" {
 		// a rerun after the caller's connection dropped: the window and its
 		// session are still there, so keep them and let the caller attach
@@ -32,7 +35,7 @@ func spawnWindowed(stderr io.Writer, result *sessionResult, project, tree, branc
 	warmDirenv(tree)
 	ideArgs := append([]string{"--detach", project, tree, branch}, claudeArgs...)
 	ideArgs = append(ideArgs, "--", prompt)
-	if err := ideBuild(ideArgs, stderr, false); err != nil {
+	if err := ideBuild(ideArgs, stderr, false, oauthTokenFile); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -41,8 +44,12 @@ func spawnWindowed(stderr io.Writer, result *sessionResult, project, tree, branc
 // spawnHeadless starts the session in the background and opens the view
 // window of the leg (see legview.go). A background session cannot ask for
 // permission, so it waits at every prompt. The forge hook denies a forge
-// command that it would ask about.
-func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branch string, claudeArgs []string, prompt string) (*sessionResult, *toolError) {
+// command that it would ask about. oauthTokenFile is the OAuth token file of
+// the plan, empty under no plan and under the tokenFile form: the tool reads
+// it here and exports CLAUDE_CODE_OAUTH_TOKEN into the process environment
+// of the claude call, the standing process-env carrier beside the settings
+// bytes (issue 995).
+func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branch string, claudeArgs []string, prompt, oauthTokenFile string) (*sessionResult, *toolError) {
 	if !commandExists("claude") {
 		return nil, errUnavailable("claude is not on PATH, so the headless session cannot start")
 	}
@@ -67,7 +74,20 @@ func spawnHeadless(stderr io.Writer, result *sessionResult, tree, project, branc
 	// switch kept its guarded launch state on the live runs of the rebuilt
 	// host (issue 823), so the dispatcher starts the legs of such recordings
 	// fresh by rule, and the pair here serves the fresh start
-	cmd.Env = envWith("CLAUDE_BG_ISOLATION", "none")
+	env := envWith(os.Environ(), "CLAUDE_BG_ISOLATION", "none")
+	if oauthTokenFile != "" {
+		// the OAuth token of the plan rides the process environment alone:
+		// no settings value, no command line, and no output line of this
+		// tool holds it (issue 995). The token of a file that ends in a
+		// newline would carry that newline into the credential header, so
+		// the read trims the surrounding space
+		token, err := os.ReadFile(oauthTokenFile)
+		if err != nil {
+			return nil, errGeneral("can't read the oauthTokenFile %s of the plan (is its agenix secret decrypted?): %v", oauthTokenFile, err)
+		}
+		env = envWith(env, "CLAUDE_CODE_OAUTH_TOKEN", strings.TrimSpace(string(token)))
+	}
+	cmd.Env = env
 	// `claude --bg` prints the id of the session on its way out, and that id
 	// is the one handle that attaches and stops exactly this session (issue
 	// #208). The print names no stream the docs pin, so both streams land in
@@ -107,14 +127,14 @@ func argsHasPermissionMode(claudeArgs []string) bool {
 	return false
 }
 
-// envWith answers the environment of the claude call: the environment of
-// this process, with the entry of the key set to the value. An inherited
-// entry of the same key leaves the answer, so the answer holds each key
-// once and the named pair wins.
-func envWith(key, value string) []string {
-	out := make([]string, 0, len(os.Environ())+1)
+// envWith answers one environment with the entry of the key set to the
+// value: an entry of the same key leaves the answer, so the answer holds
+// each key once and the named pair wins. Chained calls build on the answer
+// of the earlier one, so the pair of the first call survives the second.
+func envWith(base []string, key, value string) []string {
+	out := make([]string, 0, len(base)+1)
 	prefix := key + "="
-	for _, entry := range os.Environ() {
+	for _, entry := range base {
 		if !strings.HasPrefix(entry, prefix) {
 			out = append(out, entry)
 		}

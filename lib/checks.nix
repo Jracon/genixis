@@ -1042,7 +1042,10 @@ in
             echo "FAIL self-test: the probe passed an allow entry that holds a symbolic token (${inst.name})" >&2
             exit 1
           fi
-          sed -e 's|-/run/user/[0-9]*/agenix/zai_token|-/nix/store|' ${units.legUnit} >"$TMPDIR/${inst.name}-tokenless.service"
+          # the tokenless fixture strips both plan-token binds, the zai API-key
+          # token and the claude OAuth token (issue 995): either one alone
+          # would satisfy the any-bind guard of the probe
+          sed -e 's|-/run/user/[0-9]*/agenix/zai_token|-/nix/store|' -e 's|-/run/user/[0-9]*/agenix/claude_oauth|-/nix/store|' ${units.legUnit} >"$TMPDIR/${inst.name}-tokenless.service"
           if probe "$TMPDIR/${inst.name}-tokenless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
             echo "FAIL self-test: the probe passed a leg unit that binds no agenix token (${inst.name})" >&2
             exit 1

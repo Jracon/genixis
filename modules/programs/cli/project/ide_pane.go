@@ -15,9 +15,12 @@ import (
 // 1 KiB (the Enter with it). A long claude command therefore goes through a
 // script that removes itself. The leading space of the source line keeps it
 // out of the fish history. The script bytes are frozen in internal/ide.
-func claudePaneStart(pane, sock string, args []string) *toolError {
+// oauthTokenFile, under a plan of the OAuth form, reaches the script, whose
+// shell reads the file and exports the token into the environment of the
+// claude process (issue 995).
+func claudePaneStart(pane, sock string, args []string, oauthTokenFile string) *toolError {
 	start := ide.ClaudeScript(sock)
-	if err := os.WriteFile(start, ide.ClaudeStartScript(start, args), 0o644); err != nil {
+	if err := os.WriteFile(start, ide.ClaudeStartScript(start, args, oauthTokenFile), 0o644); err != nil {
 		return wrapGeneral(err)
 	}
 	if _, err := tmux("send-keys", "-t", pane, ide.ClaudePaneSource(start), "Enter"); err != nil {

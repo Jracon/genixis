@@ -452,7 +452,9 @@ disposition: fixed in the diff, a tracker issue that you open, or an accepted
 reason on the record. A finding outside the scope of your entity becomes a
 tracker issue that you open, not only a closing comment. A finding with a
 structural cause becomes a tracker issue that you open mid-run, under a rule
-outside this skill. Write the six lines into the body of each issue that you
+outside this skill. A fix at one call site does not close a finding whose cause
+sits in a shared shape that survives the fix. Open a tracker issue for the
+cause. Write the six lines into the body of each issue that you
 open, filled or seeded (see The readiness protocol and The quotes of a filed issue).
 
 The pull request body holds the owner brief (see below), one `Closes #N` line for the
@@ -519,16 +521,20 @@ you do not fix it.
    the diff ports from it. Mark each item that the new tool makes unnecessary. When
    the standards register of issue #677 has landed, name the adopted standard of
    each surface that you read. The register is the home of the standards.
-5. Run the machine gate of the project in your worktree, with the commands that
+5. For each defect that the diff fixes at a call site, read the source shape
+   that bred it. When that shape survives the fixed branch, write one finding
+   on the shape. The finding carries a tracker issue, opened in the same
+   verdict pass.
+6. Run the machine gate of the project in your worktree, with the commands that
    the AGENTS.md of the project names. Quote the outcome of
    each command in your verdict. When a command of the gate is not permitted to you,
    say so in the verdict instead of running it.
-6. Score the five risk signals below. Each signal scores 0, 1, 2, or 3.
-7. Read the entity again immediately before the verdict: the pull request, its
+7. Score the five risk signals below. Each signal scores 0, 1, 2, or 3.
+8. Read the entity again immediately before the verdict: the pull request, its
    comments, its review comments, and its issue. The worker leg can write its
    closing comment after your first read. Do not name a comment as missing when
    the entity holds the comment at that moment.
-8. Comment your verdict on the pull request: the findings first, then the challenge
+9. Comment your verdict on the pull request: the findings first, then the challenge
    of the brief, then the risk score with one line of reason per signal, then the
    verdict word alone on its line: `APPROVED` or `CHANGES`. Begin the comment with
    `/wake` when the verdict is `CHANGES`: the word wakes the worker continuation of
@@ -557,9 +563,11 @@ worker continuation of the verdict lands the fix on the branch as its own
 commit. A finding with this disposition is an absorbed finding.
 
 Open one tracker issue for each finding that names a defect which survives the
-fixed branch. The fixed branch is the branch after each fix-on-branch
-disposition lands. The decoration of the finding, blocking or non-blocking,
-does not change this duty. Open each issue in the same verdict pass.
+fixed branch. The same duty binds a finding that names the cause of a defect
+that the diff fixes, when that cause survives the fixed branch. The fixed
+branch is the branch after each fix-on-branch disposition lands. The label and
+the decoration of the finding do not change this duty. Open each issue in the
+same verdict pass.
 
 Write the six lines into the body of each issue that you open, filled or seeded
 (see The readiness protocol and The quotes of a filed issue). The issue body
