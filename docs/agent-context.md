@@ -209,6 +209,7 @@ The table maps each command form that this repository names for agent work to th
 | `tea comments add <n> "<body>" --repo jracon/genixis` | hook allow, cross-instance exception | factory skill, forgejo skill |
 | `tea issues create --description-file .scratch/<file>` | hook allow, in the working repository, when each Readiness class A to F of the body holds an accepted answer | factory skill |
 | `tea issues create --repo jracon/genixis --description-file .scratch/<file>` | user rule, and the hook allows it when each Readiness class A to F of the body holds an accepted answer | factory skill |
+| the comment delete, `tea comments <verb> <id>`, `tea comment <verb> <id>`, `tea c <verb> <id>`, verbs `delete` and `rm` | deny rules of the user layer close each form above a project allow, and the hook denies the verb, so the delete stays closed under no answer (issue 1015) | issue 1015, forgejo skill |
 | `tea-wrapper tea <command>`, `tea-wrapper --dry-run tea <command>` | no rule. The wrapper serves the owner at a terminal, and the hook asks about it in a session (issue 556) | docs/runbook.md, forgejo skill |
 | `tea-wrapper check-permissions -- <command>` | no rule. The hook is the one caller, through its delegation (issue 556) | forgejo skill, reference.md of the skill |
 | read verbs of `gh` | hook allow, user rule | forgejo skill |
@@ -254,8 +255,12 @@ The table maps each command form that this repository names for agent work to th
        Review trigger: an allow rule that covers flag-first shapes.
     e. No answer on a crash or a timeout. The allow rules and the deny rules of the settings layers stay
        in force under no answer. A crashed or timed-out hook degrades to the pre-hook permission state,
-       never to an open gate. Review trigger: a hook answer that becomes load-bearing for a deny that no
-       settings rule backs.
+       never to an open gate. The comment delete has a settings backing: the deny list of the user layer
+       holds one rule for each form (issue 1015, modules/programs/cli/claude.nix). The merge into a
+       trunk branch stays a deliberate hook-only deny. A deny rule still beats a hook allow (item 7 of
+       the Forge Hook Answers), and a settings pattern cannot see the base branch. A deny of
+       `tea pulls merge` also blocks the squash merge into a composition branch that the hook allows.
+       Review trigger: a hook answer that becomes load-bearing for a deny that no settings rule backs.
     Consequences: no entity tracks a fix, because no limit was rejected. The ruling on the text covers
     this file alone. The hook code and the settings rules stay hand-authored (item 10, issue 378). The
     probe status of the permission modes stays out of scope (issue 378). Status: keep as a stated design.
