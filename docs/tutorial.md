@@ -1,6 +1,6 @@
 # tutorial
 
-Walkthroughs of the repository: one lesson per section, and each section carries the date of its last walk. A walkthrough restates the steps that it teaches (docs/design.md, Documentation Law).
+Walkthroughs of the repository: one lesson per section, and each section carries the date of its last walk (docs/design.md, Documentation Law). A walkthrough restates the steps that it teaches (the `diataxis` skill).
 
 ## Rebuild a Machine
 

@@ -86,6 +86,8 @@ prompt.
   that explains follows the sentence-rule core of that skill, and the sentence that instructs, rules, or states a
   contract follows its full rule set. After a rewrite, compare it with the original through the `semantic-diff`
   skill.
+- Prose that restates a fact, in a documentation file, a code comment, an `AGENTS.md`, or an issue body, follows
+  the `drift-free-prose` skill.
 - A finding can have a structural cause: a cause that outlives the task and will recur. Open a tracker issue for
   this finding on the forge of the project. Do this before any other disposition. Do not ask the user first.
 - A task can show that a change is necessary in the global instructions, a global skill, or the global allowlist.
