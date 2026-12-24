@@ -244,7 +244,9 @@ A to F. Each class holds one answer, or one not-applicable that names the login 
 answered it (L12: the gate records who answered, and the body of the issue is the
 record). The answers live in the body of the issue, one plain line per class:
 `Readiness <letter>: <answer>`. The issue template seeds the section of the web form.
-The filing rule of the factory skill seeds it in each issue that a leg files through tea.
+The filing rule of the factory skill fills each class that the filer can answer, and the
+forge hook asks about a body with an open class (issue 1016). An issue that a leg files
+through tea thus holds one accepted answer per class.
 A match stops at the end of its own line, so an empty `Readiness` line counts as its own
 unanswered class and captures no text of the line below it (issue #409). A whole answer
 of the word `seeded` counts as no answer, because the word names the seeded empty line
