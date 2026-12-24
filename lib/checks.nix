@@ -2589,11 +2589,11 @@ in
       '';
 
   # the duplicate-sentence report of the audit: one fact lives in one home
-  # (docs/design.md, Documentation Law item 9), so the report names each
-  # sentence of twelve words or more that two files of the documentation
-  # tree hold word for word, after case and punctuation fold away. It
-  # reports and never fails, because a repetition needs a reader to judge
-  # whether an exception applies (issue 366, pass A3)
+  # (the drift-free-prose skill), so the report names each sentence of
+  # twelve words or more that two files of the documentation tree hold
+  # word for word, after case and punctuation fold away. It reports and
+  # never fails, because a repetition needs a reader to judge whether an
+  # exception applies (issue 366, pass A3)
   doc-duplicates =
     report "doc-duplicates"
       [

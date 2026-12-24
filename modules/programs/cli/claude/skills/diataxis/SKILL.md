@@ -51,6 +51,7 @@ A tutorial is a lesson. Its purpose is that the learner learns, not that a resul
 8. Write for reliability. A learner has no rescue, so the steps must not fail.
 9. Speak as "we". Use plain imperatives: "Run the command." Write "Notice that..." at each point of attention.
 10. Invite repetition. A learner who repeats the steps owns the skill.
+11. Restate the steps that the lesson teaches. A tutorial holds every step in one place, and a learner keeps no second file open.
 
 ## How-To Guides
 
@@ -84,6 +85,25 @@ Explanation is discussion. It is the one form that can carry opinion and perspec
 3. Weigh the alternatives. Say what else was possible, and why it lost.
 4. Keep the explanation bounded. It carries no instruction and no technical description.
 5. Scope an explanation with a real question of the form "Why...?".
+
+## The Shape of a Set
+
+1. One file per topic. A topic is what a reader arrives with questions about. A topic file exists only when the questions of a reader need one home.
+2. One section per kind of knowledge. A topic file holds one section per kind of knowledge about the topic, at any grain of the topic. Each section answers one question:
+   a. What is the topic?
+   b. How is the topic realized?
+   c. Why is the topic that way?
+   d. What does the topic enable?
+   e. How does a reader use and change the topic?
+
+   A section exists only where content exists. These five kinds are the quadrants of Diataxis. What a topic is, how it is realized, and what it enables are reference. Why it is that way is explanation. How a reader uses and changes it is how-to. A tutorial is the fourth quadrant, one file with one section per walkthrough.
+3. A procedure of one topic is a section of the topic file, so a reader of the topic finds every step in one place. A procedure that crosses topics gets its own file, because a copy in each topic file would drift apart. One copy in a single topic file hides from the readers of the other topics.
+4. One test binds each kind:
+   a. What: the Match test. Each sentence matches the code, and a code change drags its sentence along.
+   b. Realization: the section names each source that holds the topic. A change that moves a source updates the section.
+   c. Why: the record shape of a decision record (the `adr` skill).
+   d. Enable: a change can cite the statement.
+   e. Use: the owner walks the steps with no code open.
 
 ## Failure Modes
 
