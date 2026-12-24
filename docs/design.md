@@ -50,7 +50,7 @@ A workaround without a record is a defect. A stated design without a reason is a
 
 ## Documentation Law
 
-The general rules of this law live in the global skills and in the global CLAUDE.md, so each rule reaches every project. Each item below holds the part of the rule that binds this repository, points to the home of the general rule, or both.
+The general rules of this law live in the global skills and in the global CLAUDE.md, so each rule reaches every project. Each item below holds the part of the rule that binds this repository, points to the home of the general rule, or both. The record of the split sits in docs/adr/general-law-rules-live-in-skills.md.
 
 1. The global CLAUDE.md and the `technical-english` skill hold the one-reading rule for text that agents read. The law binds the files of this tree and the AGENTS.md files of the repository. README keeps its own voice, because it is the public face of the repository on the mirror.
 2. The `drift-free-prose` skill holds the rule that a change and the documents it touches land in one commit.
