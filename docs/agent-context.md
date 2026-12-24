@@ -93,7 +93,7 @@ The end-anchored rule also stops a command text that ends with the flag token as
 ## Machine Context of a Session
 
 1. `~/.claude/CLAUDE.md` is built from modules/programs/cli/claude/CLAUDE.md, with the installed-tools list appended from the `genixis.claude.tools` option.
-2. Skills land in `~/.claude/skills`: adr, diataxis, factory, forgejo with its reference, project, search, semantic-diff, technical-english. One hunk skill comes from its package, so no vendored copy drifts.
+2. Skills land in `~/.claude/skills`: adr, diataxis, drift-free-prose, factory, forgejo with its reference, project, search, semantic-diff, technical-english. One hunk skill comes from its package, so no vendored copy drifts.
 3. A spawned leg of the loop reads the same tree from its own copy: the sandbox tier gives each leg one harness instance under `<project>/.claude-legs/<branch>/config` (dispatcher/README.md), and the dispatcher copies the live user layer into it before each spawn, so the settings, the instructions, and the skills of the machine reach the leg unchanged and the writes of the session stay inside the carve-outs of the unit.
 4. Agent tools themselves come from the llm-agents input, with `claude-code`, and each tool declares one description sentence beside its install.
 5. Session recap stays off through a declared variable, because the settings file cannot hold it reliably.

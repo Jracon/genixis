@@ -384,6 +384,7 @@ in
         '';
         ".claude/skills/adr/SKILL.md".source = ./claude/skills/adr/SKILL.md;
         ".claude/skills/diataxis/SKILL.md".source = ./claude/skills/diataxis/SKILL.md;
+        ".claude/skills/drift-free-prose/SKILL.md".source = ./claude/skills/drift-free-prose/SKILL.md;
         ".claude/skills/factory/SKILL.md".source = ./claude/skills/factory/SKILL.md;
         ".claude/skills/forgejo/SKILL.md".source = ./claude/skills/forgejo/SKILL.md;
         # the deep rules of the forge hook: the skill loads its short core, and

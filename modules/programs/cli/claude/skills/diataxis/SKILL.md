@@ -5,7 +5,7 @@ description: Use when you write, review, or structure documentation: a topic fil
 
 # Diataxis
 
-Diataxis names four forms of documentation and puts them into one map. Each form serves one need of a reader. Where the repository carries its own documentation law, that law wins. This skill gives the general craft.
+Diataxis names four forms of documentation and puts them into one map. Each form serves one need of a reader. Where the repository carries its own documentation law, that law wins, and the `drift-free-prose` skill holds the general rules against drift. This skill gives the general craft.
 
 ## The Compass
 
