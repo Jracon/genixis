@@ -320,6 +320,33 @@ Each check derivation lives in lib/checks.nix, so the `Check flake` step builds 
     The grammar of the config sits in the core that the two dialects share. A construct of the 5.4 dialect that luajit rejects reddens the gate in the fail-safe direction. The gate refuses a config that the GUI would run.
 
     A drift fixture inside the check proves the teeth, the pattern of the format rows. The fixture rewrites a copy of the materialized lua. It removes one closing bracket of the long string separator of the pane script of the new-tab key. That bracket is the last long-string closer of the file. The broken copy therefore ends inside an unfinished long string, and it fails the probe. The break changes no pinned substring of the copy test.
+34. The readiness-parsers check holds no step of its own. It gates through the `Check flake` step alone, the pattern of item 17. The check binds the two parsers of the Readiness lines (issue 1016). The wrapper holds a copy of the parser of the readiness gate of the dispatcher, because the store ships each file apart, so no import binds the two.
+
+    The copy is a functional twin under the drift-free prose standard, and a twin takes a gate check. The check loads the parser of the gate and the copy of the wrapper, and it reads one fixture set through each. Both parsers must give the report that the gate rules expect on every fixture, so the row proves that the two parsers agree and that neither parser drifted from the rules of the gate.
+
+    The fixture set holds one body per rule of the parser:
+
+    a. a ready body
+
+    b. a seeded section
+
+    c. a seeded word as the whole answer of one class
+
+    d. an empty line in front of a filled line
+
+    e. an answer that states its own lack
+
+    f. a not-applicable that names no answerer
+
+    g. a body with no Readiness lines
+
+    h. a seeded line above an answered line of its class
+
+    i. a line in lower case with a space before the colon
+
+    j. an answer that holds the words no answer inside longer prose
+
+    A drift fixture inside the check proves the teeth, the pattern of the format rows. A mutated copy of the wrapper parser that lost the seeded-word rule must fail the comparison.
 
 ## Scheduled Reports
 

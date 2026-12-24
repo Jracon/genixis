@@ -39,7 +39,7 @@ about: State the problem, the goal, the scope, the test steps, the size, the alt
 
 ## Readiness
 
-<!-- Fill this section when the issue enters the factory loop. The readiness gate of the dispatcher verifies it before a worker leg starts. Answer each class A to F of the readiness protocol (factory skill), one plain line per class: Readiness <letter>: <answer>. A not-applicable line names who answered it. Link the charter of the project instead of restating its answers. -->
+<!-- Fill this section when the issue enters the factory loop. The six lines below are the seeded draft of this form. The readiness gate of the dispatcher verifies this section before a worker leg starts, and it parks an issue with a seeded line. Answer each class A to F of the readiness protocol (factory skill), one plain line per class: Readiness <letter>: <answer>. A not-applicable line names who answered it. Link the charter of the project instead of restating its answers. -->
 
 Readiness A:
 Readiness B:
