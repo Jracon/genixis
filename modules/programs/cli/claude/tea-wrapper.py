@@ -93,6 +93,30 @@ DESCRIPTION_FILE_FLAGS = {"--description-file"}
 # check reads the value of the last one, because a later flag overwrites an earlier one in the option
 # parser of tea
 DESCRIPTION_FLAGS = {"--description", "-d"}
+# the other options of tea issues create that take a value; the walk of the filing check skips the value
+# of each one, so a value that names a description flag steers no read of the body (issue 1021). The
+# login and remote options sit in the set for completeness: the select rule asks for them before the
+# filing check runs.
+CREATE_VALUE_FLAGS = {
+    "--assignees",
+    "--deadline",
+    "--labels",
+    "--login",
+    "--milestone",
+    "--referenced-version",
+    "--remote",
+    "--repo",
+    "--title",
+    "-D",
+    "-L",
+    "-R",
+    "-a",
+    "-l",
+    "-m",
+    "-r",
+    "-t",
+    "-v",
+}
 SCRATCH = ".scratch"
 
 # the tracked script of the commit subject walk, read from the root of the working directory
@@ -464,11 +488,12 @@ def filing_check(args, cwd):
     """Return the ask reason of a tea issues create whose body holds an open Readiness class, or None.
 
     The body is the value of the last description flag of the command: the inline text, or the
-    content of the description file. The outside_scratch rule runs first, so the file sits under
-    the scratch directory of the worktree. A command that names no description flag posts an
-    empty body. A file that the read cannot open or decode asks, so no unreadable body files
-    an issue. The check asks and names each open class, because a person in a session can
-    approve a filing on purpose.
+    content of the description file. The walk skips the value of each other option of the create
+    that takes a value, so a value that names a description flag steers no read of the body.
+    The outside_scratch rule runs first, so the file sits under the scratch directory of the
+    worktree. A command that names no description flag posts an empty body. A file that the
+    read cannot open or decode asks, so no unreadable body files an issue. The check asks and
+    names each open class, because a person in a session can approve a filing on purpose.
     """
     body, path, i = "", None, 0
     while i < len(args):
@@ -490,6 +515,11 @@ def filing_check(args, cwd):
                 i += 1
             else:
                 return f"{name} has no value"
+        elif name in CREATE_VALUE_FLAGS:
+            if not eq:
+                if i + 1 >= len(args):
+                    return f"{name} has no value"
+                i += 1
         i += 1
     if path is not None:
         try:

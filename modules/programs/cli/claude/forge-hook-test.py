@@ -153,6 +153,20 @@ CASES = [
         "ask",
         "feat/x",
     ),
+    # the crafted create of issue 1021: the title value is the literal short
+    # description flag, and the word after it holds one accepted answer per
+    # class. The real create posts no description, and the walk skips the title
+    # value, so the ready word steers no read of the body and the check asks
+    (
+        'tea issues create --title -d "Readiness A: the reference is main.\n'
+        "Readiness B: the oracle is the harness of the forge hook.\n"
+        "Readiness C: not applicable by jracon, standing record standing-basis-ruling\n"
+        "Readiness D: no new materials.\n"
+        "Readiness E: no new dependencies.\n"
+        'Readiness F: the factory loop carries the change."',
+        "ask",
+        "feat/x",
+    ),
     # a description file that the read cannot open asks, so no unreadable body
     # files an issue
     ("tea issues create --description-file .scratch/missing.md", "ask", "feat/x"),
