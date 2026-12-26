@@ -328,8 +328,23 @@ def poll_pulls(
 ) -> None:
     """The pull request pass of the poll fallback: read the open ai/ pull
     requests, queue the reviewer of each new one, route the new comments and
-    the newest CI status of each, and prune the ci entries of the pull
-    requests that left the open listing.
+    the newest CI status of each, re-evaluate the dependents of each pull
+    request that left the open listing since the last pass (issue 1006,
+    stage 2), and prune the ci entries of the pull requests that left the
+    open listing.
+
+    The merge edge of the poll rides the open_prs map of the cursor, the
+    open pull requests of the last pass: an entry that the listing lost
+    closed or merged since, and one detail read names which, because the
+    listing carries no merged filter and no merged field (the read of the
+    verb table of tea). A merged pull request records its merge and runs the
+    shared walk of the receiver, so the fallback drains a campaign through
+    its merges while the receiver is off. A pull request that closed
+    unmerged records nothing. A detail read that fails keeps its entry, so
+    the next pass tries it again: the poll owns no other observation of the
+    merge. The first pass records the listing and walks nothing, the
+    baseline rule of the poll, and a cursor without the open_prs map predates
+    the walk, so the poll records the baseline again over it.
     """
     pulls = subprocess.run(
         [
@@ -351,17 +366,42 @@ def poll_pulls(
         check=True,
     ).stdout
     open_numbers = []
+    open_heads: dict[str, str] = {}
     for pull in json.loads(pulls):
         number = as_int(pull.get("index"))
         head = ref_name(pull.get("head"))
         if number is None or not head.startswith(AI_PREFIX):
             continue
         open_numbers.append(str(number))
+        open_heads[str(number)] = head
         poll_new_pull(cursor, number, head, pull, baseline)
         poll_pull_comments(number, head, baseline, prc)
         poll_pull_ci(pull, number, head, baseline, ci)
     for gone in [key for key in ci if key not in open_numbers]:
         ci.pop(gone)
+    previous: dict[str, str] = cursor.get("open_prs") or {}
+    if not baseline:
+        for number in [key for key in previous if key not in open_numbers]:
+            head = str(previous.get(number) or "")
+            try:
+                pull = tea_read("pulls", number)
+            except (OSError, ValueError, subprocess.SubprocessError) as err:
+                log.warning(
+                    "could not read pull request %s for the merge edge: %s",
+                    number,
+                    err,
+                )
+                continue
+            previous.pop(number, None)
+            if not (isinstance(pull, dict) and bool(pull.get("hasMerged"))):
+                continue
+            issue = linked_issue(str(pull.get("body") or ""))
+            if issue is None:
+                continue
+            head = str(ref_name(pull.get("head")) or head)
+            record_merge(as_int(number) or 0, issue, head)
+            merge_edge(f"poll-merge-{number}-{int(time.time())}", issue, head)
+    cursor["open_prs"] = {**previous, **open_heads}
 
 
 # the dispatch table of the poll fallback: one named handler per forge
@@ -397,8 +437,10 @@ def poll() -> None:
     # a cursor without the prc map is pre-upgrade, and the default of
     # load_json serves a missing or unreadable cursor file the same way:
     # both record the baseline, or the first poll after the upgrade would
-    # replay every comment that the widened surface newly reads
-    baseline = "prc" not in cursor
+    # replay every comment that the widened surface newly reads. A cursor
+    # without the open_prs map predates the merge edge of the pull request
+    # pass (issue 1006, stage 2), and it takes the same branch
+    baseline = "prc" not in cursor or "open_prs" not in cursor
     ci: dict[str, PollCiSeen] = cursor.setdefault("ci", {})
     prc: dict[str, int] = cursor.setdefault("prc", {})
     if baseline:
@@ -443,6 +485,7 @@ def release_branch(branch: str) -> int:
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
+from campaigns import merge_edge, record_merge  # noqa: E402
 from events import (  # noqa: E402
     AI_PREFIX,
     INPUT_LABEL,

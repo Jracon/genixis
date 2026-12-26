@@ -42,6 +42,9 @@ holds the full rule that each term serves:
     needs-owner     the label that marks a thread that a person must act on
     plan label      the label of the plan/ family that names the plan of the legs of one entity
     readiness gate  the check of the six Readiness lines before a worker
+    campaign        one work graph of one effort, one branch of the store that holds it
+    campaign gate   the blocked check of the work graph before a worker event is queued
+    merge edge      the re-evaluation walk that a merged pull request starts
     windowed        the leg kind whose prompts a person answers in the view
     serving trunk   the base branch of a leg, named by the clone config
     envelope        the JSON answer of a spawn, with its exit code

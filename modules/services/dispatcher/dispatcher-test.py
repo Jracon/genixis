@@ -253,6 +253,29 @@ if argv[:2] == ["config", "--get-all"] and len(argv) > 2:
         print(value)
     sys.exit(0)
 
+# the campaign store reads of the gate (issue 1006, stage 2): the scenario
+# file names the campaign branches of the clone and the campaign.json of
+# each, so a row seeds the store of the fetched tip. With no seeded file,
+# and for a repository that holds no campaign, the listing answers no
+# branch and every campaign file read answers nothing
+campaign_path = os.environ.get("DISPATCHER_TEST_GIT_CAMPAIGN", "")
+campaign = {}
+if campaign_path and os.path.exists(campaign_path):
+    with open(campaign_path) as handle:
+        campaign = json.load(handle)
+if argv[:1] == ["for-each-ref"]:
+    for name in campaign.get("branches", []):
+        print(name)
+    sys.exit(0)
+if (
+    argv[:1] == ["show"]
+    and len(argv) > 1
+    and argv[1].endswith(":campaign.json")
+):
+    ref = argv[1][: -len(":campaign.json")]
+    print(campaign.get("files", {}).get(ref, ""), end="")
+    sys.exit(0 if ref in campaign.get("files", {}) else 1)
+
 # the shared tree model of the overlay tier (issue 827): the reconcile of
 # the dispatcher reads and moves the refs of the clone and removes the
 # worktree of a branch, so a row seeds refs and one linear history into
@@ -616,6 +639,7 @@ os.environ.update(
         "DISPATCHER_SPAWN_SPACING": "0",
         "DISPATCHER_TEST_TEA": str(scenario_file),
         "DISPATCHER_TEST_GIT_CONFIG": str(git_config_file),
+        "DISPATCHER_TEST_GIT_CAMPAIGN": str(root / "git-campaign.json"),
         "DISPATCHER_TEST_TEA_LOG": str(tea_log),
         "DISPATCHER_TEST_PROJECT_LOG": str(spawn_log),
         "DISPATCHER_TEST_PROJECT_CODES": str(codes_file),
@@ -654,6 +678,7 @@ common = sys.modules["common"]
 sessions = sys.modules["sessions"]
 runtime = sys.modules["runtime"]
 event_rules = sys.modules["events"]
+campaigns_mod = sys.modules["campaigns"]
 gates = sys.modules["gates"]
 inflight_mod = sys.modules["inflight"]
 wake_mod = sys.modules["wake"]
@@ -704,6 +729,14 @@ def write_git_config(mapping: dict) -> None:
     the single projectBase record of a branch (issue 640).
     """
     git_config_file.write_text(json.dumps(mapping), encoding="utf-8")
+
+
+def write_campaign_store(mapping: dict) -> None:
+    """Set the campaign scenario of the git stub: the branches list names
+    the campaign branches of the fetched tip, and the files map holds the
+    campaign.json of each (issue 1006, stage 2).
+    """
+    (root / "git-campaign.json").write_text(json.dumps(mapping), encoding="utf-8")
 
 
 def read_log(path: Path) -> list:
@@ -817,12 +850,17 @@ def comment_event(
     }
 
 
-def pr_event(action, number, head, body=""):
-    """Build one pull request delivery payload of the shape that the forge sends."""
+def pr_event(action, number, head, body="", merged=False):
+    """Build one pull request delivery payload of the shape that the forge sends.
+
+    The merged flag rides the pull request object, the field of the forge
+    family (the read of the live schema, swagger.v1.json, PullRequest.merged),
+    and the rows of the campaign feed it on the closed action.
+    """
     return {
         "action": action,
         "number": number,
-        "pull_request": {"head": {"ref": head}, "body": body},
+        "pull_request": {"head": {"ref": head}, "body": body, "merged": merged},
         "repository": {"full_name": REPO},
         "sender": {"login": "jracon"},
     }
@@ -8222,6 +8260,335 @@ def closed_entity_command_rows() -> None:
 
 
 closed_entity_command_rows()
+
+
+# --------------------------------------------- the campaign gate rows
+
+
+# the campaign of the rows (issue 1006, stage 2): alpha blocks beta and
+# gamma with after-finish, delta with the stacked-on stand-in, and eps,
+# zeta, theta with after-merge. eta blocks theta with after-finish beside
+# the alpha edge, so theta holds one other open blocker while eta is open.
+# The issues scenario seeds the state that each walk reads: 210 is the
+# source that a park holds open and a merge closes, 214 is a closed
+# dependent, and 215 holds an open pull request
+CAMPAIGN_JSON = {
+    "slug": "demo",
+    "issue": 205,
+    "nodes": [
+        {"id": "alpha", "issue": 210},
+        {"id": "beta", "issue": 211},
+        {"id": "gamma", "issue": 212},
+        {"id": "delta", "issue": 213},
+        {"id": "eps", "issue": 214},
+        {"id": "zeta", "issue": 215},
+        {"id": "theta", "issue": 216},
+        {"id": "eta", "issue": 217},
+    ],
+    "edges": [
+        {"from": "alpha", "to": "beta", "semantics": "after-finish"},
+        {"from": "alpha", "to": "gamma", "semantics": "after-finish"},
+        {"from": "alpha", "to": "delta", "semantics": "stacked-on"},
+        {"from": "alpha", "to": "eps", "semantics": "after-merge"},
+        {"from": "alpha", "to": "zeta", "semantics": "after-merge"},
+        {"from": "alpha", "to": "theta", "semantics": "after-merge"},
+        {"from": "eta", "to": "theta", "semantics": "after-finish"},
+    ],
+}
+
+
+def campaign_scenario(state_210: str) -> None:
+    """Seed the scenario of the campaign rows: the campaign store of the git
+    stub and the issues that the walks read, with the state of the source
+    issue named by the row group.
+    """
+    write_campaign_store(
+        {
+            "branches": ["origin/ai/campaign-demo"],
+            "files": {
+                "origin/ai/campaign-demo": json.dumps(CAMPAIGN_JSON),
+            },
+        }
+    )
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {
+                "210": {"index": 210, "state": state_210, "body": ready_body()},
+                "211": {"index": 211, "state": "open", "body": ready_body()},
+                "212": {"index": 212, "state": "open", "body": ready_body()},
+                "213": {"index": 213, "state": "open", "body": ready_body()},
+                "214": {"index": 214, "state": "closed", "body": ready_body()},
+                "215": {"index": 215, "state": "open", "body": ready_body()},
+                "216": {"index": 216, "state": "open", "body": ready_body()},
+                "217": {"index": 217, "state": "open", "body": ready_body()},
+            },
+            "pulls_list": [{"index": 250, "head": {"ref": "ai/issue-215"}}],
+            "pulls": {
+                "219": {
+                    "index": 219,
+                    "state": "closed",
+                    "hasMerged": True,
+                    "head": {"ref": "ai/issue-210"},
+                    "body": "Closes #210",
+                    "labels": [],
+                },
+                "220": {
+                    "index": 220,
+                    "state": "closed",
+                    "hasMerged": True,
+                    "head": {"ref": "ai/issue-210"},
+                    "body": "Refs #210",
+                    "labels": [],
+                },
+                "221": {
+                    "index": 221,
+                    "state": "closed",
+                    "hasMerged": False,
+                    "head": {"ref": "ai/issue-217"},
+                    "body": "Closes #217",
+                    "labels": [],
+                },
+                "231": {
+                    "index": 231,
+                    "state": "closed",
+                    "hasMerged": True,
+                    "head": {"ref": "ai/issue-210"},
+                    "body": "Closes #210",
+                    "labels": [],
+                },
+                "250": {"index": 250, "state": "open", "head": {"ref": "ai/issue-215"}},
+            },
+        }
+    )
+
+
+def campaign_gate_rows() -> None:
+    """The rows of the campaign gate and the merge edge (issue 1006, stage 2)."""
+    clear_spool()
+    campaign_scenario("open")
+    comments_before = len(park_comments())
+    spawns_before = len(spawns())
+    git_before = len(git_calls())
+    calls_before = len(tea_calls())
+
+    loop_comment(211, "work it", delivery="camp-1")
+    bodies = park_comments()[comments_before:]
+    git_window = git_calls()[git_before:]
+    calls_window = tea_calls()[calls_before:]
+    check(
+        "a blocked node parks before any spawn with one comment that names its blockers",
+        "camp-1.json" not in events()
+        and len(bodies) == 1
+        and "211" in bodies[0]
+        and "campaign store blocks" in bodies[0]
+        and "after-finish" in bodies[0]
+        and "the issue 210 is open" in bodies[0]
+        and len(spawns()) == spawns_before,
+    )
+    check(
+        "the gate fetches the clone and lists the campaign branches of the tip",
+        ["fetch", "origin"] in git_window
+        and any(call[:1] == ["for-each-ref"] for call in git_window)
+        and any(
+            call[:2] == ["show", "origin/ai/campaign-demo:campaign.json"]
+            for call in git_window
+        ),
+    )
+    check(
+        "the blocked park writes no label, because no answer of a person closes a blocker",
+        not any(call[:2] == ["issues", "edit"] for call in calls_window),
+    )
+
+    event_rules.handle_payload("issue_comment", comment_event(212, "/watch"), "camp-2")
+    bodies = park_comments()[comments_before:]
+    check(
+        "a watched start of a blocked node parks the same way and queues nothing",
+        "camp-2.json" not in events()
+        and len(bodies) == 2
+        and "campaign store blocks" in bodies[1]
+        and len(spawns()) == spawns_before,
+    )
+
+    loop_comment(210, "work the source", delivery="camp-3")
+    check(
+        "a node with no incoming edge queues its worker leg",
+        queued_event("camp-3").get("kind") == "worker"
+        and queued_event("camp-3").get("branch") == "ai/issue-210",
+    )
+    clear_spool()
+
+    # a read of the store that fails fails the gate open, the standing rule
+    # of every read of the receiver: the leg starts, and the next trigger
+    # runs the gate again
+    os.environ["DISPATCHER_TEST_GIT_FAIL"] = "fetch"
+    loop_comment(211, "work while the clone is unreachable", delivery="camp-4")
+    os.environ.pop("DISPATCHER_TEST_GIT_FAIL")
+    check(
+        "a failed read of the store fails the gate open and queues the leg",
+        queued_event("camp-4").get("kind") == "worker"
+        and len(park_comments()) == comments_before + 2,
+    )
+    clear_spool()
+
+    # the readiness park precedes the campaign park: an issue whose brief
+    # holds no answer and whose node holds a blocker parks on the class
+    # that a person can answer
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["211"]["body"] = "## Problem\nNo readiness lines.\n"
+    write_scenario(scenario)
+    loop_comment(211, "unready and blocked", delivery="camp-5")
+    bodies = park_comments()[comments_before:]
+    check(
+        "the readiness park precedes the campaign park on an unready blocked issue",
+        "camp-5.json" not in events()
+        and len(bodies) == 3
+        and "brief is not ready" in bodies[2]
+        and "campaign store blocks" not in bodies[2],
+    )
+    scenario["issues"]["211"]["body"] = ready_body()
+    write_scenario(scenario)
+
+    # the merge edge of a merged pull request whose closing keyword closed
+    # the source issue: every dependent that holds no other open blocker
+    # queues through the gated path, the fan-in of the merge
+    (state / "merges.json").unlink(missing_ok=True)
+    campaign_scenario("closed")
+    comments_before = len(park_comments())
+    event_rules.handle_payload(
+        "pull_request",
+        pr_event("closed", 219, "ai/issue-210", "Closes #210", merged=True),
+        "camp-m1",
+    )
+    check(
+        "the merged pull request records its merge with the linked issue and the head",
+        campaigns_mod.merges().get("219") == {"head": "ai/issue-210", "issue": 210},
+    )
+    spool = events()
+    check(
+        "the merge edge queues each dependent that holds no other open blocker",
+        spool.get("merge-219-camp-211.json", {}).get("kind") == "worker"
+        and spool.get("merge-219-camp-212.json", {}).get("kind") == "worker"
+        and spool.get("merge-219-camp-213.json", {}).get("kind") == "worker"
+        and "merge-219-camp-214.json" not in spool
+        and "merge-219-camp-215.json" not in spool
+        and "merge-219-camp-216.json" not in spool
+        and len(park_comments()) == comments_before,
+    )
+    check(
+        "the freed dependent 216 holds another open blocker, and the walk posts no comment",
+        "merge-219-camp-216.json" not in spool
+        and all(
+            "the issue 217 is open" not in body
+            for body in park_comments()[comments_before:]
+        ),
+    )
+
+    # the semantics split of a Refs stage merge: the source issue stays
+    # open, so the after-finish edges hold and the merge record closes the
+    # stacked-on edge alone
+    (state / "merges.json").unlink(missing_ok=True)
+    clear_spool()
+    campaign_scenario("open")
+    event_rules.handle_payload(
+        "pull_request",
+        pr_event("closed", 220, "ai/issue-210", "Refs #210", merged=True),
+        "camp-m2",
+    )
+    spool = events()
+    check(
+        "a Refs stage merge frees the stacked-on dependent and holds the after-finish dependents",
+        spool.get("merge-220-camp-213.json", {}).get("kind") == "worker"
+        and "merge-220-camp-211.json" not in spool
+        and "merge-220-camp-212.json" not in spool,
+    )
+
+    # a pull request that closed unmerged records nothing, because the work
+    # of the blocker did not land
+    event_rules.handle_payload(
+        "pull_request",
+        pr_event("closed", 221, "ai/issue-217", "Closes #217", merged=False),
+        "camp-m3",
+    )
+    check(
+        "a pull request that closed unmerged records nothing and starts no walk",
+        "221" not in campaigns_mod.merges()
+        and "merge-221-camp-216.json" not in events()
+        and "merge-220-camp-213.json" in events(),
+    )
+    clear_spool()
+
+    # the poll path parks a blocked node with the same comment, because the
+    # gate sits inside the queue path that both paths share
+    (state / "poll-cursor.json").unlink(missing_ok=True)
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues_list"] = [{"index": 211}]
+    scenario["issues"]["211"]["comments"] = [
+        {"id": 50, "author": "jracon", "body": "/loop work it"}
+    ]
+    write_scenario(scenario)
+    fallback.poll()
+    scenario["issues"]["211"]["comments"].append(
+        {"id": 51, "author": "jracon", "body": "/loop still blocked"}
+    )
+    write_scenario(scenario)
+    comments_before = len(park_comments())
+    fallback.poll()
+    bodies = park_comments()[comments_before:]
+    check(
+        "the poll path parks a blocked node with the same comment",
+        len(bodies) == 1
+        and "campaign store blocks" in bodies[0]
+        and "the issue 210 is open" in bodies[0]
+        and len(events()) == 0,
+    )
+    clear_spool()
+
+    # the poll half of the merge edge: an open pull request that the last
+    # pass held and the listing lost gets one detail read, and the merged
+    # flag of the detail records the merge and runs the shared walk
+    (state / "merges.json").unlink(missing_ok=True)
+    (state / "poll-cursor.json").unlink(missing_ok=True)
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues_list"] = []
+    scenario["pulls_list"] = [
+        {"index": 231, "head": {"ref": "ai/issue-210"}, "body": "Closes #210"},
+        {"index": 250, "head": {"ref": "ai/issue-215"}},
+    ]
+    write_scenario(scenario)
+    fallback.poll()
+    check(
+        "the baseline poll records the open pull requests of the pass",
+        common.load_json(state / "poll-cursor.json", {}).get("open_prs")
+        == {"231": "ai/issue-210", "250": "ai/issue-215"},
+    )
+    scenario["pulls_list"] = [{"index": 250, "head": {"ref": "ai/issue-215"}}]
+    scenario["issues"]["210"]["state"] = "closed"
+    write_scenario(scenario)
+    fallback.poll()
+    # the sweep of the poll takes the first queued event into processed/, so
+    # the walk reads both directories for the events of the merge
+    walk_events = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in list((state / "events").glob("poll-merge-231-*.json"))
+        + list((state / "processed").glob("poll-merge-231-*.json"))
+    ]
+    check(
+        "the poll walk of a vanished merged pull request records the merge and queues the freed dependents",
+        campaigns_mod.merges().get("231") == {"head": "ai/issue-210", "issue": 210}
+        and sorted(entry.get("branch") for entry in walk_events)
+        == ["ai/issue-211", "ai/issue-212", "ai/issue-213"]
+        and all(entry.get("kind") == "worker" for entry in walk_events),
+    )
+    check(
+        "the vanished pull request leaves the open map of the cursor after its read",
+        common.load_json(state / "poll-cursor.json", {}).get("open_prs")
+        == {"250": "ai/issue-215"},
+    )
+    clear_spool()
+
+
+campaign_gate_rows()
 
 os.environ["DISPATCHER_TEST_SYSTEMD_RUN_LOG"] = str(scope_log)
 
