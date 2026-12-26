@@ -103,7 +103,7 @@ in
   # fixture with one changed label must fail the comparison
   campaign =
     let
-      project = self.checks.${pkgs.system}.project;
+      project = self.checks.${pkgs.stdenv.hostPlatform.system}.project;
     in
     check "campaign"
       [
