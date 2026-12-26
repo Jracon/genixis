@@ -1,22 +1,36 @@
 """The campaign gate: the blocked check of the work graph before a worker
-event is queued, and the merge edge that re-evaluates the dependents of a
-merged pull request (issue 1006, stage 2).
+event is queued, the merge edge that re-evaluates the dependents of a merged
+pull request, and the planner route with the mutation bound of the campaign
+branch (issue 1006, stages 2 and 3).
 
 This module fetches the campaign store from the project clone, walks the
 blocker conditions of the three semantics of an edge, parks a blocked node
 with one comment that names its blockers, records each merged pull request
-that the loop observes, and re-evaluates the dependents of a merge. The
-routers of the loop call each other in cycles, so the names this module
-borrows from its siblings bind at the end of the module body, after every
-definition, and every call resolves at call time.
+that the loop observes, re-evaluates the dependents of a merge, routes the
+room issue of a campaign to the planner leg, and gates that leg on the
+mutation history of the campaign branch. The routers of the loop call each
+other in cycles, so the names this module borrows from its siblings bind at
+the end of the module body, after every definition, and every call resolves
+at call time.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 
-from common import GIT, as_int, load_json, log, state_lock, state_path, store_json
+from common import (
+    AGENT_LOGIN,
+    GIT,
+    as_int,
+    load_json,
+    log,
+    state_lock,
+    state_path,
+    store_json,
+)
 from records import MergeRecord, MergeState
 
 # the branch family of the store (docs/campaigns.md): one campaign is one
@@ -25,6 +39,9 @@ from records import MergeRecord, MergeState
 # push and the artifact of a running campaign never goes stale
 CAMPAIGN_PREFIX = "ai/campaign-"
 CAMPAIGN_FILE = "campaign.json"
+# the generated view of the store (docs/campaigns.md): a mutation commit
+# regenerates it in the same commit as the data it changes
+CAMPAIGN_VIEW = "campaign.mmd"
 # the three semantics of an edge of the store (docs/campaigns.md, the schema
 # of the project tool): after-finish means that the target runs after the
 # issue of the source closes; after-merge means that the target runs after
@@ -40,6 +57,22 @@ CAMPAIGN_FILE = "campaign.json"
 AFTER_FINISH = "after-finish"
 AFTER_MERGE = "after-merge"
 STACKED_ON = "stacked-on"
+# the citation line of the promotion door (issue 1006, stage 3): the message
+# of each commit that changes campaign.json names the forge comment it
+# promotes with one line, the word Promotes, the comment id, and the issue.
+# The mutation gate reads the grammar back at the next planner start, so the
+# door binds the agent mutations that the audit log holds, whatever leg made
+# them, and a commit that cites no comment escalates
+PROMOTION_LINE = re.compile(r"promotes comment \d+ of issue \d+", re.IGNORECASE)
+# the mutation bound (issue 1006, stage 3), the breed bound as the template:
+# at most this many commits of the agent that change campaign.json land on
+# one campaign branch between commits of a person. The bound derives from the
+# audit log, the window between the fetched tip and the newest commit of a
+# person, so it needs no counter of the state directory and a re-plan of the
+# owner resets it at once. The count records the landed commits, not the
+# queued legs, the same honesty as the breed count. The units set nothing:
+# the code default is the deployment value
+MUTATION_LIMIT = int(os.environ.get("DISPATCHER_MUTATION_LIMIT", "2"))
 
 
 def merges() -> MergeState:
@@ -405,14 +438,286 @@ def merge_edge(delivery: str, issue: int, head: str) -> None:
             )
 
 
+def campaign_room(store, number: int):
+    """The campaign that names one issue as its room, as a (ref, campaign)
+    pair, or (None, None) when no campaign names it. The room issue of a
+    campaign holds the discoveries, rulings, and questions of the campaign
+    (issue 1006, Goal 2), and a gated start on it routes to the planner leg.
+    Two campaigns may name one room, a broken setup: the first ref in the
+    order of the listing answers, and the comment of the route names it.
+    """
+    for ref, campaign in store:
+        if as_int(campaign.get("issue")) == number:
+            return ref, campaign
+    return None, None
+
+
+def campaign_branch(ref: str) -> str:
+    """The branch name of one campaign ref, the ref without its remote."""
+    return ref.removeprefix("origin/")
+
+
+def commit_read(sha: str):
+    """The message and the changed files of one commit, as a (message, files)
+    pair, or (None, None) when a read failed. Two plumbing reads serve the
+    mutation walk: the message through one log read, and the file names
+    through diff-tree, which lists the files of a regular commit and answers
+    nothing for a merge, so a catch-up merge of the agent counts as no
+    mutation and the class findings of the artifact still see whatever it
+    resolved.
+    """
+    try:
+        message = subprocess.run(
+            [GIT, "log", "-1", "--format=%B", sha],
+            cwd=main_clone(),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        files = subprocess.run(
+            [GIT, "diff-tree", "--no-commit-id", "--name-only", "-r", sha],
+            cwd=main_clone(),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("read of the commit %s failed: %s", sha, err)
+        return None, None
+    if message.returncode != 0 or files.returncode != 0:
+        return None, None
+    names = [line.strip() for line in files.stdout.splitlines() if line.strip()]
+    return message.stdout, names
+
+
+def mutation_window(ref: str):
+    """The commits of the agent on one campaign branch since the newest
+    commit of a person, as a (window, base) pair: the window holds one
+    (sha, message, files) triple per commit, and base names the commit of
+    a person that bounds it, or None when the read failed. The walk reads
+    the log from the fetched tip and stops at the first author that is not
+    the agent login, so the window is the unattended span of the branch,
+    the audit log itself, and a read that names no commit of a person within
+    its bound walks the whole answer, so a branch that the agent built alone
+    reports every commit and the findings judge it (machine decision 46 of
+    the README).
+    """
+    try:
+        result = subprocess.run(
+            [GIT, "log", "--format=%H%x1f%ae", "--max-count=256", ref],
+            cwd=main_clone(),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        log.warning("read of the history of %s failed: %s", ref, err)
+        return None
+    if result.returncode != 0:
+        return None
+    window = []
+    base = ""
+    for line in result.stdout.splitlines():
+        sha, separator, author = line.partition("\x1f")
+        if not separator:
+            continue
+        if AGENT_LOGIN not in author:
+            base = sha
+            break
+        message, files = commit_read(sha)
+        if message is None:
+            return None
+        window.append((sha, message, files))
+    return window, base
+
+
+def edge_map(campaign):
+    """The edges of one campaign keyed by their pair, with the semantics word
+    of each, the shape the class findings diff.
+    """
+    edges = {}
+    for edge in (campaign or {}).get("edges") or []:
+        if isinstance(edge, dict):
+            pair = (str(edge.get("from") or ""), str(edge.get("to") or ""))
+            edges[pair] = str(edge.get("semantics") or "")
+    return edges
+
+
+def budget_map(campaign):
+    """The nodes of one campaign keyed by their id, with the budgets of each,
+    the shape the class findings diff.
+    """
+    budgets = {}
+    for node in (campaign or {}).get("nodes") or []:
+        if isinstance(node, dict):
+            budgets[str(node.get("id") or "")] = node.get("budgets") or {}
+    return budgets
+
+
+def class_findings(campaign, base) -> list:
+    """The semantics and budget findings between the newest commit of a
+    person and the fetched tip (issue 1006, Goal 3): the agent window may
+    append nodes and edges, and every other delta is a finding, because the
+    write verbs of the project tool append alone. An edge that left the graph
+    or changed its semantics word is a semantics change, and a node that left
+    the graph or changed its budgets is a budget change, the two classes the
+    issue rules out for the agent. The artifact of the base read fails, or
+    names a base that predates the file, when the agent created the campaign
+    alone: the empty answer then holds no edge and no budget, every delta of
+    the tip is an addition, and the bound governs.
+    """
+    findings = []
+    base_campaign = campaign_artifact(base) if base else {}
+    for pair, semantics in edge_map(base_campaign).items():
+        tip = edge_map(campaign).get(pair)
+        if tip is None:
+            findings.append(
+                f"the edge {pair[0]} to {pair[1]} left the graph since the "
+                "newest commit of a person"
+            )
+        elif tip != semantics:
+            findings.append(
+                f"the edge {pair[0]} to {pair[1]} changed its semantics from "
+                f"{semantics} to {tip} since the newest commit of a person"
+            )
+    for node, budgets in budget_map(base_campaign).items():
+        tip = budget_map(campaign).get(node)
+        if tip is None:
+            findings.append(
+                f"the node {node} left the graph since the newest commit of a "
+                "person, with its budgets"
+            )
+        elif tip != budgets:
+            findings.append(
+                f"the node {node} changed its budgets since the newest commit "
+                "of a person"
+            )
+    return findings
+
+
+def mutation_findings(campaign, window, base) -> list:
+    """The findings of the mutation history of one campaign branch: the
+    bound, the promotion door, the same-commit view, and the two classes the
+    issue rules out. A commit of the window that changed campaign.json is a
+    mutation: it must cite the comment it promotes, it must change the view
+    in the same commit, and the count of them must sit under the bound. The
+    class findings read the artifact between the base and the tip, so they
+    see a delta whatever commit carried it (machine decision 46 of the
+    README).
+    """
+    findings = []
+    mutations = 0
+    for sha, message, files in window:
+        if CAMPAIGN_FILE not in files:
+            continue
+        mutations += 1
+        if not PROMOTION_LINE.search(message):
+            findings.append(
+                f"the commit {sha[:12]} changed campaign.json and cites no "
+                "comment it promotes"
+            )
+        if CAMPAIGN_VIEW not in files:
+            findings.append(
+                f"the commit {sha[:12]} changed campaign.json and not "
+                f"{CAMPAIGN_VIEW} in the same commit"
+            )
+    if mutations >= MUTATION_LIMIT:
+        findings.append(
+            f"the window holds {mutations} commits of the agent that changed "
+            f"campaign.json, at the bound of {MUTATION_LIMIT}"
+        )
+    findings += class_findings(campaign, base)
+    return findings
+
+
+def report_mutation(number: int, ref: str, findings: list) -> None:
+    """Report the findings of the mutation history of one campaign and park
+    the room (issue 1006, stage 3), the needs-owner shape: one comment that
+    names the owner and the cause, beside the label that marks the thread.
+    The cure of every finding sits in the audit log itself, because the
+    window is the span since the newest commit of a person: the re-plan of
+    the owner, or a commit that records a ruling, resets the bound and the
+    classes at once. The comment rides the login of the agent, so the
+    self-trigger rule treats it as a release of the entity, never as a
+    trigger, the same shape as the readiness park.
+    """
+    branch = campaign_branch(ref)
+    body = (
+        f"dispatcher: the planner leg on branch {branch} did not start, because "
+        "the mutation history of the campaign holds findings since the newest "
+        "commit of a person: " + "; ".join(findings) + ". No leg started. "
+        "jracon: this needs your decision. The cure: make your own commit on the "
+        "campaign branch that records your ruling, and the window of the bound "
+        "resets. To start the next planner leg, write /loop on this issue again."
+    )
+    log.error("issue %s parked by the mutation gate: %s", number, body)
+    post_comment(number, body)
+    set_needs_owner(number)
+
+
+def mutation_gate(ref: str, campaign, number: int) -> bool:
+    """True when the mutation history of one campaign branch holds no finding
+    (issue 1006, stage 3). The gate runs before the planner event is queued,
+    on the webhook path and the poll path alike, and it holds watched starts
+    too. A read that fails fails open, the standing rule of every read of
+    the receiver: the planner leg starts, and the next trigger runs the gate
+    again.
+    """
+    window = mutation_window(ref)
+    if window is None:
+        return True
+    findings = mutation_findings(campaign, window[0], window[1])
+    if findings:
+        report_mutation(number, ref, findings)
+        return False
+    return True
+
+
+def queue_planner_issue(delivery: str, number: int, windowed: bool = False) -> bool:
+    """Route one gated start to the planner leg when the issue names the room
+    of a campaign (issue 1006, stage 3), and answer True when the route
+    decided the start. The command comment on the room issue starts the
+    planner leg on the campaign branch, the standing surface reused, because
+    a command of the loop takes no word arguments and the room issue is the
+    thread a person already writes. An issue that a campaign names as a node
+    keeps the worker path, because the node holds work and the room holds the
+    thread. The mutation gate runs before the planner event is queued: a
+    finding parks the room in the needs-owner shape and no event is queued. A
+    store read that fails answers False, the standing fail-open rule, and the
+    start falls back to the worker path of the issue.
+    """
+    store = campaign_store()
+    if store is None:
+        return False
+    if campaign_nodes(store, number):
+        return False
+    ref, campaign = campaign_room(store, number)
+    if ref is None:
+        return False
+    if not mutation_gate(ref, campaign, number):
+        return True
+    enqueue(
+        delivery,
+        "planner",
+        number,
+        campaign_branch(ref),
+        None,
+        "gated start on the room issue of a campaign",
+        windowed=windowed,
+    )
+    return True
+
+
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
 from events import (  # noqa: E402
     WORKER_BRANCH,
+    enqueue,
     linked_issue,
     open_ai_pull_on_branch,
     post_comment,
     queue_issue_leg,
+    set_needs_owner,
 )
 from spawning import main_clone, tea_read  # noqa: E402

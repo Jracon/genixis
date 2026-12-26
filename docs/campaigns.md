@@ -38,7 +38,7 @@ Store Law of this topic, at its application (docs/design.md holds the map):
 1. A campaign is one JSON file beside one generated view. A person reads the graph with the view and an editor alone, and the format, not the tool, is the contract.
 2. No secret and no session transcript enters the artifact. The artifact holds ids, issues, semantics, plans, roles, and budgets, and nothing else (docs/secrets.md, Security Law item 8).
 3. This store inverts one rule of the thread store on purpose, and the record of the register names the inversion: the sweep of the dispatcher reads campaign.json and drains the graph through the standing gates, where no tool of the loop runs a step on a thread (docs/adr/campaign-branch-as-store.md; docs/threads.md, Store Law item 3). The store itself still runs no step of the loop: the verbs write files, the caller commits, and the forge reviews and merges.
-4. Every write leaves a valid artifact, and a refused write changes no file. An agent mutates the graph through the write verbs, and the commit of a mutation cites the forge comment that it promotes (issue 1006, stage 3 carries the promotion door and the bound).
+4. Every write leaves a valid artifact, and a refused write changes no file. An agent mutates the graph through the write verbs, and the commit of a mutation cites the forge comment that it promotes, with one line in its message: the word Promotes, the comment id, and the issue. The dispatcher gates the agent mutations on the audit log of the branch: at most a bound of commits that change the file lands between commits of a person, the breed-bound template, and a semantics change, a budget change, and a bound trip park the room issue in the needs-owner shape (issue 1006, stage 3; modules/services/dispatcher/README.md, The planner leg and the mutation bound).
 
 ## Purpose of the Store
 
@@ -48,6 +48,6 @@ Purpose of the topic: the repository carries the shape of a multi-issue effort a
 
 Read a campaign: open campaign.json, or run `project campaign show`. The mermaid view serves the graph at a glance, and any mermaid renderer draws the committed campaign.mmd.
 
-Write a campaign: run the write verbs inside a checkout of the campaign branch, then commit the files that they wrote. Regenerate campaign.mmd with the view verb in the same commit as a mutation that changes the graph.
+Write a campaign: run the write verbs inside a checkout of the campaign branch, then commit the files that they wrote. Regenerate campaign.mmd with the view verb in the same commit as a mutation that changes the graph. An agent write cites the forge comment it promotes in the commit message, and the loop gates the agent mutations of the branch on the audit log (Store Law item 4, the promotion door). A re-plan that removes or changes what the graph holds is a hand edit of a person: the write verbs append alone.
 
 Change the store: edit this file, the commands, and the go tests in one commit (docs/design.md, Documentation Law item 2).

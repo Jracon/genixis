@@ -1055,9 +1055,14 @@ def queue_gated_issue(delivery: str, number: int, comment: str = "") -> None:
     """Queue the leg for one command comment on an issue, by the state of
     the branch (issue #110). The watch command rules the watched variant of
     the start (issues #470 and #525): the leg of this start waits at its
-    permission prompts, whatever its kind.
+    permission prompts, whatever its kind. The room issue of a campaign
+    routes to the planner leg instead (issue 1006, stage 3): the mutation
+    gate runs before that event is queued, and the worker path serves every
+    issue that no campaign names as its room.
     """
     windowed = is_watch_command(comment)
+    if queue_planner_issue(delivery, number, windowed):
+        return
 
     def cause(issue_number: int, linked: int) -> str:
         return (
@@ -1080,8 +1085,13 @@ def queue_held_issue(delivery: str, number: int) -> None:
     marks the stop, and the prose of a person continues it: the human
     surface stays a conversation where the loop waits for one. The wake
     reset of the same comment clears the bound and removes the label
-    before this queue runs.
+    before this queue runs. The room issue of a campaign takes the planner
+    route (issue 1006, stage 3), so the prose continues the thread it
+    stopped, and the mutation gate of that route answers the prose with the
+    finding it still holds.
     """
+    if queue_planner_issue(delivery, number, False):
+        return
 
     def cause(issue_number: int, linked: int) -> str:
         return (
@@ -1398,7 +1408,11 @@ def report_breed_bound(entity: int) -> None:
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
-from campaigns import campaign_gate, merged_pull  # noqa: E402
+from campaigns import (  # noqa: E402
+    campaign_gate,
+    merged_pull,
+    queue_planner_issue,
+)
 from gates import gate_delivery, gate_green  # noqa: E402
 from inflight import (  # noqa: E402
     DEAD_MARK,

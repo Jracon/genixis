@@ -257,14 +257,44 @@ if argv[:2] == ["config", "--get-all"] and len(argv) > 2:
 # file names the campaign branches of the clone and the campaign.json of
 # each, so a row seeds the store of the fetched tip. With no seeded file,
 # and for a repository that holds no campaign, the listing answers no
-# branch and every campaign file read answers nothing
+# branch and every campaign file read answers nothing. The history reads of
+# the mutation gate (issue 1006, stage 3) ride the history map: each
+# campaign branch holds its commits newest first, with the author email,
+# the message, the changed files, and the campaign.json of the base commit
 campaign_path = os.environ.get("DISPATCHER_TEST_GIT_CAMPAIGN", "")
 campaign = {}
 if campaign_path and os.path.exists(campaign_path):
     with open(campaign_path) as handle:
         campaign = json.load(handle)
+
+
+def seeded_commit(sha):
+    for commits in campaign.get("history", {}).values():
+        for commit in commits:
+            if commit.get("sha") == sha:
+                return commit
+    return None
+
+
 if argv[:1] == ["for-each-ref"]:
     for name in campaign.get("branches", []):
+        print(name)
+    sys.exit(0)
+if argv[:1] == ["log"] and len(argv) > 1 and argv[1] == "-1":
+    commit = seeded_commit(argv[-1])
+    if commit is None:
+        sys.exit(1)
+    print(commit.get("message", ""))
+    sys.exit(0)
+if argv[:1] == ["log"]:
+    for commit in campaign.get("history", {}).get(argv[-1], []):
+        print(commit.get("sha", "") + "\x1f" + commit.get("author", ""))
+    sys.exit(0)
+if argv[:1] == ["diff-tree"]:
+    commit = seeded_commit(argv[-1])
+    if commit is None:
+        sys.exit(1)
+    for name in commit.get("files", []):
         print(name)
     sys.exit(0)
 if (
@@ -273,6 +303,10 @@ if (
     and argv[1].endswith(":campaign.json")
 ):
     ref = argv[1][: -len(":campaign.json")]
+    commit = seeded_commit(ref)
+    if commit is not None:
+        print(commit.get("campaign", ""), end="")
+        sys.exit(0)
     print(campaign.get("files", {}).get(ref, ""), end="")
     sys.exit(0 if ref in campaign.get("files", {}) else 1)
 
@@ -8589,6 +8623,350 @@ def campaign_gate_rows() -> None:
 
 
 campaign_gate_rows()
+
+
+# --------------------------------------------- the planner route rows
+
+
+# the campaign of the planner rows (issue 1006, stage 3): issue 205 is the
+# room, the nodes alpha and beta name the issues 210 and 211, and the
+# history of the branch seeds the mutation gate. The base commit of a person
+# carries the campaign.json of its own state, so a row drives each class of
+# the findings with one delta between the base and the tip
+PLANNER_JSON = {
+    "slug": "demo",
+    "issue": 205,
+    "nodes": [
+        {"id": "alpha", "issue": 210},
+        {"id": "beta", "issue": 211},
+    ],
+    "edges": [{"from": "alpha", "to": "beta", "semantics": "after-finish"}],
+}
+
+# the promotion line of the door: the message of an agent mutation names the
+# comment it promotes
+PROMOTION = "Promotes comment 12 of issue 205."
+
+
+# the base commit of a person, with the campaign variant a row seeds
+def human_base(campaign_json: str) -> dict:
+    """The base commit of the planner rows, a commit of a person that holds
+    the campaign state the row seeds.
+    """
+    return {
+        "sha": "h-base-0001",
+        "author": "jracon@local",
+        "message": "chore: create the campaign\n\nPromotes comment 1 of issue 205.\n",
+        "files": ["campaign.json", "campaign.mmd"],
+        "campaign": campaign_json,
+    }
+
+
+def agent_mutation(sha: str, message: str, files: list) -> dict:
+    """One commit of the agent in the window of a campaign branch."""
+    return {
+        "sha": sha,
+        "author": "claude-bot@noreply.localhost",
+        "message": message,
+        "files": files,
+    }
+
+
+def planner_scenario(history: list) -> None:
+    """Seed the scenario of the planner rows: the campaign store with the
+    room issue 205, and the history of the campaign branch, newest first.
+    """
+    write_campaign_store(
+        {
+            "branches": ["origin/ai/campaign-demo"],
+            "files": {"origin/ai/campaign-demo": json.dumps(PLANNER_JSON)},
+            "history": {"origin/ai/campaign-demo": history},
+        }
+    )
+    write_scenario(
+        {
+            "issues_list": [],
+            "issues": {
+                "205": {"index": 205, "state": "open", "body": ready_body()},
+                "210": {"index": 210, "state": "closed", "body": ready_body()},
+                "211": {"index": 211, "state": "open", "body": ready_body()},
+            },
+            "pulls_list": [],
+            "pulls": {},
+        }
+    )
+
+
+def planner_route_rows() -> None:
+    """The rows of the planner route and the mutation gate (issue 1006, stage 3)."""
+    clear_spool()
+    planner_scenario([])
+    comments_before = len(park_comments())
+
+    loop_comment(205, "plan the campaign", delivery="plan-1")
+    entry = queued_event("plan-1")
+    check(
+        "a command comment on the room issue of a campaign starts the planner leg on the campaign branch",
+        entry.get("kind") == "planner"
+        and entry.get("branch") == "ai/campaign-demo"
+        and entry.get("entity") == 205,
+    )
+
+    loop_comment(211, "work the node", delivery="plan-2")
+    entry = queued_event("plan-2")
+    check(
+        "an issue that a campaign names as a node keeps the worker path",
+        entry.get("kind") == "worker" and entry.get("branch") == "ai/issue-211",
+    )
+    clear_spool()
+
+    # the watched variant of the start takes the same route
+    event_rules.handle_payload("issue_comment", comment_event(205, "/watch"), "plan-3")
+    entry = queued_event("plan-3")
+    check(
+        "a watch comment on the room issue starts the windowed planner leg",
+        entry.get("kind") == "planner"
+        and entry.get("branch") == "ai/campaign-demo"
+        and entry.get("windowed") is True,
+    )
+    clear_spool()
+
+    # the sweep spawns the planner leg on the campaign branch, and the spawn
+    # carries no base and no resume: the branch exists, and a repeated run
+    # reads the room fresh
+    loop_comment(205, "plan it again", delivery="plan-4")
+    spool_mod.sweep()
+    argv = spawns()[-1]["argv"]
+    check(
+        "the sweep spawns the planner leg with no base flag and no resume flag",
+        argv[:3] == ["spawn", "genixis-test", "ai/campaign-demo"]
+        and "--verified-trunk" not in argv
+        and "--resume" not in argv
+        and "planner leg of the factory loop" in argv[-1]
+        and "Promotes comment" in argv[-1]
+        and "Open no pull request" in argv[-1],
+    )
+    clear_spool()
+
+    # a store read that fails fails the route open: the start falls back to
+    # the worker path of the room issue
+    os.environ["DISPATCHER_TEST_GIT_FAIL"] = "fetch"
+    loop_comment(205, "plan while the clone is unreachable", delivery="plan-5")
+    os.environ.pop("DISPATCHER_TEST_GIT_FAIL")
+    entry = queued_event("plan-5")
+    check(
+        "a failed store read fails the planner route open onto the worker path",
+        entry.get("kind") == "worker" and entry.get("branch") == "ai/issue-205",
+    )
+    clear_spool()
+
+    # the mutation bound: two agent mutations above the base commit of a
+    # person park the room in the needs-owner shape
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-mut-0002",
+                f"feat(campaign): add the node gamma\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            agent_mutation(
+                "a-mut-0001",
+                f"feat(campaign): add the node delta\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            human_base(json.dumps(PLANNER_JSON)),
+        ]
+    )
+    comments_before = len(park_comments())
+    calls_before = len(tea_calls())
+    loop_comment(205, "plan past the bound", delivery="plan-6")
+    calls = tea_calls()[calls_before:]
+    bodies = park_comments()[comments_before:]
+    check(
+        "a window at the mutation bound parks the room with the escalation comment and the needs-owner label",
+        "plan-6.json" not in events()
+        and len(bodies) == 1
+        and "ai/campaign-demo" in bodies[0]
+        and "at the bound of 2" in bodies[0]
+        and "jracon" in bodies[0]
+        and [
+            "issues",
+            "edit",
+            "205",
+            "--add-labels",
+            "needs-owner",
+            "--repo",
+            REPO,
+        ]
+        in calls,
+    )
+
+    # the plain answer of a person on the stopped room takes the same route,
+    # and the gate answers the prose with the finding it still holds
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(205, "the owner reviewed the commits", labels=["needs-owner"]),
+        "plan-7",
+    )
+    bodies = park_comments()[comments_before:]
+    check(
+        "a plain answer on the stopped room re-runs the mutation gate and parks it again",
+        "plan-7.json" not in events()
+        and len(bodies) == 2
+        and "at the bound of 2" in bodies[1],
+    )
+
+    # a semantics change between the base of a person and the tip escalates,
+    # and the message names the edge and the two semantics words
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-mut-0001",
+                f"feat(campaign): add the node delta\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            human_base(
+                json.dumps(
+                    {
+                        **PLANNER_JSON,
+                        "edges": [
+                            {
+                                "from": "alpha",
+                                "to": "beta",
+                                "semantics": "after-merge",
+                            }
+                        ],
+                    }
+                )
+            ),
+        ]
+    )
+    comments_before = len(park_comments())
+    loop_comment(205, "plan the changed graph", delivery="plan-8")
+    body = park_comments()[comments_before:][-1]
+    check(
+        "a semantics change in the window parks the room and names the edge",
+        "plan-8.json" not in events()
+        and "changed its semantics from after-merge to after-finish" in body
+        and "jracon" in body,
+    )
+    clear_spool()
+
+    # a budget change between the base of a person and the tip escalates
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-mut-0001",
+                f"feat(campaign): add the node delta\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            human_base(
+                json.dumps(
+                    {
+                        **PLANNER_JSON,
+                        "nodes": [
+                            {"id": "alpha", "issue": 210, "budgets": {"hours": "2"}},
+                            {"id": "beta", "issue": 211},
+                        ],
+                    }
+                )
+            ),
+        ]
+    )
+    comments_before = len(park_comments())
+    loop_comment(205, "plan the budgeted graph", delivery="plan-9")
+    body = park_comments()[comments_before:][-1]
+    check(
+        "a budget change in the window parks the room and names the node",
+        "plan-9.json" not in events() and "the node alpha changed its budgets" in body,
+    )
+    clear_spool()
+
+    # the promotion door: an agent mutation that cites no comment escalates
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-mut-0001",
+                "feat(campaign): add the node delta\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            human_base(json.dumps(PLANNER_JSON)),
+        ]
+    )
+    comments_before = len(park_comments())
+    loop_comment(205, "plan the uncited graph", delivery="plan-10")
+    body = park_comments()[comments_before:][-1]
+    check(
+        "an agent mutation that cites no comment parks the room",
+        "plan-10.json" not in events() and "cites no comment it promotes" in body,
+    )
+    clear_spool()
+
+    # the same-commit view: an agent mutation without the view escalates
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-mut-0001",
+                f"feat(campaign): add the node delta\n\n{PROMOTION}\n",
+                ["campaign.json"],
+            ),
+            human_base(json.dumps(PLANNER_JSON)),
+        ]
+    )
+    comments_before = len(park_comments())
+    loop_comment(205, "plan the viewless graph", delivery="plan-11")
+    body = park_comments()[comments_before:][-1]
+    check(
+        "an agent mutation without the view in the same commit parks the room",
+        "plan-11.json" not in events()
+        and "not campaign.mmd in the same commit" in body,
+    )
+    clear_spool()
+
+    # the poll path takes the same route: the poll comment on the room issue
+    # starts the planner leg through the shared queue path
+    planner_scenario([])
+    (state / "poll-cursor.json").unlink(missing_ok=True)
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues_list"] = [{"index": 205}]
+    scenario["issues"]["205"]["comments"] = [
+        {"id": 60, "author": "jracon", "body": "/loop plan the campaign"}
+    ]
+    write_scenario(scenario)
+    fallback.poll()
+    scenario["issues"]["205"]["comments"].append(
+        {"id": 61, "author": "jracon", "body": "/loop more planning"}
+    )
+    write_scenario(scenario)
+    fallback.poll()
+    poll_events = [
+        entry for entry in events().values() if entry.get("kind") == "planner"
+    ]
+    check(
+        "the poll comment on the room issue starts the planner leg",
+        len(poll_events) == 1
+        and poll_events[0].get("branch") == "ai/campaign-demo"
+        and poll_events[0].get("entity") == 205,
+    )
+    clear_spool()
+
+    # the hand route prints the same planner brief, and the naming line and
+    # the usage answer the role
+    code, text, err = run_prompt("planner", "205")
+    check(
+        "the prompt command prints the planner brief of the room issue",
+        code == 0
+        and "planner leg of the factory loop" in text
+        and "room issue 205" in text
+        and "Promotes comment" in text
+        and "project campaign add-node" in text
+        and "Open no pull request" in text
+        and prompt_naming_line() == err,
+    )
+    clear_spool()
+
+
+planner_route_rows()
 
 os.environ["DISPATCHER_TEST_SYSTEMD_RUN_LOG"] = str(scope_log)
 
