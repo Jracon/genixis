@@ -169,8 +169,8 @@ type ClaudeInputs struct {
 }
 
 // ClaudeInputFiles derives the input file names of a start script from its
-// path: they sit beside the script, so a window keeps all three for its whole
-// life.
+// path: they sit beside the script. The names last for the life of the
+// window: each start of the window replaces the files of an earlier start.
 func ClaudeInputFiles(start string) ClaudeInputs {
 	base := strings.TrimSuffix(start, ".fish")
 	return ClaudeInputs{Settings: base + "-settings.json", Prompt: base + "-prompt.txt"}
