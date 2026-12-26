@@ -321,6 +321,18 @@ Each check derivation lives in lib/checks.nix, so the `Check flake` step builds 
 
     A drift fixture inside the check proves the teeth, the pattern of the format rows. The fixture rewrites a copy of the materialized lua. It removes one closing bracket of the long string separator of the pane script of the new-tab key. That bracket is the last long-string closer of the file. The broken copy therefore ends inside an unfinished long string, and it fails the probe. The break changes no pinned substring of the copy test.
 
+34. The campaign check holds no step of its own. It gates through the `Check flake` step alone, the pattern of item 17. The check gates the campaign store (issue 1006). A campaign branch holds campaign.json at its root beside its generated view campaign.mmd. The check validates the file, and it fails when the committed view disagrees with the data.
+
+    The check runs on whatever branch runs the gate. The default branch holds no campaign file. The row then runs its own fixture pair, and the row keeps its teeth on every branch. The built project binary answers both verbs, so the row gates the code that ships, not a second implementation.
+
+    Three drift fixtures inside the check prove the teeth, the drift fixture pattern of the format rows:
+
+    a. a cycle must fail the validate verb
+
+    b. a dangling edge must fail it
+
+    c. a view with one changed label must fail the comparison
+
 ## Scheduled Reports
 
 The reports job runs on the daily schedule and on a manual dispatch of the workflow, and never on a pull request. Each report check is noisy or expensive, so it never fails the gate; it becomes a gate when it proves stable (issue #350, decision D8). A report names a finding, and a finding that a pass confirms becomes a tracker issue.

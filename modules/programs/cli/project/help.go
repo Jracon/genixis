@@ -44,6 +44,7 @@ const (
 	groupWorktrees = "Worktrees and sessions"
 	groupAsk       = "Ask and tell"
 	groupThreads   = "Threads"
+	groupCampaigns = "Campaigns"
 	groupWindows   = "Ide windows"
 )
 
@@ -280,6 +281,39 @@ var commandDocs = []commandDoc{
 		},
 	},
 	{
+		name:    "campaign",
+		group:   groupCampaigns,
+		summary: "read, write, and validate the campaign store of a branch",
+		usage: []string{
+			"project campaign show [--file <path>]",
+			"project campaign validate [--file <path>]",
+			"project campaign view [--file <path>]",
+			"project campaign new <slug> [--issue <n>] [--file <path>]",
+			"project campaign add-node --id <id> --issue <n> [--plan <plan>] [--role <role>]",
+			"             [--budget <name>=<value>]... [--file <path>]",
+			"project campaign add-edge --from <id> --to <id> --semantics <after-finish|after-merge|stacked-on>",
+			"             [--file <path>]",
+		},
+		prose: "Reads and writes the campaign store, the work graph of one campaign as campaign.json on the branch of the campaign, ai/campaign-<slug> (docs/campaigns.md). show prints the head, one line per node, and one line per edge. validate checks the schema, the dangling references, and the cycles, and prints one line per finding. view prints the mermaid view of the graph, deterministic, so the committed campaign.mmd of a branch regenerates byte for byte. new writes a fresh campaign file, add-node appends one node, and add-edge appends one edge. The write verbs write the file only, and every write leaves a valid artifact: commit the write on the campaign branch, so a re-plan lands as a push. --file names the campaign file, and the default is campaign.json at the root of the repository of the current directory.",
+		options: []optionDoc{
+			{flag: "--file <path>", text: "Name the campaign file. The default is campaign.json at the root of the repository of the current directory."},
+			{flag: "--issue <n>", text: "new: the number of the campaign issue, the room. add-node: the number of the issue that the node names. One node holds the work of one issue."},
+			{flag: "--id <id>", text: "The id of the node that add-node appends: lowercase letters, digits, and hyphens, unique in the campaign. add-node alone."},
+			{flag: "--plan <plan>", text: "The plan that the legs of the node run under, a plan name of the config tree (issue 996). add-node alone."},
+			{flag: "--role <role>", text: "The role word of the node, for example worker or planner. add-node alone."},
+			{flag: "--budget <name>=<value>", text: "One budget line of the node. Repeat the flag for several lines. add-node alone."},
+			{flag: "--from <id>", text: "The source node of the edge that add-edge appends: the blocker. add-edge alone."},
+			{flag: "--to <id>", text: "The target node of the edge that add-edge appends: the dependent. add-edge alone."},
+			{flag: "--semantics <s>", text: "The semantics of the edge: after-finish means the target runs after the issue of the source closes, after-merge means it runs after the pull request of the source merges, and stacked-on means the branch of the target stacks on the branch of the source. add-edge alone."},
+		},
+		examples: []exampleDoc{
+			{line: "project campaign new audit --issue 1042", comment: "a fresh campaign file"},
+			{line: "project campaign add-node --id store --issue 1043 --plan deep", comment: "one node per issue"},
+			{line: "project campaign add-edge --from store --to gate --semantics after-merge", comment: "gate runs after the merge of store"},
+			{line: "project campaign validate", comment: "inside a checkout of the campaign branch"},
+		},
+	},
+	{
 		name:    "convert",
 		group:   groupWorktrees,
 		summary: "move a plain repo into <repo>/main",
@@ -415,7 +449,7 @@ func printMainHelp(w io.Writer) {
 			width = len(doc.name)
 		}
 	}
-	for _, group := range []string{groupWorktrees, groupAsk, groupThreads, groupWindows} {
+	for _, group := range []string{groupWorktrees, groupAsk, groupThreads, groupCampaigns, groupWindows} {
 		fmt.Fprintln(w, group+":")
 		for i := range commandDocs {
 			doc := &commandDocs[i]
