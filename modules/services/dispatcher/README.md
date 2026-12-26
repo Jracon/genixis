@@ -414,7 +414,10 @@ state of its own, because the git history is the record, and the findings
 
 1. The bound. At most `DISPATCHER_MUTATION_LIMIT` commits of the agent that
    change `campaign.json` land in the window (default 2, the breed bound as
-   the template). The count records the landed commits, not the queued legs.
+   the template, read exactly: the limit-th mutation lands inside the
+   budget, and the mutation past the bound escalates, the acceptance
+   criterion of the issue). The count records the landed commits, not the
+   queued legs.
 2. The promotion door. Each commit of the window that changes `campaign.json`
    cites the forge comment it promotes, with one line in the message: the
    word `Promotes`, the comment id, and the issue. The door binds every agent

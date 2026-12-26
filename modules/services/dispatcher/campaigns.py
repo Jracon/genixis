@@ -600,10 +600,12 @@ def mutation_findings(campaign, window, base) -> list:
     bound, the promotion door, the same-commit view, and the two classes the
     issue rules out. A commit of the window that changed campaign.json is a
     mutation: it must cite the comment it promotes, it must change the view
-    in the same commit, and the count of them must sit under the bound. The
-    class findings read the artifact between the base and the tip, so they
-    see a delta whatever commit carried it (machine decision 46 of the
-    README).
+    in the same commit, and no more than the bound of them may land, the
+    breed template read exactly: the limit-th mutation lands inside the
+    budget, and the mutation past the bound escalates, the acceptance
+    criterion of the issue (machine decision 46 of the README). The class
+    findings read the artifact between the base and the tip, so they see a
+    delta whatever commit carried it.
     """
     findings = []
     mutations = 0
@@ -621,10 +623,10 @@ def mutation_findings(campaign, window, base) -> list:
                 f"the commit {sha[:12]} changed campaign.json and not "
                 f"{CAMPAIGN_VIEW} in the same commit"
             )
-    if mutations >= MUTATION_LIMIT:
+    if mutations > MUTATION_LIMIT:
         findings.append(
             f"the window holds {mutations} commits of the agent that changed "
-            f"campaign.json, at the bound of {MUTATION_LIMIT}"
+            f"campaign.json, past the bound of {MUTATION_LIMIT}"
         )
     findings += class_findings(campaign, base)
     return findings

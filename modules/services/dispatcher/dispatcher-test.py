@@ -8760,10 +8760,43 @@ def planner_route_rows() -> None:
     )
     clear_spool()
 
-    # the mutation bound: two agent mutations above the base commit of a
-    # person park the room in the needs-owner shape
+    # the mutation bound, the breed template read exactly: the limit-th
+    # mutation lands inside the budget, so a window of two mutations starts
+    # the planner leg, and no park comment lands
     planner_scenario(
         [
+            agent_mutation(
+                "a-mut-0002",
+                f"feat(campaign): add the node gamma\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            agent_mutation(
+                "a-mut-0001",
+                f"feat(campaign): add the node delta\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            human_base(json.dumps(PLANNER_JSON)),
+        ]
+    )
+    comments_before = len(park_comments())
+    loop_comment(205, "plan at the bound", delivery="plan-5b")
+    entry = queued_event("plan-5b")
+    check(
+        "a window at the mutation bound still starts the planner leg, the limit-th mutation inside the budget",
+        entry.get("kind") == "planner"
+        and entry.get("branch") == "ai/campaign-demo"
+        and len(park_comments()) == comments_before,
+    )
+    clear_spool()
+
+    # the mutation past the bound parks the room in the needs-owner shape
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-mut-0003",
+                f"feat(campaign): add the node epsilon\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
             agent_mutation(
                 "a-mut-0002",
                 f"feat(campaign): add the node gamma\n\n{PROMOTION}\n",
@@ -8783,11 +8816,11 @@ def planner_route_rows() -> None:
     calls = tea_calls()[calls_before:]
     bodies = park_comments()[comments_before:]
     check(
-        "a window at the mutation bound parks the room with the escalation comment and the needs-owner label",
+        "a window past the mutation bound parks the room with the escalation comment and the needs-owner label",
         "plan-6.json" not in events()
         and len(bodies) == 1
         and "ai/campaign-demo" in bodies[0]
-        and "at the bound of 2" in bodies[0]
+        and "past the bound of 2" in bodies[0]
         and "jracon" in bodies[0]
         and [
             "issues",
@@ -8813,7 +8846,7 @@ def planner_route_rows() -> None:
         "a plain answer on the stopped room re-runs the mutation gate and parks it again",
         "plan-7.json" not in events()
         and len(bodies) == 2
-        and "at the bound of 2" in bodies[1],
+        and "past the bound of 2" in bodies[1],
     )
 
     # a semantics change between the base of a person and the tip escalates,
