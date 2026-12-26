@@ -581,8 +581,12 @@ def handle_label_delivery(
 def handle_pull_delivery(payload: dict, sender: str, delivery: str) -> None:
     """Route one pull request delivery of an ai/ head: the closed action
     releases the legs of the pull request, and the opened and synchronized
-    actions queue the reviewer. The sender names no rule here, and the
-    uniform signature of the dispatch table carries it anyway.
+    actions queue the reviewer. The closed action of a merged pull request
+    also runs the merge edge of the campaign store: the merge re-evaluates
+    the dependents of the issue that the body names and queues each one that
+    holds no other open blocker (issue 1006, stage 2). The sender names no
+    rule here, and the uniform signature of the dispatch table carries it
+    anyway.
     """
     number = as_int(payload.get("number"))
     pull = payload.get("pull_request") or {}
@@ -600,6 +604,12 @@ def handle_pull_delivery(payload: dict, sender: str, delivery: str) -> None:
         # the reset writes the removal only when it holds the label
         # (issue #582)
         wake_reset(number, NEEDS_OWNER_LABEL in pull_labels(number))
+        # a merged pull request is the completion edge of the campaign
+        # (issue 1006, stage 2): the record of the merge closes every
+        # after-merge edge and stacked-on edge of the issue that the body
+        # names, and the walk queues the freed dependents through the
+        # gated path
+        merged_pull(number, head, pull)
         return
     if payload.get("action") not in ("opened", "synchronized"):
         return
@@ -1094,9 +1104,17 @@ def queue_issue_leg(
     (issue #110). The worker leg serves a branch that holds no open pull
     request: the worker prompt tells the leg to open one, and the readiness
     gate runs first, so an issue whose brief answers no class is parked and
-    queues nothing. A windowed start (issue #851) runs no gate: a person
-    watches the session of the leg, so its prompt asks each unanswered class
-    in the session, and the start queues whatever the Readiness lines hold.
+    queues nothing. The campaign gate runs behind the readiness gate, before
+    the worker event is queued (issue 1006, stage 2): a node of the campaign
+    store that holds open blockers parks with one comment that names them,
+    on the webhook path and the poll path alike, and no spawn happens. The
+    campaign gate holds watched starts too, while the readiness gate skips
+    them: a person watches the session of a watched start, but the campaign
+    holds reviewed intent, and the re-plan of the campaign is the cure of a
+    wrong order. A windowed start (issue #851) runs no readiness gate: a
+    person watches the session of the leg, so its prompt asks each
+    unanswered class in the session, and the start queues whatever the
+    Readiness lines hold.
     The nudge leg continues the open pull request of the
     branch, because the forge refuses a second pull request on one branch.
     nudge_cause builds the opening sentence of the nudge prompt from the
@@ -1107,6 +1125,8 @@ def queue_issue_leg(
     linked, head = open_ai_pull_on_branch(branch)
     if linked is None:
         if not windowed and not readiness_gate(number):
+            return False
+        if not campaign_gate(number):
             return False
         return enqueue(
             delivery,
@@ -1378,6 +1398,7 @@ def report_breed_bound(entity: int) -> None:
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
+from campaigns import campaign_gate, merged_pull  # noqa: E402
 from gates import gate_delivery, gate_green  # noqa: E402
 from inflight import (  # noqa: E402
     DEAD_MARK,

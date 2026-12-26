@@ -141,12 +141,25 @@ class PollCursorRequired(TypedDict):
 
 class PollCursor(PollCursorRequired, total=False):
     """The whole of poll-cursor.json: the id cursors, the queued reviews,
-    and the ci map. The ci and prc keys arrived after the first deployment,
-    so a loaded cursor can hold neither until the poll fills both.
+    the ci map, and the open pull requests of the last pass. The ci, prc,
+    and open_prs keys arrived after the first deployment, so a loaded
+    cursor can hold none of them until the poll fills each.
     """
 
     ci: dict[str, PollCiSeen]
+    open_prs: dict[str, str]
     prc: dict[str, int]
+
+
+class MergeRecord(TypedDict, total=False):
+    """One merged pull request of merges.json: the observation that closes
+    every after-merge edge and every stacked-on edge of the issue that the
+    body of the pull request names (issue 1006, stage 2). The pull request
+    number is the key of the record.
+    """
+
+    head: str
+    issue: int
 
 
 class EnvelopeData(TypedDict, total=False):
@@ -215,3 +228,4 @@ BreedgateState = dict[str, BreedgateEntry]
 StopfailState = dict[str, list[StopfailRecord]]
 WakeholdState = list[WakeholdRecord]
 LinkState = dict[str, int | None]
+MergeState = dict[str, MergeRecord]

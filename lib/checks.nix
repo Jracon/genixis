@@ -648,6 +648,7 @@ in
         "${self}/modules/services/dispatcher/dispatcher.py"
         "${self}/modules/services/dispatcher/common.py"
         "${self}/modules/services/dispatcher/events.py"
+        "${self}/modules/services/dispatcher/campaigns.py"
         "${self}/modules/services/dispatcher/gates.py"
         "${self}/modules/services/dispatcher/inflight.py"
         "${self}/modules/services/dispatcher/wake.py"

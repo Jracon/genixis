@@ -57,6 +57,7 @@ let
     cp ${./sessions.py} $out/sessions.py
     cp ${./runtime.py} $out/runtime.py
     cp ${./events.py} $out/events.py
+    cp ${./campaigns.py} $out/campaigns.py
     cp ${./gates.py} $out/gates.py
     cp ${./inflight.py} $out/inflight.py
     cp ${./wake.py} $out/wake.py

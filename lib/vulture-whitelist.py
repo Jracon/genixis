@@ -35,6 +35,7 @@ last
 message
 meta
 nudges
+open_prs
 prc
 prs
 received

@@ -46,6 +46,9 @@ rule that each term serves.
 | needs-owner | the label that marks a thread that a person must act on |
 | plan label | the label of the `plan/` family that names the plan of the legs of one entity |
 | readiness gate | the check of the six Readiness lines before a worker |
+| campaign | one work graph of one effort, one branch of the store that holds it |
+| campaign gate | the blocked check of the work graph before a worker event is queued |
+| merge edge | the re-evaluation walk that a merged pull request starts |
 | windowed | the leg kind whose prompts a person answers in the view |
 | serving trunk | the base branch of a leg, named by the clone config |
 | envelope | the JSON answer of a spawn, with its exit code |
@@ -73,6 +76,7 @@ resolves at call time.
 | `dispatcher.py` | The entry dispatch of the five entry points: `serve` (the receiver), `run` (one spool pass), `poll` (the tea fallback), `prompt` (print the brief of one leg, and start no leg), `release` (free the in-flight entry of one branch, and start no leg). |
 | `common.py` | The shared layer: the state directory and its JSON helpers, the state lock of the process, and the knobs that name the forge, the project, and the tools. |
 | `events.py` | The event rules: the delivery handlers and their dispatch table, the status labels and their diff, the readiness gate, the queue rules of a start, and the breed bound. |
+| `campaigns.py` | The campaign gate: the store reads of the fetched tip, the blocker walk of the three semantics, the park comment of a blocked node, the merge record, and the re-evaluation walk of a merged pull request. |
 | `gates.py` | The red gate: the gate mapping from a delivery to its pull request, and the bound counter of `redgate.json`. |
 | `inflight.py` | The in-flight map: the claim and the release of a branch slot, the liveness and stall rules, the dead-session walk of the windowed entries, the requeue of a stopped reviewer, the stop of the background session, and the link map. |
 | `wake.py` | The wake: the wake command and its bound, the wake hold, the dead-session walk of the parked windowed records, the stop-failure records, and the reset that a human act carries. |
@@ -106,8 +110,9 @@ issue #74 adds the state directory of the first instance to the backup set.
 | `failed/` | Deliveries whose leg failed after every retry. |
 | `inflight.json` | The in-flight map: branch to session name, session id, entity, the windowed mark of its leg, start time, the deliveries that arrived while the branch was blocked and were superseded, and under the sandbox tier the config directory and the template instances of the leg. |
 | `links.json` | The pull request to issue links, read from the closing keyword or the `Refs` keyword of each pull request body. |
+| `merges.json` | The merged pull requests that the loop observed (issue 1006, stage 2): one record per pull request, keyed by its number, naming the linked issue and the head branch. The record is the closed condition of every after-merge edge and every stacked-on edge that the campaign gate reads (The campaign gate and the merge edge). |
 | `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, under the sandbox tier the config directory that holds the transcript, whether the background isolation switch reached the session (issue 823), and the plan the session ran under (issue 996). The record survives the release of the in-flight entry, so a later worker, nudge, or refinement leg of the branch resumes the session (issue #524). |
-| `poll-cursor.json` | The cursor of the poll fallback: the newest comment id of each issue and of each open `ai/` pull request, the pull requests it already queued, and, per pull request, the last CI status with its head commit that it saw. |
+| `poll-cursor.json` | The cursor of the poll fallback: the newest comment id of each issue and of each open `ai/` pull request, the pull requests it already queued, the open `ai/` pull requests of the last pass with their head branches, and, per pull request, the last CI status with its head commit that it saw. |
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
 | `breedgate.json` | The bound of the agent-chained starts (issue 631, stage 2): per entity, how many ruled transitions fired, and whether the dispatcher already told the owner. |
@@ -126,9 +131,9 @@ Each event source reaches the loop through one entry mode, passes its gate, and 
 
 | Event source | Entry mode | Gate | State transitions |
 | --- | --- | --- | --- |
-| The forge webhook | `serve`, the receiver service. The unit runs always, with `WantedBy=default.target` and `Restart=on-failure` (dispatcher.nix). | The signature check, HMAC-SHA256 in constant time (receiver.py, `signature`). The body limit of one MiB, the read deadline of 10 seconds, and the request deadline of 30 seconds (receiver.py, `do_POST`). The repository filter (events.py, `handle_payload`). The event rules (Event rules). | The reply lands before the work, so the forge records the delivery at once and a duplicate delivery skips by name (receiver.py, `do_POST`). `handle_payload` turns the delivery into zero or one event file of `events/` (events.py, `enqueue`). A delivery for a branch with a pending event lands in `processed/` as superseded, and its record names the pending delivery in `superseded_by` (events.py, `enqueue`). The receiver thread then runs one sweep pass itself (receiver.py, `do_POST`). |
+| The forge webhook | `serve`, the receiver service. The unit runs always, with `WantedBy=default.target` and `Restart=on-failure` (dispatcher.nix). | The signature check, HMAC-SHA256 in constant time (receiver.py, `signature`). The body limit of one MiB, the read deadline of 10 seconds, and the request deadline of 30 seconds (receiver.py, `do_POST`). The repository filter (events.py, `handle_payload`). The event rules (Event rules). | The reply lands before the work, so the forge records the delivery at once and a duplicate delivery skips by name (receiver.py, `do_POST`). `handle_payload` turns the delivery into zero or one event file of `events/` (events.py, `enqueue`). A delivery for a branch with a pending event lands in `processed/` as superseded, and its record names the pending delivery in `superseded_by` (events.py, `enqueue`). A gated worker start that a campaign blocks writes no event file, and one park comment names the blockers (campaigns.py, `campaign_gate`). A merged pull request of an `ai/` head runs the merge edge beside the release (campaigns.py, `merged_pull`). The receiver thread then runs one sweep pass itself (receiver.py, `do_POST`). |
 | `dispatcher-sweep.timer` | `run`, the oneshot run service. The timer fires it every minute from boot, with `OnBootSec=2min` and `OnUnitActiveSec=1min` (dispatcher.nix). | The sweep lock, one sweep at a time over all processes (spool.py, `SweepLock`). The pace floor, one spawn attempt per pass and a spacing of 60 seconds between attempts (spool.py, `pace_ok`). The in-flight claim, with the release rules of a dead or stalled entry (inflight.py, `claim_slot`). The stale-base guard (spawning.py, `refresh_clone`) and the trunk check (spawning.py, `verify_trunks`). | One event leaves `events/` per pass. A successful spawn moves the event to `processed/`, writes the in-flight entry, and records the session of the branch (spool.py, `spawned_event_record`). A failed spawn moves the event to `failed/` (spool.py, `process_event`) and comments on the entity (spawning.py, `report_failure`). An event of a busy branch stays queued for a later pass (spool.py, `process_event`). |
-| `dispatcher-poll.timer` | `poll`, the oneshot poll service. The timer fires it every two minutes while the owner keeps it on. The timer carries no `Install` entry, so it stays off until the owner starts it (dispatcher.nix). | The cursor `poll-cursor.json`. The first poll records the baseline and queues nothing, so the fallback replays no history of the repository (fallback.py, `poll`). Each later pass diffs the comments, the label state, and the CI status of each open entity against the cursor (fallback.py, `poll_issues`, `poll_pulls`). | The poll queues the same event files of `events/` through the shared rules (fallback.py, `poll_issues`, `poll_pulls`). A comment of the agent login releases the slots of its entity (inflight.py, `release_entity`). A red CI head of an open pull request queues one bounded nudge (gates.py, `gate_red`). The pass ends with one sweep (fallback.py, `poll`). |
+| `dispatcher-poll.timer` | `poll`, the oneshot poll service. The timer fires it every two minutes while the owner keeps it on. The timer carries no `Install` entry, so it stays off until the owner starts it (dispatcher.nix). | The cursor `poll-cursor.json`. The first poll records the baseline and queues nothing, so the fallback replays no history of the repository (fallback.py, `poll`). Each later pass diffs the comments, the label state, and the CI status of each open entity against the cursor (fallback.py, `poll_issues`, `poll_pulls`). | The poll queues the same event files of `events/` through the shared rules (fallback.py, `poll_issues`, `poll_pulls`). A comment of the agent login releases the slots of its entity (inflight.py, `release_entity`). A red CI head of an open pull request queues one bounded nudge (gates.py, `gate_red`). An open pull request that the last pass held and the listing lost gets one detail read, and a merged one records its merge and runs the merge edge (issue 1006, fallback.py, `poll_pulls`). The pass ends with one sweep (fallback.py, `poll`). |
 | A manual run | The owner at a terminal. `prompt` prints one brief and starts no leg. `release` frees one in-flight entry at once. A hand `project spawn` starts a leg outside the queue (The owner can run every step by hand). | None. The owner types each step. The readiness gate runs inside the looped path alone (events.py, `queue_issue_leg`). | `prompt` writes no state of the loop and comments on nothing. With `--file`, it writes the brief under `.scratch/` (spawning.py, `print_prompt`). `release` removes the in-flight entry, stops the session of the leg, and wakes nothing (fallback.py, `release_branch`). A queued event of the branch runs on the next sweep pass. |
 
 ### The receiver path
@@ -216,7 +221,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
 | `issue_comment` | The sender is the agent login `claude-bot`. | The in-flight entries of the entity are released: the session of a plain entry stops, and a windowed entry keeps its session, because the windowed route rules the interim comments of its leg (issue #897, see The windowed route of allowlist work). A comment that releases an entry may begin with `/wake` (see The wake rule and its bound); every other agent comment starts nothing. A comment that frees a reviewer entry beside a plain entry of the same entity and holds no verdict word requeues the reviewer event, so the stopped reviewer runs again and its verdict still lands (issue 662, see Dispatcher rules 2). The blocked report of the reviewer itself beside a plain entry takes the same requeue: the strand runs one accepted duplicate (issue 880, see Dispatcher rules 2). A comment that begins with the research mark frees the research entries of the entity alone and starts the adversarial review of a freed research entry inside the breed bound (issue 631, stage 2, see The chained starts and their bound). The stall report of a stalled leg releases nothing (issue #665): it names the block of the predecessor, and the same pass spawns the replacement leg of the entity. A stop-failure report releases nothing either (issue #696): it names a session that a release could not stop, and the successor leg of that session may hold the slot when the delivery arrives. A dead report releases nothing either (issue 831): it names a windowed leg that the dispatcher released, and a release on the report would stop the successor leg of the entity together with its session. This is the self-trigger rule, narrowed by issue #525 and extended by the ruled list of stage 2. |
 | `issue_comment` | The issue is closed, and the sender is a person. | A comment whose first word is `/loop` or `/watch` posts one dispatcher comment on the entity that names the closed state as the cause, the feedback shape of the no-target wake (issue 1002, see The wake rule and its bound). No leg starts, because a closed pull request names no live branch and the loop does not continue merged work there. A plain comment posts no comment and starts nothing. |
-| `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
+| `issue_comment` | An open issue, and a comment of a person whose first word is `/loop` or `/watch`. The prose of the answer may sit on the same line, on later lines, or nowhere. The command `/watch` starts the windowed variant (see The windowed route of allowlist work). The branch of the issue holds no open pull request. The readiness gate passes, and the watched start runs no gate (issue #851). | Worker leg on `ai/issue-N`. A class that the gate finds unanswered parks the issue, and no leg starts. The campaign gate runs behind the readiness gate (issue 1006, see The campaign gate and the merge edge): a node of the campaign store that holds open blockers parks with one comment that names its blockers, on the plain start and the watched start alike, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. |
 | `issue_comment` | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. |
 | `issue_comment` | An open issue that holds the `needs-owner` label, and a plain comment of a person: the loop stopped the thread, and the prose continues it (issue #525). | Worker leg, or nudge leg by the branch state, through the same branch-state rule as a command comment. The same comment resets the wake bound and removes the label. |
 | `issue_comment` | An open issue that holds the ask status, and a plain comment of a person: the prose is the answer that the ask status names (issue 631, machine decision 36). | Refinement continuation leg on `ai/issue-N`, with a cause that names the answers of the thread. An issue that holds both the `needs-owner` mark and a status routes through the row above. |
@@ -227,7 +232,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | any | The same, and the sender is the agent login. | Ignored, with one ruled exception (issue 631, stage 2): the diff shows the ask status gone and no new edge, the clear that the refinement continuation writes when its report names the brief final, and the ruled chain starts inside the breed bound (see The chained starts and their bound). The label state is recorded for the diff either way. |
 | any | A label action of the issues shape on a closed issue, any other action or shape, or a diff that yields no new status edge, a plan label change for example (see The plan labels). | Ignored. |
 | `pull_request` | `opened` or `synchronized`, head branch starts with `ai/`. | Reviewer leg on `ai/review-N`. |
-| `pull_request` | `closed`, head branch starts with `ai/`. | The in-flight entries of both legs of the pull request are released. The red-gate bound of the pull request ends, and the wake bounds of every pair that names it reset. The `needs-owner` mark comes off the pull request when it holds one, through one label read (issue #582). No spawn. |
+| `pull_request` | `closed`, head branch starts with `ai/`. | The in-flight entries of both legs of the pull request are released. The red-gate bound of the pull request ends, and the wake bounds of every pair that names it reset. The `needs-owner` mark comes off the pull request when it holds one, through one label read (issue #582). A merged pull request records its merge and runs the merge edge: the walk re-evaluates the dependents of the issue that its body names and queues each one that holds no other open blocker, through the gated path (issue 1006, campaigns.py, `merged_pull`). No spawn of this rule itself. |
 | `pull_request` | Any other action or head branch. | Ignored. |
 | `status` | The state is `failure` and the commit is the head of an open `ai/` pull request. | One nudge leg on that pull request, under the red-gate bound below. |
 | `status` | The state is `success` on the same head. | The red-gate bound of that pull request ends. No spawn. |
@@ -286,6 +291,98 @@ the park is a comment, the answers are the body of the issue, and no second reco
 the answers exists. The ask status records no answer; it names the wait, like the
 `needs-owner` label names a stopped thread. Campaign A of issue #350 reads
 the not-applicable lines for abuse.
+
+## The campaign gate and the merge edge
+
+The campaign store gives the work graph of a multi-issue effort one reviewed artifact
+(issue 1006, stage 1): one campaign is one branch, `ai/campaign-<slug>`, that holds
+`campaign.json` at its root, with nodes that name issues and edges that carry one of
+three semantics (docs/campaigns.md). Stage 2 wires the loop to the store on two
+surfaces: the campaign gate parks a blocked node before its worker event is queued,
+and the merge edge drains the dependents of a merged pull request.
+
+The gate runs inside `queue_issue_leg`, behind the readiness gate and before the
+worker event is queued, so the webhook path and the poll path share it like they
+share the readiness gate. A watched start runs it too: the watched start skips the
+readiness gate because a person answers its classes, but the campaign holds
+reviewed intent, no answer of a person closes a blocker, and the cure of a wrong
+order is the re-plan of the campaign, a push on the campaign branch. The gate
+fetches the project clone once, lists the campaign branches of the fetched tip, and
+reads `campaign.json` of each through plain git in `main/` of the clone
+(campaigns.py, `campaign_store`). The fetch is one attempt with no retries,
+because the sweep fetches only when a spawn attempt runs, so the clone of an idle
+loop names a tip that no spawn verified for hours, and a re-plan that landed in
+that window would park or free a node on stale data. An issue that no campaign
+names passes the gate with no forge read. An issue whose node holds open blockers
+parks with one comment that names each blocker with its semantics and its open
+condition, and no event is queued (campaigns.py, `park_blocked`). No label write
+sits beside the comment: the ask status names a wait for a human answer, and no
+answer of a person closes a blocker, so the board carries no wait that an answer
+could not end.
+
+The blocker condition of each semantics (campaigns.py, `node_blockers`):
+
+1. `after-finish` holds while the issue of the source is open. The walk reads the
+   state of the source issue with tea, one read per source, cached in one walk. A
+   stage pull request of the source keeps the source issue open, so an
+   after-finish edge of it stays blocked until the issue itself closes, whatever
+   merges landed.
+2. `after-merge` holds while the loop observed no merge of a pull request that
+   names the source issue. The listing of the forge carries no merged filter and
+   no merged field (the read of the verb table of tea), so the observation of the
+   loop is the one exact source: `merges.json` records each merged pull request
+   that a delivery or a poll pass observed, and the record closes the edge (the
+   merge record). A merge that the loop never observed closes no edge, and the
+   re-plan of the campaign is the cure, because the observation of a past merge is
+   state that no read of the forge reconstructs.
+3. `stacked-on` carries the branch topology that the spawn of this loop serves no
+   way, because issue 1006 rules the stack mechanics out of scope. The gate reads
+   the edge with the merge condition, the conservative order that never violates
+   the intent of the artifact: a target that stacks on an unmerged source would
+   build on a trunk that holds no work of the source, so the target waits for the
+   merge. The stack mechanics of a later ruling reopen it (machine decision 45).
+
+A read that fails fails open, the standing rule of every read of the receiver: the
+gate answers start, the leg runs, and the next trigger runs the gate again. The
+poll edge fails closed where the receiver fails open, because the merge edge
+queues a start that no person asked for: a dependent whose read fails stays
+parked, and the next merge or the next trigger re-evaluates it.
+
+The merge edge fires on the closed delivery of a merged pull request with an
+`ai/` head (campaigns.py, `merged_pull`). The payload carries the merged flag of
+the forge family and the body that names the linked issue, so the record and the
+walk cost no tea call. The record of the merge lands first, then the walk reads
+the store, takes the node that the linked issue names, and walks each edge that
+leaves the node (campaigns.py, `merge_edge`):
+
+1. A dependent whose issue is closed names finished work, and the loop starts no
+   leg on a closed entity, so the walk skips it.
+2. A dependent whose branch holds an open pull request runs its work already, so
+   the walk skips it too.
+3. A dependent that holds another open blocker stays parked and gets no comment:
+   no start asked for it, and the next blocker close re-evaluates it.
+4. A dependent that holds no other open blocker queues through `queue_issue_leg`,
+   the gated path of a human comment, so the readiness gate and the campaign gate
+   run again on its issue and the standing spool, pace, and in-flight rules carry
+   the spawn. The merge record of the walk is the closed condition that the gate
+   reads back, so the second walk of the queue path agrees with the first.
+
+The poll fallback owns the same edge when the receiver is off (fallback.py,
+`poll_pulls`): the `open_prs` map of the cursor names the open pull requests of
+the last pass, an entry that the listing lost gets one detail read, and the detail
+names the merged flag (`hasMerged`, the read of the live forge) and the body that
+names the linked issue. A merged pull request records its merge and runs the same
+walk. A closed-unmerged pull request records nothing, because the work of the
+blocker did not land. A detail read that fails keeps its entry, so the next pass
+tries it again. The first pass over a cursor that predates the map records the
+baseline again, the same rule as every widened surface of the poll.
+
+The first node of a campaign holds no incoming edge, so no merge edge frees it: a
+person starts it through the standing surfaces, a loop command or the ready
+status, and stage 5 of the issue adds the push row that a campaign-branch push
+fires. The wake bound, the breed bound, and every other bound read no event that
+the merge edge queues, because each of its starts traces to the human act that
+merged the pull request.
 
 ## The status labels and the refinement role
 
@@ -2552,3 +2649,46 @@ The phase text leaves these open. The brief of the pull request repeats them.
     key of the clone beside `project.trunks`, because it names no entity and
     the trunk precedent deferred the entity-level override to a shown need
     (machine decision 30), the need this decision answers.
+45. The campaign gate of stage 2 of issue 1006 sits inside the queue path of a
+    worker event, behind the readiness gate, so the webhook path and the poll
+    path share one gate and a blocked node parks before any spawn. The gate
+    fetches the clone once before each store read, one attempt with no
+    retries: the fetch of the sweep runs only when a spawn attempt runs, so
+    a queue-time read without its own fetch would join live forge state with
+    a tip that no spawn verified for hours, and a re-plan that landed in
+    that window would park or free a node on stale data with no event that
+    cures it. The lost alternative: reading the fetched refs with no fetch
+    of the gate, because a parked node with a stale artifact re-parks on
+    every re-trigger, and the park comment is the only feedback of the gate.
+    The closed condition of an after-merge edge and of a stacked-on edge is
+    the merge record of `merges.json`, the observation of the loop: the
+    listing of the forge carries no merged filter and no merged field, the
+    read of the verb table of tea, and a per-pull detail read would cost one
+    tea call per closed pull request with no bound. The consequence is on
+    the record: a merge that the loop never observed, a merge that predates
+    the campaign or the state directory, closes no edge, the gate parks the
+    dependent with the blocker named, and the re-plan is the cure, because
+    no read of the forge reconstructs the observation. The stacked-on edge
+    reads the merge condition as its stand-in order, because the spawn of
+    this loop starts every branch at the serving trunk and the stack
+    mechanics that `projectBase` would carry are out of scope of the issue:
+    a target that starts at a PR-open source would build on a trunk that
+    holds no work of the source, and a target that starts ungated violates
+    the topology intent of the artifact in silence. The reopen is the stack
+    mechanics of a later ruling, the exclusion that the issue names. The
+    blocked park writes no label: the ask status names a wait for a human
+    answer, and no answer of a person closes a blocker, so the label would
+    route a plain answer into the refinement continuation of a wait that no
+    answer ends. The lost alternative: the ask status beside the park
+    comment, the shape of the readiness park. The merge edge queues its
+    freed dependents through the queue path of a human comment, so the
+    gates of that path run again on each freed issue, and the merge record
+    of the walk is the condition that the second walk reads. The lost
+    alternative: a direct enqueue that skips the gates, because the standing
+    gates of the drain are the acceptance criterion of the stage. The poll
+    half of the merge edge rides the `open_prs` map of the cursor, and a
+    cursor that predates the map takes the standing re-baseline of a widened
+    surface, the rule of the prc map. The lost alternative: the webhook path
+    alone, because a merge that lands while the receiver is off delivers
+    once and never again, so the fallback would drain no campaign and the
+    dependent would wait for a person with no visible cause.
