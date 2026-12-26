@@ -18,7 +18,7 @@ One campaign is one branch, ai/campaign-<slug>, that holds campaign.json and its
 
 ## Options that lost
 
-The threads tree of the default branch, because routing data would ride every checkout and every re-plan would ride a pull request to the default branch, so the loop and the record tree block each other. The body of a tracking issue, because a body task list carries no edges, no semantics, and no reviewable re-plan. The native dependencies of the forge alone, because they carry one semantics, no campaign scope, and no versioned review of a graph edit (issue 1006, Alternatives 1, 3, and 4).
+The threads tree of the default branch, because routing data would ride every checkout and every re-plan would ride a pull request to the default branch, so the loop and the record tree block each other. The body of a tracking issue, because a body task list carries no edges, no semantics, and no reviewable re-plan. The native dependencies of the forge alone, because they carry one semantics, no campaign scope, and no versioned review of a graph edit (issue 1006, Alternatives 1 and 4; no numbered alternative of that issue names the threads tree).
 
 ## Consequences
 
