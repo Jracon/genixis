@@ -90,6 +90,83 @@ in
         staticcheck ./...
       '';
 
+  # the campaign store gate (issue 1006): the artifact of a campaign lives on
+  # a campaign branch as campaign.json beside its generated mermaid view
+  # campaign.mmd, and the row runs on whatever branch runs the gate. A
+  # campaign branch fails on a finding of the store verbs or on a view that
+  # disagrees with the data. The default branch holds no campaign file, so
+  # the row runs the same code over a fixture pair that it ships, and the
+  # row keeps its teeth on every branch. The built project binary answers
+  # the validation and the view, so the row gates the shipped verbs, not a
+  # second implementation. The teeth fixtures follow the drift pattern of
+  # the format rows: a cycle fixture must fail the validate verb, and a view
+  # fixture with one changed label must fail the comparison
+  campaign =
+    let
+      project = self.checks.${pkgs.stdenv.hostPlatform.system}.project;
+    in
+    check "campaign"
+      [
+        project
+        pkgs.coreutils
+        pkgs.diffutils
+        pkgs.gnused
+      ]
+      ''
+        set -eu
+        mkdir -p "$TMPDIR/camp"
+        cat >"$TMPDIR/camp/campaign.json" <<'JSON'
+        {
+          "slug": "fixture",
+          "issue": 12,
+          "nodes": [
+            {"id": "store", "issue": 13},
+            {"id": "gate", "issue": 14, "plan": "deep", "role": "planner", "budgets": {"rounds": "3"}}
+          ],
+          "edges": [
+            {"from": "store", "to": "gate", "semantics": "after-merge"}
+          ]
+        }
+        JSON
+        project campaign validate --file "$TMPDIR/camp/campaign.json" >/dev/null
+        project campaign view --file "$TMPDIR/camp/campaign.json" >"$TMPDIR/camp/campaign.mmd"
+
+        # a cycle must fail the validate verb
+        sed -e 's/"from": "store"/"from": "gate"/' "$TMPDIR/camp/campaign.json" >"$TMPDIR/cycle.json"
+        if project campaign validate --file "$TMPDIR/cycle.json" >/dev/null 2>&1; then
+          echo "FAIL self-test: the validate verb passed a cycle" >&2
+          exit 1
+        fi
+
+        # a dangling edge must fail the validate verb
+        sed -e 's/"to": "gate"/"to": "ghost"/' "$TMPDIR/camp/campaign.json" >"$TMPDIR/dangle.json"
+        if project campaign validate --file "$TMPDIR/dangle.json" >/dev/null 2>&1; then
+          echo "FAIL self-test: the validate verb passed a dangling edge" >&2
+          exit 1
+        fi
+
+        # a view that drifted from the data must fail the comparison: one
+        # label changed by one byte
+        sed -e 's/#14/#15/' "$TMPDIR/camp/campaign.mmd" >"$TMPDIR/drift.mmd"
+        if project campaign view --file "$TMPDIR/camp/campaign.json" | cmp -s - "$TMPDIR/drift.mmd"; then
+          echo "FAIL self-test: the view comparison passed a drifted view" >&2
+          exit 1
+        fi
+
+        # the gate of the tree: a campaign file at the root of the source,
+        # when one exists, validates, and its committed view regenerates
+        # byte for byte
+        if test -f ${self}/campaign.json; then
+          project campaign validate --file ${self}/campaign.json >/dev/null
+          if test -f ${self}/campaign.mmd; then
+            if ! project campaign view --file ${self}/campaign.json | cmp -s - ${self}/campaign.mmd; then
+              echo "FAIL the committed campaign.mmd disagrees with campaign.json" >&2
+              exit 1
+            fi
+          fi
+        fi
+      '';
+
   # the rule set stays pinned, because the default set of a new ruff
   # release carries opinion rules, and a rule upgrade must not redden
   # the gate on its own. The pydocstyle group D gates the docstrings of

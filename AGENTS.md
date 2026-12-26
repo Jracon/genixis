@@ -99,6 +99,7 @@ One file holds one topic, and each criterion lives with the concept that it gove
 - `docs/cli.md` — the shell, the editor, the plain-word commands, and the tmux server of Darwin.
 - `docs/project.md` — the project binary and the ide window.
 - `docs/threads.md` — the thread store: the format of a thread and the commands of the store.
+- `docs/campaigns.md` — the campaign store: the artifact of a campaign branch, the commands of the store, and the Store Law.
 - `docs/agent-context.md` — the settings layers, the plans, the answers of the forge hook, and the command inventory.
 - `docs/containers.md` — the container groups, the services, and the reverse proxy.
 - `docs/services.md` — the dispatcher loop, the tailnet, the sync, the naming chain of the forge, and the spawn-storm resilience layers.

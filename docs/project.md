@@ -24,17 +24,19 @@ The nouns of the tool, one line each:
 16. Plan: the named file under `~/.config/project/plans` that a session starts under. It holds an environment object and one token file of two forms: a token file that becomes the `apiKeyHelper` of the settings bytes, or an OAuth token file that the session-start path reads and exports into the environment of the claude call (issue 995).
 17. Identity: the git identity that a leg commits and pushes under: `agent` by default, `owner`, or a profile of `main/.claude/settings.local.json`.
 18. Include lists: the optional files that name the untracked files of `main/` that a new worktree needs. `main/.worktreeinclude` is shared by every clone, and `<project dir>/.projectinclude` serves one machine.
+19. Campaign: the work graph of one multi-issue effort as campaign.json on the branch `ai/campaign-<slug>`, with its generated mermaid view beside it (docs/campaigns.md).
 
 ## Project Directory and Command Groups
 
 One project binary owns the git workflow. No state lives inside a clone, and no path is hardcoded. No second workflow tool is added while this binary answers.
 
-Commands sit in four groups (modules/programs/cli/project/help.go):
+Commands sit in five groups (modules/programs/cli/project/help.go):
 
 1. Worktrees and sessions: `open`, `add`, `spawn`, `list`, `review`, `board`, `close`, `discard`, `clean`, `convert`.
 2. Ask and tell: `ask`, `lmk`, `btw`.
 3. Threads: `threads` with `list`, `show`, `new`, and `add`.
-4. Ide windows: `ide` with `pop`, `close`, `reload`, and `follow`, `ide-layout`, `ide-open`, `ide-edit`, `ide-tab`, `ide-view`, `wezterm-attach`.
+4. Campaigns: `campaign` with `show`, `validate`, `view`, `new`, `add-node`, and `add-edge`.
+5. Ide windows: `ide` with `pop`, `close`, `reload`, and `follow`, `ide-layout`, `ide-open`, `ide-edit`, `ide-tab`, `ide-view`, `wezterm-attach`.
 
 ## Structure View of the Tool
 
@@ -46,7 +48,7 @@ The process starts in `main`, which passes the arguments to `run` (main.go, main
 
 One switch of `run` routes every command word and returns one exit code (main.go, run). The help paths print from one table (help.go, commandDocs), and `project help <command>` finds its screen through `findDoc` (help.go).
 
-The commands of the four groups above land in one `cmd` file per command family. The session commands parse, validate, run, and report in that order (cmd_session.go, cmdSession). The machine-facing subcommands `add`, `spawn --headless`, and `list` print one JSON envelope on stdout (helpers.go, emitEnvelope; cmd_list.go, emitList). Every subcommand exits from the one exit-code table (internal/spec/spec.go).
+The commands of the five groups above land in one `cmd` file per command family. The session commands parse, validate, run, and report in that order (cmd_session.go, cmdSession). The machine-facing subcommands `add`, `spawn --headless`, and `list` print one JSON envelope on stdout (helpers.go, emitEnvelope; cmd_list.go, emitList). Every subcommand exits from the one exit-code table (internal/spec/spec.go). The campaign verbs ride one JSON file of the working tree and no forge call (cmd_campaign.go, cmdCampaign).
 
 A session start runs one fixed order (session_run.go, runSession):
 
@@ -120,6 +122,12 @@ The settings bytes are a frozen consumer contract. `settings.Build` renders them
 
 1. `threads` reads and writes the thread store of the repository, and docs/threads.md holds the format, the commands, and the Store Law.
 2. The write verbs write files only. The caller commits the write, so a write lands through a pull request and the tool runs no step of the loop.
+
+## Campaign Store
+
+1. `campaign` reads and writes the campaign store, the work graph of one campaign as campaign.json on the branch of the campaign, and docs/campaigns.md holds the format, the commands, and the Store Law.
+2. The write verbs write the file only, and every write leaves a valid artifact: a refused write changes no file. The caller commits the write on the campaign branch, so a re-plan lands as a push and the history of the branch is the audit log.
+3. The view verb prints the deterministic mermaid view of the graph, and the flake check compares the committed view of a campaign branch with the data (lib/checks.nix).
 
 ## Ide Window
 
