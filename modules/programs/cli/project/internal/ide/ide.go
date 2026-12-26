@@ -75,7 +75,7 @@ func atLeast(v, low int) int {
 
 // specials are the characters that make fish quote a word (brackets and
 // braces included: a word of brackets alone still quotes).
-const specials = " \\$*&;()<>~%'\"[]{}"
+const specials = " \\$*&;()<>~%|'\"[]{}"
 
 // FishEscape reproduces fish's `string escape --` (verified against fish
 // 4.9): an empty word comes back as two single quotes. A word that needs no

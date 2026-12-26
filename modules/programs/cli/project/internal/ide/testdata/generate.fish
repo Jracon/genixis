@@ -57,6 +57,8 @@ set cases \
     (printf 'a\nb' | string collect) \
     (printf 'a b\nc' | string collect) \
     (printf 'a\'b\nb' | string collect) \
+    (printf 'a|b\nc' | string collect) \
+    (printf '| a | b |\n|---|---|\n| 1 | 2 |' | string collect) \
     (printf 'a\rb' | string collect) \
     (printf 'a\x01b c' | string collect) \
     (printf 'a\x07b' | string collect) \
