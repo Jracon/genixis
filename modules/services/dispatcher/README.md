@@ -408,7 +408,13 @@ owner.
 The mutation gate runs before the planner event is queued, on the webhook path
 and the poll path alike, and it holds watched starts too. The gate reads the
 audit log of the campaign branch from the fetched tip: the window between the
-tip and the newest commit of a person, the unattended span. The gate holds no
+tip and the newest commit of a person on the first-parent chain of the branch,
+the unattended span. The first-parent bound keeps the walk on the branch,
+because the planner prompt orders a catch-up merge of the serving trunk before
+every push, and a walk that crossed the second parent of such a merge would
+cut its window at a commit of the trunk, where no campaign file lives, so the
+bound would measure the span between the merges of the agent and the class
+findings would read every delta as an addition. The gate holds no
 state of its own, because the git history is the record, and the findings
 (campaigns.py, `mutation_findings`):
 

@@ -495,16 +495,32 @@ def mutation_window(ref: str):
     commit of a person, as a (window, base) pair: the window holds one
     (sha, message, files) triple per commit, and base names the commit of
     a person that bounds it, or None when the read failed. The walk reads
-    the log from the fetched tip and stops at the first author that is not
-    the agent login, so the window is the unattended span of the branch,
-    the audit log itself, and a read that names no commit of a person within
-    its bound walks the whole answer, so a branch that the agent built alone
-    reports every commit and the findings judge it (machine decision 46 of
-    the README).
+    the first-parent chain of the branch from the fetched tip and stops at
+    the first author that is not the agent login, so the window is the
+    unattended span of the branch, the audit log itself. The first-parent
+    bound keeps the walk on the branch: a catch-up merge of the agent, which
+    the planner prompt orders before every push, would else cross its second
+    parent into the history of the serving trunk, cut the window at a commit
+    of the trunk, and leave the base on a commit that holds no campaign file,
+    so the bound would measure the span between the merges of the agent and
+    the class findings would read every delta as an addition. The merge
+    commit itself rides the chain as a commit of the agent that diff-tree
+    names no file for, so it counts as no mutation and the class findings
+    still see whatever it resolved. A read that names no commit of a person
+    within its bound walks the whole answer, so a branch that the agent
+    built alone reports every commit and the findings judge it (machine
+    decision 46 of the README).
     """
     try:
         result = subprocess.run(
-            [GIT, "log", "--format=%H%x1f%ae", "--max-count=256", ref],
+            [
+                GIT,
+                "log",
+                "--first-parent",
+                "--format=%H%x1f%ae",
+                "--max-count=256",
+                ref,
+            ],
             cwd=main_clone(),
             capture_output=True,
             text=True,

@@ -8848,6 +8848,80 @@ def planner_route_rows() -> None:
         and len(bodies) == 2
         and "past the bound of 2" in bodies[1],
     )
+    clear_spool()
+
+    # the walk stays on the first-parent chain of the branch: the catch-up
+    # merge of the agent sits in the window as a commit that names no file,
+    # the walk crosses it, and the base commit of a person below it bounds
+    # the window, so a trunk that moved between campaign runs cuts nothing
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-merge-0001",
+                "chore: merge origin/main into ai/campaign-demo\n",
+                [],
+            ),
+            agent_mutation(
+                "a-mut-0001",
+                f"feat(campaign): add the node delta\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            human_base(json.dumps(PLANNER_JSON)),
+        ]
+    )
+    comments_before = len(park_comments())
+    git_before = len(git_calls())
+    loop_comment(205, "plan across the merge", delivery="plan-7b")
+    git_window = git_calls()[git_before:]
+    entry = queued_event("plan-7b")
+    check(
+        "the walk of a window that holds a catch-up merge reads the first-parent chain and starts the planner leg",
+        entry.get("kind") == "planner"
+        and any(call[:1] == ["log"] and "--first-parent" in call for call in git_window)
+        and len(park_comments()) == comments_before,
+    )
+    clear_spool()
+
+    # the class findings survive the merge: the base commit of a person below
+    # the merge holds the campaign file, so a semantics change between it and
+    # the tip escalates through the landed merge
+    planner_scenario(
+        [
+            agent_mutation(
+                "a-merge-0001",
+                "chore: merge origin/main into ai/campaign-demo\n",
+                [],
+            ),
+            agent_mutation(
+                "a-mut-0001",
+                f"feat(campaign): add the node delta\n\n{PROMOTION}\n",
+                ["campaign.json", "campaign.mmd"],
+            ),
+            human_base(
+                json.dumps(
+                    {
+                        **PLANNER_JSON,
+                        "edges": [
+                            {
+                                "from": "alpha",
+                                "to": "beta",
+                                "semantics": "after-merge",
+                            }
+                        ],
+                    }
+                )
+            ),
+        ]
+    )
+    comments_before = len(park_comments())
+    loop_comment(205, "plan the merged graph", delivery="plan-7c")
+    body = park_comments()[comments_before:][-1]
+    check(
+        "a semantics change below a catch-up merge still parks the room",
+        "plan-7c.json" not in events()
+        and "changed its semantics from after-merge to after-finish" in body,
+    )
+    clear_spool()
 
     # a semantics change between the base of a person and the tip escalates,
     # and the message names the edge and the two semantics words
