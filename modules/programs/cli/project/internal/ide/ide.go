@@ -158,6 +158,43 @@ func escapedControl(r rune) bool {
 	return r < 0x1a || r == 0x1b || r == 0x7f
 }
 
+// ClaudeInputs names the two files that carry the text inputs of a claude
+// command line, so that the start script holds no byte of either (issue 1026).
+// An empty name means that the input stays in the argument list.
+type ClaudeInputs struct {
+	// Settings is the file that holds the --settings JSON.
+	Settings string
+	// Prompt is the file that holds the positional prompt.
+	Prompt string
+}
+
+// ClaudeInputFiles derives the input file names of a start script from its
+// path: they sit beside the script. The names last for the life of the
+// window: each start of the window replaces the files of an earlier start.
+func ClaudeInputFiles(start string) ClaudeInputs {
+	base := strings.TrimSuffix(start, ".fish")
+	return ClaudeInputs{Settings: base + "-settings.json", Prompt: base + "-prompt.txt"}
+}
+
+// SplitClaudeArgs reads the --settings value and the positional prompt out of
+// the claude arguments. The prompt is the argument after the first --, the
+// way spawnWindowed appends it. A value that is absent answers false.
+func SplitClaudeArgs(args []string) (settings string, hasSettings bool, prompt string, hasPrompt bool) {
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--":
+			if i+1 < len(args) {
+				return settings, hasSettings, args[i+1], true
+			}
+			return settings, hasSettings, "", false
+		case args[i] == "--settings" && i+1 < len(args):
+			settings, hasSettings = args[i+1], true
+			i++
+		}
+	}
+	return settings, hasSettings, "", false
+}
+
 // ClaudeStartScript is the script that starts claude in the agent pane of an
 // ide window: one line that removes the script itself, then the claude
 // command line with each argument fish-escaped. Typed-ahead input waits in
@@ -168,17 +205,47 @@ func escapedControl(r rune) bool {
 // of the pane reads the token file itself and exports CLAUDE_CODE_OAUTH_TOKEN,
 // so the token rides the environment of the claude process alone and the
 // script holds the path only (issue 995).
-func ClaudeStartScript(start string, args []string, oauthTokenFile string) []byte {
-	parts := make([]string, 0, len(args)+1)
+//
+// A named input file keeps its text out of the script (issue 1026). The
+// settings JSON then rides --settings as a path, and a line after the claude
+// command removes the file, whatever the exit status of claude. The prompt
+// is read by one line before the claude command: string collect -N reads the
+// file into one argument with every newline kept, which neither the fish
+// grammar nor a command substitution that trims would give. The next line
+// removes the prompt file, and the claude line ends with the variable after
+// the -- that the prompt followed.
+func ClaudeStartScript(start string, args []string, oauthTokenFile string, files ClaudeInputs) []byte {
+	parts := make([]string, 0, len(args)+2)
 	parts = append(parts, "claude")
-	for _, arg := range args {
+	afterDashes := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" && !afterDashes && files.Prompt != "" {
+			parts = append(parts, "--", "$claude_prompt")
+			break
+		}
 		parts = append(parts, FishEscape(arg))
+		if arg == "--" {
+			afterDashes = true
+		}
+		if arg == "--settings" && !afterDashes && files.Settings != "" && i+1 < len(args) {
+			i++
+			parts = append(parts, FishEscape(files.Settings))
+		}
 	}
 	script := "command rm -f " + FishEscape(start) + "\n"
 	if oauthTokenFile != "" {
 		script += "set -x CLAUDE_CODE_OAUTH_TOKEN (cat " + FishEscape(oauthTokenFile) + ")\n"
 	}
-	return []byte(script + strings.Join(parts, " ") + "\n")
+	if files.Prompt != "" {
+		script += "set -l claude_prompt (string collect -N < " + FishEscape(files.Prompt) + ")\n"
+		script += "command rm -f " + FishEscape(files.Prompt) + "\n"
+	}
+	script += strings.Join(parts, " ") + "\n"
+	if files.Settings != "" {
+		script += "command rm -f " + FishEscape(files.Settings) + "\n"
+	}
+	return []byte(script)
 }
 
 // ClaudePaneSource is the line that the pane sources the start script with.
