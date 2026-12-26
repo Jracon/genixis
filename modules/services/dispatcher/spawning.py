@@ -465,8 +465,8 @@ def spawn_plan(kind: str, payload: dict) -> tuple[str, str]:
 def entity_payload(kind: str, entity: int, issue) -> dict:
     """Fetch the entity of a leg at spawn time, after the fetch of the clone
     and before the spawn command (issue #311). A worker, refinement,
-    research, or research-review leg reads its issue with its comments. A
-    nudge or reviewer leg reads the
+    research, research-review, or planner leg reads its issue with its
+    comments. A nudge or reviewer leg reads the
     pull request, its
     comments, its review comments, and the linked issue with its comments
     when the number resolves: the event carries it, or the closing keyword
@@ -478,8 +478,9 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
     answer carries no reads, and the prompt names the cut instead. The
     answer also carries the label names of the entity that rules the plan
     of the spawn (issue 996): the issue that a worker, refinement,
-    research, research-review, or nudge leg works, and the pull request
-    that a reviewer leg reads, because the reads the payload already makes
+    research, research-review, planner, or nudge leg works, and the pull
+    request that a reviewer leg reads, because the reads the payload
+    already makes
     carry the labels and the plan read adds no tea call. A fetch that
     failed answers no label list, and the plan knob of the role serves.
     """
