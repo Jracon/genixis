@@ -202,6 +202,16 @@ let
         "Bash(git switch -C*)"
         "Bash(git switch -f*)"
         "Bash(project discard*)"
+        # the hook denies the comment delete, and a crashed or timed-out hook gives no
+        # answer, so the permission rules decide. A project allow that covers one alias
+        # then runs the delete. These rules back the hook deny, one rule per form, so the
+        # deny stays in force under no answer (issue 1015, Trust criterion 13e)
+        "Bash(tea c delete*)"
+        "Bash(tea c rm*)"
+        "Bash(tea comment delete*)"
+        "Bash(tea comment rm*)"
+        "Bash(tea comments delete*)"
+        "Bash(tea comments rm*)"
         "Edit(**/.env)"
         "Read(**/.env)"
 
@@ -384,6 +394,7 @@ in
         '';
         ".claude/skills/adr/SKILL.md".source = ./claude/skills/adr/SKILL.md;
         ".claude/skills/diataxis/SKILL.md".source = ./claude/skills/diataxis/SKILL.md;
+        ".claude/skills/drift-free-prose/SKILL.md".source = ./claude/skills/drift-free-prose/SKILL.md;
         ".claude/skills/factory/SKILL.md".source = ./claude/skills/factory/SKILL.md;
         ".claude/skills/forgejo/SKILL.md".source = ./claude/skills/forgejo/SKILL.md;
         # the deep rules of the forge hook: the skill loads its short core, and

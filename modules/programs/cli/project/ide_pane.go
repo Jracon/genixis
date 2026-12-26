@@ -18,13 +18,64 @@ import (
 // oauthTokenFile, under a plan of the OAuth form, reaches the script, whose
 // shell reads the file and exports the token into the environment of the
 // claude process (issue 995).
+//
+// The settings JSON and the prompt reach the script through two files of mode
+// 0600 beside it, never as script text, so no layer of escaping parses them
+// (issue 1026). This function runs on the host that runs the session, so a
+// delegated spawn puts the files there. A failure before the script runs
+// removes the files again.
 func claudePaneStart(pane, sock string, args []string, oauthTokenFile string) *toolError {
 	start := ide.ClaudeScript(sock)
-	if err := os.WriteFile(start, ide.ClaudeStartScript(start, args, oauthTokenFile), 0o644); err != nil {
+	names := ide.ClaudeInputFiles(start)
+	var files ide.ClaudeInputs
+	settings, hasSettings, prompt, hasPrompt := ide.SplitClaudeArgs(args)
+	cleanup := func() {
+		_ = os.Remove(names.Settings)
+		_ = os.Remove(names.Prompt)
+	}
+	if hasSettings {
+		if err := writePrivate(names.Settings, settings); err != nil {
+			return wrapGeneral(err)
+		}
+		files.Settings = names.Settings
+	}
+	// an empty prompt stays an argument: the script would pass no argument
+	// for an empty file
+	if hasPrompt && prompt != "" {
+		if err := writePrivate(names.Prompt, prompt); err != nil {
+			cleanup()
+			return wrapGeneral(err)
+		}
+		files.Prompt = names.Prompt
+	}
+	if err := os.WriteFile(start, ide.ClaudeStartScript(start, args, oauthTokenFile, files), 0o644); err != nil {
+		cleanup()
 		return wrapGeneral(err)
 	}
 	if _, err := tmux("send-keys", "-t", pane, ide.ClaudePaneSource(start), "Enter"); err != nil {
+		cleanup()
 		return wrapGeneral(err)
+	}
+	return nil
+}
+
+// writePrivate writes a file of mode 0600 that no earlier file holds the
+// place of: a file of the same name from an earlier start is removed first,
+// and the create fails when another file wins the name in between.
+func writePrivate(path, text string) error {
+	_ = os.Remove(path)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(text); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return err
 	}
 	return nil
 }

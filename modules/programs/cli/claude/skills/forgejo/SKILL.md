@@ -122,6 +122,11 @@ denies the command before the commit exists. A subject that passes allows the co
 script gets no answer. A form with no `-m` also gets no answer, so the merge conclusion of the factory skill keeps
 its path. `reference.md` states the deep rules.
 
+The hook also asks about a `tea issues create` whose body holds no accepted answer for one Readiness class A to
+F. The wrapper reads the body of the create through the parser of the readiness gate, and its reason names each
+open class. `reference.md` states the filing rule, the body forms that it reads, and the route of a filer that
+cannot answer a class.
+
 The hook asks about every other form of the verbs above: `close`, `reopen`, `tea comments edit`, `tea labels update`,
 `tea labels delete`, and each merge form that no rule allows. It also asks about a command that selects another
 repository or login outside the two exceptions above, a command with `$`, a backtick, or a command substitution,
@@ -184,6 +189,6 @@ of the session of the leg. The session denies a read of the file beside the load
 serves the read in every session that the skills serve.
 
 The file holds the full lists of the allowed, asked, and denied commands and the deep rules behind them: human-only
-labels, edits of an entity that the login owns, merges into a composition branch, pipes and chains, the sessions
-that `project spawn` starts, and every rule of `git push`. Read the section that names your command before you run
-it.
+labels, the Readiness filing check of `tea issues create`, edits of an entity that the login owns, merges into a
+composition branch, pipes and chains, the sessions that `project spawn` starts, and every rule of `git push`. Read
+the section that names your command before you run it.

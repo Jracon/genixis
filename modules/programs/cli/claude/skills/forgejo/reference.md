@@ -26,8 +26,9 @@ The hook allows these commands in the working repository. The working repository
 3. `tea comments list`.
 4. `tea labels list`.
 5. `tea whoami`.
-6. `tea issues create` and `tea pulls create` with no human-only label in a label option (see "Human-only labels"
-   below), `tea comments add`, and `tea comments <n> "<body>"`.
+6. `tea issues create` with no human-only label in a label option and one accepted Readiness answer per class
+   A to F of the body (see "The Readiness filing check" below), `tea pulls create` with no human-only label in
+   a label option (see "Human-only labels" below), `tea comments add`, and `tea comments <n> "<body>"`.
 7. `tea labels create`.
 8. `tea issues edit <n> --add-labels <labels>` and `--remove-labels <labels>`, when the command changes labels only,
    no label is human-only, and the repository sets the `forge.humanLabels` key. See "Human-only labels" below.
@@ -83,6 +84,8 @@ that the session can read, so the hook keeps the upload inside the scratch direc
 15. A `git commit` with a message flag and a `$` in one of the words after the word commit, in a working
     directory that holds the script. The words before the subcommand, for example the value of a `-c` pair,
     stay outside the ask. See "`git commit`" below.
+16. A `tea issues create` whose body holds no accepted answer for one Readiness class A to F. See "The
+    Readiness filing check" below.
 
 ## Commands that the hook denies
 
@@ -133,6 +136,29 @@ beside the chained starts of issue 631: the loop service runs tea outside every 
 key keeps the name human-only for every leg, so the denial stands for each session. The key holds the live list, and
 the read above
 answers for it.
+
+## The Readiness filing check
+
+The readiness gate of the dispatcher parks an issue whose brief holds no accepted answer for each Readiness class
+A to F, and no worker leg starts on a parked issue. The wrapper holds a copy of the parser of that gate
+(modules/services/dispatcher/events.py). It reads the body of each `tea issues create` through the copy before
+the issue exists, so no leg files an issue that the gate parks. The check asks when one class holds no accepted
+answer, and the reason names each open class. A person in a session can approve a filing on purpose, so the
+answer of the check is ask. The check runs on the cross-instance form `tea issues create --repo jracon/genixis`
+in the same way.
+
+The body of the check is the value of the last description flag of the command: the `--description` (`-d`) text,
+or the content of the `--description-file` file. The scratch rule above keeps the file under `.scratch/` of the
+worktree. A create that names no description flag posts an empty body, so the check asks with all six classes
+open. A description file that the wrapper cannot read asks too, so no unreadable body files an issue.
+
+An issue that a leg files thus holds one accepted answer for each class A to F. The factory skill states the
+route of a filer that cannot answer a class: a filer in a session with a person asks the person before the
+filing, and a headless leg posts the drafted body as a comment on its own entity, names each open class, and
+continues its other work.
+
+The `readiness-parsers` check of the flake gate proves that the parser of the wrapper and the parser of the gate
+give the same report on one fixture set (lib/checks.nix).
 
 ## Edits of an owned entity
 

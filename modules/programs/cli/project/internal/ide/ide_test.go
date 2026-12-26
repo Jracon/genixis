@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func TestClaudeStartScriptMatchesFishGolden(t *testing.T) {
 		"--permission-mode", "acceptEdits",
 		"--", `do the work on issue 74 (it's "phase 3")`,
 	}
-	got := ClaudeStartScript(ClaudeScript(sock), args, "")
+	got := ClaudeStartScript(ClaudeScript(sock), args, "", ClaudeInputs{})
 	if !bytes.Equal(got, golden) {
 		t.Errorf("start script bytes differ\n got: %q\nwant: %q", got, golden)
 	}
@@ -81,16 +82,133 @@ func TestClaudeStartScriptMatchesFishGolden(t *testing.T) {
 // (issue #190).
 func TestClaudeStartScriptOAuthExport(t *testing.T) {
 	sock := "/tmp/nvim-ide-42-0.sock"
-	got := ClaudeStartScript(ClaudeScript(sock), []string{"--continue"}, "/run/agenix/claude oauth")
+	got := ClaudeStartScript(ClaudeScript(sock), []string{"--continue"}, "/run/agenix/claude oauth", ClaudeInputs{})
 	want := "command rm -f " + ClaudeScript(sock) + "\n" +
 		"set -x CLAUDE_CODE_OAUTH_TOKEN (cat '/run/agenix/claude oauth')\n" +
 		"claude --continue\n"
 	if string(got) != want {
 		t.Errorf("oauth export script\n got: %q\nwant: %q", got, want)
 	}
-	plain := ClaudeStartScript(ClaudeScript(sock), []string{"--continue"}, "")
+	plain := ClaudeStartScript(ClaudeScript(sock), []string{"--continue"}, "", ClaudeInputs{})
 	if strings.Contains(string(plain), "CLAUDE_CODE_OAUTH_TOKEN") {
 		t.Errorf("the no-oauth script carries the export: %q", plain)
+	}
+}
+
+// the prompt that carries every character that the fish grammar treats as
+// syntax, a leading dash line, and two trailing newlines (issue 1026)
+const specialPrompt = "line one | pipe; semi && amp\n" +
+	"it's \"double\" `tick` $dollar $(cmd) \\back\\slash \\n *glob* ~tilde (paren) {brace} #hash\n" +
+	"-leading dash line\n\n"
+
+func TestSplitClaudeArgs(t *testing.T) {
+	settings, hasSettings, prompt, hasPrompt := SplitClaudeArgs([]string{"--session-id", "u", "--settings", "{}", "--permission-mode", "plan", "--", specialPrompt})
+	if !hasSettings || settings != "{}" || !hasPrompt || prompt != specialPrompt {
+		t.Errorf("got %q %v %q %v", settings, hasSettings, prompt, hasPrompt)
+	}
+	// a --settings after the -- is part of the prompt, and a bare -- has none
+	settings, hasSettings, prompt, hasPrompt = SplitClaudeArgs([]string{"--continue", "--", "--settings"})
+	if hasSettings || settings != "" || !hasPrompt || prompt != "--settings" {
+		t.Errorf("after the dashes: %q %v %q %v", settings, hasSettings, prompt, hasPrompt)
+	}
+	if _, has, _, hasPrompt := SplitClaudeArgs([]string{"--continue", "--"}); has || hasPrompt {
+		t.Errorf("a bare -- holds a value")
+	}
+}
+
+// The script of a spawn holds no byte of the settings JSON and no byte of the
+// prompt: the claude line carries the settings path and the variable.
+func TestClaudeStartScriptWithInputFiles(t *testing.T) {
+	start := "/tmp/nvim-ide-42-0-claude.fish"
+	files := ClaudeInputFiles(start)
+	if files.Settings != "/tmp/nvim-ide-42-0-claude-settings.json" || files.Prompt != "/tmp/nvim-ide-42-0-claude-prompt.txt" {
+		t.Fatalf("input files = %+v", files)
+	}
+	settings := `{"env":{"PROJECT_PLAN":"zai"},"apiKeyHelper":"cat '/run/agenix/zai_token'"}`
+	args := []string{"--session-id", "u", "--settings", settings, "--", specialPrompt}
+	got := string(ClaudeStartScript(start, args, "", files))
+	want := "command rm -f " + start + "\n" +
+		"set -l claude_prompt (string collect -N < " + files.Prompt + ")\n" +
+		"command rm -f " + files.Prompt + "\n" +
+		"claude --session-id u --settings " + files.Settings + " -- $claude_prompt\n" +
+		"command rm -f " + files.Settings + "\n"
+	if got != want {
+		t.Errorf("script\n got: %q\nwant: %q", got, want)
+	}
+	for _, leak := range []string{"PROJECT_PLAN", "apiKeyHelper", "line one", "dollar", "-leading"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("the script holds %q", leak)
+		}
+	}
+}
+
+// Fish itself runs the script with a fake claude and compares the argument
+// byte for byte with the prompt, then looks for the files (issue 1026).
+func TestClaudeStartScriptRunsInFish(t *testing.T) {
+	fish, err := exec.LookPath("fish")
+	if err != nil {
+		t.Skip("fish is not on PATH")
+	}
+	settings := `{"env":{"PROJECT_PLAN":"zai"},"x":"it's | $y"}`
+	cases := map[string]struct {
+		claude string
+		prompt string
+	}{
+		"special prompt": {"exit 0", specialPrompt},
+		"claude fails":   {"exit 3", specialPrompt},
+		"claude is 127":  {"exit 127", specialPrompt},
+		"one char":       {"exit 0", "x"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "bin")
+			if err := os.Mkdir(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(dir, "argv-last")
+			seenSettings := filepath.Join(dir, "settings-seen")
+			{
+				// records the last argument and the settings file that --settings names
+				fake := "#!/bin/sh\n" +
+					"for a; do if [ \"$prev\" = --settings ]; then cat \"$a\" > '" + seenSettings + "'; fi; prev=$a; last=$a; done\n" +
+					"printf '%s' \"$last\" > '" + out + "'\n" + c.claude + "\n"
+				if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(fake), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			start := filepath.Join(dir, "nvim-ide-1-2-claude.fish")
+			files := ClaudeInputFiles(start)
+			for path, text := range map[string]string{files.Settings: settings, files.Prompt: c.prompt} {
+				if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := ClaudeStartScript(start, []string{"--settings", settings, "--", c.prompt}, "", files)
+			if err := os.WriteFile(start, script, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(fish, "--no-config", "-c", "source "+FishEscape(start))
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+			_ = cmd.Run()
+			{
+				got, err := os.ReadFile(out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(got) != c.prompt {
+					t.Errorf("claude argument\n got: %q\nwant: %q", got, c.prompt)
+				}
+				if seen, _ := os.ReadFile(seenSettings); string(seen) != settings {
+					t.Errorf("settings seen by claude = %q", seen)
+				}
+			}
+			for _, path := range []string{files.Settings, files.Prompt, start} {
+				if _, err := os.Stat(path); err == nil {
+					t.Errorf("%s is left behind", path)
+				}
+			}
+		})
 	}
 }
 

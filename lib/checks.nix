@@ -964,6 +964,191 @@ in
       PY
     '';
 
+  # the twin-parser gate of the Readiness lines (issue 1016): the wrapper holds
+  # a copy of the readiness parser of the dispatcher, because the store ships
+  # each file apart (claude.nix copies tea-wrapper.py into its own store path,
+  # and dispatcher.nix copies the dispatcher modules into theirs), so no import
+  # binds the two parsers. The copy is a functional twin under the drift-free
+  # prose standard, class b, and a twin takes a gate check. The check loads both
+  # parsers and reads one fixture set through each: the parser of the gate
+  # (modules/services/dispatcher/events.py, readiness_report) and the copy of
+  # the wrapper (modules/programs/cli/claude/tea-wrapper.py). Both parsers must
+  # give the report that the gate rules expect on every fixture, so the row
+  # proves that the two parsers agree on the fixture set and that neither parser
+  # drifted from the rules of the gate. The fixture set holds one body per rule
+  # of the parser: a ready body, a seeded section, a seeded word, an empty line
+  # that captures no text of the line below (issue #409), an answer that states
+  # its own lack (issue #884), an anonymous not-applicable (issue #356, L12), a
+  # body with no Readiness lines, a seeded line that hands its class to the
+  # answered line below (issue #566), a line in lower case with a space before
+  # the colon, and an answer that holds the words no answer inside longer prose.
+  # The teeth follow the drift fixture pattern of the format rows: a mutated
+  # copy of the wrapper parser that lost the seeded-word rule must fail the
+  # comparison, so a green row says that the comparison reads both parsers and
+  # that the seeded-word rule has force
+  readiness-parsers = check "readiness-parsers" [ pkgs.python3 ] ''
+    set -eu
+    python3 - \
+      ${self}/modules/services/dispatcher \
+      ${self}/modules/programs/cli/claude/tea-wrapper.py <<'PY'
+    import importlib.util
+    import re
+    import sys
+
+    dispatcher_dir, wrapper_path = sys.argv[1], sys.argv[2]
+
+    # the parser of the readiness gate: the module imports its siblings by
+    # bare names, so its directory joins the path before the import
+    sys.path.insert(0, dispatcher_dir)
+    import events
+
+    # the copy of the wrapper: the file name holds a dash, so the module
+    # loads from its path
+    spec = importlib.util.spec_from_file_location("tea_wrapper", wrapper_path)
+    wrapper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(wrapper)
+
+    # one body per rule of the parser, with the report that the gate rules
+    # expect: (missing classes, anonymous classes)
+    FIXTURES = [
+        (
+            "ready body",
+            "Readiness A: the reference is this repository at main.\n"
+            "Readiness B: the oracle is the harness of the forge hook.\n"
+            "Readiness C: not applicable by jracon, standing record r\n"
+            "Readiness D: no new materials.\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            [],
+            [],
+        ),
+        (
+            "seeded section",
+            "## Readiness\n"
+            "\n"
+            "Readiness A:\n"
+            "Readiness B:\n"
+            "Readiness C:\n"
+            "Readiness D:\n"
+            "Readiness E:\n"
+            "Readiness F:\n",
+            ["a", "b", "c", "d", "e", "f"],
+            [],
+        ),
+        (
+            "seeded word",
+            "Readiness A: the reference is this repository at main.\n"
+            "Readiness B: the oracle is the harness of the forge hook.\n"
+            "Readiness C: seeded\n"
+            "Readiness D: no new materials.\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            ["c"],
+            [],
+        ),
+        (
+            "empty line",
+            "Readiness A: the reference is this repository at main.\n"
+            "Readiness B: the oracle is the harness of the forge hook.\n"
+            "Readiness C:\n"
+            "Readiness D: no new materials, decided by jracon\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            ["c"],
+            [],
+        ),
+        (
+            "answer that states its own lack",
+            "Readiness A: the reference is this repository at main.\n"
+            "Readiness B: the oracle is the harness of the forge hook.\n"
+            "Readiness C: no answer yet: the owner has not ruled\n"
+            "Readiness D: no new materials.\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            ["c"],
+            [],
+        ),
+        (
+            "anonymous not-applicable",
+            "Readiness A: the reference is this repository at main.\n"
+            "Readiness B: the oracle is the harness of the forge hook.\n"
+            "Readiness C: not applicable\n"
+            "Readiness D: no new materials.\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            [],
+            ["c"],
+        ),
+        ("no readiness lines", "## Problem\nThe frobnicator is broken.\n", ["a", "b", "c", "d", "e", "f"], []),
+        (
+            "seeded line above an answered line",
+            "Readiness A: the reference is this repository at main.\n"
+            "Readiness B: the oracle is the harness of the forge hook.\n"
+            "Readiness C: seeded\n"
+            "Readiness C: not applicable by jracon\n"
+            "Readiness D: no new materials.\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            [],
+            [],
+        ),
+        (
+            "lower case and a space before the colon",
+            "readiness a : the reference is this repository at main.\n"
+            "Readiness B: the oracle is the harness of the forge hook.\n"
+            "Readiness C: not applicable by jracon\n"
+            "Readiness D: no new materials.\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            [],
+            [],
+        ),
+        (
+            "no answer inside longer prose",
+            "Readiness A: the reference is this repository at main.\n"
+            "Readiness B: the oracle is the test file, which needs no answer key\n"
+            "Readiness C: not applicable by jracon\n"
+            "Readiness D: no new materials.\n"
+            "Readiness E: no new dependencies.\n"
+            "Readiness F: the factory loop carries the change.\n",
+            [],
+            [],
+        ),
+    ]
+
+    # the report mismatches of one parser over the fixture set
+    def findings(module, label):
+        out = []
+        for name, body, missing, anonymous in FIXTURES:
+            got_missing, got_anonymous = module.readiness_report(body)
+            if list(got_missing) != missing or list(got_anonymous) != anonymous:
+                out.append(
+                    f"the {label} parser reports ({list(got_missing)}, "
+                    f"{list(got_anonymous)}) on the fixture {name}; the gate rules "
+                    f"expect ({missing}, {anonymous})"
+                )
+        return out
+
+    bad = findings(events, "gate") + findings(wrapper, "wrapper")
+    for line in bad:
+        print("FAIL " + line, file=sys.stderr)
+    if bad:
+        sys.exit(1)
+
+    # the teeth, the drift fixture pattern of the format rows: a mutated copy
+    # of the wrapper parser that lost the seeded-word rule must fail the
+    # comparison on the seeded-word fixture, so a green row says that the
+    # comparison reads both parsers
+    wrapper.SEEDED_ANSWER = re.compile(r"^never$")
+    lost = findings(wrapper, "mutated wrapper")
+    if not any("seeded word" in line for line in lost):
+        sys.exit(
+            "FAIL self-test: the comparison passed a parser that lost the "
+            "seeded-word rule"
+        )
+    PY
+  '';
+
   # the wire-contract gate of the sandbox tier units (issue 607): the tier
   # module authors the leg template pairs and the polkit delegation, one pair
   # per dispatcher instance of lib/dispatcher-instances.nix, the dispatcher
@@ -2666,11 +2851,11 @@ in
       '';
 
   # the duplicate-sentence report of the audit: one fact lives in one home
-  # (docs/design.md, Documentation Law item 9), so the report names each
-  # sentence of twelve words or more that two files of the documentation
-  # tree hold word for word, after case and punctuation fold away. It
-  # reports and never fails, because a repetition needs a reader to judge
-  # whether an exception applies (issue 366, pass A3)
+  # (the drift-free-prose skill), so the report names each sentence of
+  # twelve words or more that two files of the documentation tree hold
+  # word for word, after case and punctuation fold away. It reports and
+  # never fails, because a repetition needs a reader to judge whether an
+  # exception applies (issue 366, pass A3)
   doc-duplicates =
     report "doc-duplicates"
       [

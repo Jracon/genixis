@@ -1,4 +1,5 @@
-"""The forge policy home: the verb tables of tea and gh, the ownership rule, and the trunk rules.
+"""The forge policy home: the verb tables of tea and gh, the ownership rule, the trunk rules, and the
+filing check of the Readiness lines.
 
 The hook of a harness session delegates each tea, gh, git push, and git commit command here, and a
 person at a terminal runs the same policy under the name tea-wrapper, which claude.nix installs in
@@ -88,6 +89,34 @@ EDIT_TEXT_FLAGS = {"--description", "--description-file", "--title", "-d", "-t"}
 # public mirror carry the posted file, so the scratch directory of the worktree is the only directory that
 # the value may name (issue 237)
 DESCRIPTION_FILE_FLAGS = {"--description-file"}
+# the options of tea issues create that name the body of the issue in the command itself; the filing
+# check reads the value of the last one, because a later flag overwrites an earlier one in the option
+# parser of tea
+DESCRIPTION_FLAGS = {"--description", "-d"}
+# the other options of tea issues create that take a value; the walk of the filing check skips the value
+# of each one, so a value that names a description flag steers no read of the body (issue 1021). The
+# login and remote options sit in the set for completeness: the select rule asks for them before the
+# filing check runs.
+CREATE_VALUE_FLAGS = {
+    "--assignees",
+    "--deadline",
+    "--labels",
+    "--login",
+    "--milestone",
+    "--referenced-version",
+    "--remote",
+    "--repo",
+    "--title",
+    "-D",
+    "-L",
+    "-R",
+    "-a",
+    "-l",
+    "-m",
+    "-r",
+    "-t",
+    "-v",
+}
 SCRATCH = ".scratch"
 
 # the tracked script of the commit subject walk, read from the root of the working directory
@@ -100,6 +129,30 @@ OWNER_REPO = re.compile(r"^[^/\s:]+/[^/\s:]+$")
 
 # the color sequences that tea writes into a pipe also, for example in `tea --version`
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+# the Readiness line shape of the readiness gate (modules/services/dispatcher/events.py). The
+# filing check reads the body of each tea issues create through the same rules, so no leg files
+# an issue that the gate parks (issue 1016). The store ships the wrapper and the dispatcher
+# apart (claude.nix and dispatcher.nix copy each file into its own store path), so no import
+# binds the two parsers: this copy is a functional twin, and the readiness-parsers check of
+# the flake gate proves that both parsers give the same report on one fixture set
+# (lib/checks.nix)
+READINESS_LINE = re.compile(
+    r"^[^\S\n]*readiness[^\S\n]+([a-f])[^\S\n]*:[^\S\n]*(\S.*?)[^\S\n]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+SEEDED_ANSWER = re.compile(r"^seeded$", re.IGNORECASE)
+NO_ANSWER = re.compile(r"^no[\s-]+answer\b", re.IGNORECASE)
+NOT_APPLICABLE = re.compile(r"^not[\s-]+applicable\b", re.IGNORECASE)
+ANSWERER = re.compile(r"\bby\s+(\S+)", re.IGNORECASE)
+READINESS_CLASSES = {
+    "a": "reference and product",
+    "b": "oracle",
+    "c": "basis",
+    "d": "materials",
+    "e": "build rules",
+    "f": "loop contract",
+}
 
 # the exit codes of the vendored table that the wrapper emits (modules/programs/cli/project/internal/spec)
 SUCCESS = 0
@@ -405,6 +458,94 @@ def outside_scratch(args):
     return None
 
 
+def readiness_report(body):
+    """The unanswered classes of an issue body, as (missing, anonymous).
+
+    The report holds the rules of the readiness gate of the dispatcher, word for word: a class
+    counts as answered when one line of the body names it with a non-empty answer, a whole
+    answer of the word seeded counts as no answer, and an answer that starts with the words no
+    answer counts as no answer. The first answered line of a class counts. A not-applicable
+    that names no answerer counts as anonymous. The readiness-parsers check of the flake gate
+    proves that this report and the report of the gate agree on one fixture set.
+    """
+    answered = {}
+    for letter, value in READINESS_LINE.findall(body or ""):
+        if SEEDED_ANSWER.match(value) or NO_ANSWER.match(value):
+            continue
+        answered.setdefault(letter.lower(), value)
+    missing = []
+    anonymous = []
+    for letter in sorted(READINESS_CLASSES):
+        value = answered.get(letter)
+        if value is None:
+            missing.append(letter)
+        elif NOT_APPLICABLE.match(value) and not ANSWERER.search(value):
+            anonymous.append(letter)
+    return missing, anonymous
+
+
+def filing_check(args, cwd):
+    """Return the ask reason of a tea issues create whose body holds an open Readiness class, or None.
+
+    The body is the value of the last description flag of the command: the inline text, or the
+    content of the description file. The walk skips the value of each other option of the create
+    that takes a value, so a value that names a description flag steers no read of the body.
+    The outside_scratch rule runs first, so the file sits under the scratch directory of the
+    worktree. A command that names no description flag posts an empty body. A file that the
+    read cannot open or decode asks, so no unreadable body files an issue. The check asks and
+    names each open class, because a person in a session can approve a filing on purpose.
+    """
+    body, path, i = "", None, 0
+    while i < len(args):
+        arg = args[i]
+        name, eq, value = arg.partition("=")
+        if name in DESCRIPTION_FLAGS:
+            if eq:
+                body, path = value, None
+            elif i + 1 < len(args):
+                body, path = args[i + 1], None
+                i += 1
+            else:
+                return f"{name} has no value"
+        elif name in DESCRIPTION_FILE_FLAGS:
+            if eq:
+                body, path = "", value
+            elif i + 1 < len(args):
+                body, path = "", args[i + 1]
+                i += 1
+            else:
+                return f"{name} has no value"
+        elif name in CREATE_VALUE_FLAGS:
+            if not eq:
+                if i + 1 >= len(args):
+                    return f"{name} has no value"
+                i += 1
+        i += 1
+    if path is not None:
+        try:
+            with open(os.path.join(cwd, path), encoding="utf-8") as handle:
+                body = handle.read()
+        except (OSError, ValueError):
+            return f"the hook cannot read the description file {path}"
+    missing, anonymous = readiness_report(body)
+    if not missing and not anonymous:
+        return None
+    findings = [
+        f"{letter.upper()} ({READINESS_CLASSES[letter]}): no Readiness answer in the body"
+        for letter in missing
+    ] + [
+        f"{letter.upper()} ({READINESS_CLASSES[letter]}): the not-applicable names no answerer"
+        for letter in anonymous
+    ]
+    return (
+        "the body holds no accepted Readiness answer for each class A to F, and the "
+        "readiness gate parks such an issue: "
+        + "; ".join(findings)
+        + ". Give each open class one Readiness answer, and name the answerer of each "
+        "not-applicable, before you file the issue."
+    )
+
+
 def merge(args, ctx):
     """Judge tea pulls merge. `args` starts after the verb.
 
@@ -641,6 +782,13 @@ def tea(args, ctx):
         reason = outside_scratch(args)
         if reason:
             return ASK, f"tea {positional[0]} {verb or ''}".strip() + f": {reason}"
+        if kind == "issue-create":
+            # the filing check of the Readiness lines (issue 1016): the body of
+            # the create runs through the parser of the readiness gate, so no
+            # leg files an issue that the gate parks
+            reason = filing_check(args, ctx.cwd)
+            if reason:
+                return ASK, f"tea {positional[0]} {verb or ''}".strip() + f": {reason}"
         scope = " in the working repository"
         route = cross and ISSUE_REPO != ctx.slug
         if route and names_repo(args, REPO_FLAGS, ISSUE_REPO):

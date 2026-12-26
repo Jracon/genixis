@@ -6,8 +6,8 @@ The thread store: the coordination records of the loop as plain markdown in this
 
 1. The store is the `threads/` tree at the root of the repository. One directory holds one thread. A thread is the record of one coordination conversation: an issue thread of the loop, or the review verdict of a pull request.
 2. The forge stays the working surface of the loop. The store holds records only, and it runs no step of the loop: no gate, no label, and no rule reads a thread. The forge carries the review and the merge (docs/design.md, Stance).
-3. A decision of record stays in the register (docs/decisions.md). When a thread settles a decision, the thread holds the conversation and the register holds the decision. One fact keeps one home (docs/design.md, Documentation Law item 9).
-4. A human reads a full thread with an editor alone. Plain search reaches every record, because each thread is plain markdown (docs/design.md, Documentation Law item 4).
+3. A decision of record stays in the register (docs/decisions.md). When a thread settles a decision, the thread holds the conversation and the register holds the decision. One fact keeps one home (the `drift-free-prose` skill).
+4. A human reads a full thread with an editor alone. Plain search reaches every record, because each thread is plain markdown (the `drift-free-prose` skill).
 
 ## Format of a Thread
 
@@ -57,4 +57,4 @@ Write a thread: run the write verbs inside a checkout, then commit the files tha
 
 Migrate a thread of the forge: read the entity with tea, write the body and one event per comment through the tool, and set `origin` to the address of the entity.
 
-Change the store: edit this file, the commands, and the go tests in one commit (docs/design.md, Documentation Law item 2).
+Change the store: edit this file, the commands, and the go tests in one commit (the `drift-free-prose` skill).

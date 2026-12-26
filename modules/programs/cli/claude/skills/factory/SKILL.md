@@ -112,11 +112,10 @@ reference is release 1.21`. A not-applicable line names the login that answered 
 example `Readiness C: not applicable by jracon`. The answerer of a not-applicable is part
 of the record, because a later audit reads who dismissed the class.
 
-The issue template seeds the section of the web form only. No template seeds an issue
-that a leg files through `tea issues create`, so the filer seeds the section. A seeded
-line is the empty `Readiness` line of the shape below. The line holds no answer text,
-and the word `seeded` is not an answer. Write the six lines into the body of the issue,
-filled or seeded, in this shape:
+The issue template seeds the section of the web form only. A seeded line is the empty
+`Readiness` line of the shape below. The line holds no answer text, and the word
+`seeded` is not an answer. A person can file a seeded line through the web form, and the
+readiness gate parks each issue that holds one, never on a missing section:
 
 ```
 ## Readiness
@@ -129,18 +128,25 @@ Readiness E:
 Readiness F:
 ```
 
-Fill each class that you can answer before you file the issue. A class that waits for
-the owner keeps its seeded line. The readiness gate then parks the issue on the classes
-that hold no answer, never on a missing section. When no answer of the owner sits on the
-record, never name the owner as an answerer.
+No template seeds an issue that a leg files through `tea issues create`. The forge hook
+reads the body of each `tea issues create` through the parser of the readiness gate, and
+it asks when one class holds no accepted answer. Its reason names each open class. An
+issue that a leg files thus holds one accepted answer for each class A to F.
+
+Fill each class that you can answer before you file the issue. A class that you cannot
+answer takes this route: a filer in a session with a person asks the person before the
+filing. A headless leg posts the drafted body as a comment on its own entity, names each
+open class, and continues its other work. A headless leg files no issue with an open
+class. When no answer of the owner sits on the record, never name the owner as an
+answerer.
 
 Class C holds one standing route. A standing record is one record of the register of the
 project. In it, the owner dismissed the class once for a named scope of work. When the
 scope of a standing record covers the filed work, fill class C from it. Name the owner
 as the answerer and name the record, for example `Readiness C: not applicable by jracon,
 standing record standing-basis-ruling`. A standing record counts as an answer of the
-owner that sits on the record. Work outside the scope of the standing records keeps its
-seeded line for class C.
+owner that sits on the record. Work outside the scope of the standing records takes the
+route above for class C.
 
 The readiness gate of the dispatcher verifies the answers before a worker leg starts. An
 issue that lacks an answer, or holds a not-applicable without its answerer, is parked:
@@ -295,7 +301,9 @@ Forms that run with no prompt:
    <n>`, `tea labels list`, and `tea whoami`.
 2. The write verbs of `tea` in the working repository: `tea comments add <n> "<body>"`,
    `tea comments <n> "<body>"`, and `tea issues create` and `tea pulls create` with
-   `--description-file` under `.scratch/`. The double quotes carry an apostrophe, parentheses,
+   `--description-file` under `.scratch/`. The body of a `tea issues create` holds one accepted
+   Readiness answer per class A to F, or the hook asks and names each open class (see The
+   readiness protocol). The double quotes carry an apostrophe, parentheses,
    and a multi-line span in the body of a comment (issue 636). Two forms run in every project,
    also when the working repository is another repository: `tea issues create --repo
    jracon/genixis` and `tea comments add <n> "<body>" --repo jracon/genixis`. The
@@ -454,8 +462,9 @@ tracker issue that you open, not only a closing comment. A finding with a
 structural cause becomes a tracker issue that you open mid-run, under a rule
 outside this skill. A fix at one call site does not close a finding whose cause
 sits in a shared shape that survives the fix. Open a tracker issue for the
-cause. Write the six lines into the body of each issue that you
-open, filled or seeded (see The readiness protocol and The quotes of a filed issue).
+cause. Write one accepted Readiness answer per class A to F into the body of each issue
+that you open. A class that you cannot answer takes the route of the readiness protocol
+(see The readiness protocol and The quotes of a filed issue).
 
 The pull request body holds the owner brief (see below), one `Closes #N` line for the
 issue, and the test evidence. The commit trailer names the executor.
@@ -569,10 +578,11 @@ branch is the branch after each fix-on-branch disposition lands. The label and
 the decoration of the finding do not change this duty. Open each issue in the
 same verdict pass.
 
-Write the six lines into the body of each issue that you open, filled or seeded
-(see The readiness protocol and The quotes of a filed issue). The issue body
-names the source pull request, the finding, and the acceptance criteria. The
-verdict cites each issue number.
+Write one accepted Readiness answer per class A to F into the body of each issue that
+you open. A class that you cannot answer takes the route of the readiness protocol (see
+The readiness protocol and The quotes of a filed issue). The issue body names the source
+pull request, the finding, and the acceptance criteria. The verdict cites each issue
+number.
 
 A nudge leg addresses the blocking findings by name, and it lands the fix of
 each absorbed finding as its own commit. The blocking decoration and the

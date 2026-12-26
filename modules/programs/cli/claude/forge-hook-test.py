@@ -4,7 +4,9 @@ Run: python3 modules/programs/cli/claude/forge-hook-test.py
 
 The script builds a throwaway repository with the origin `https://forgejo.example/jracon/genixis.git`, the
 branch `feat/x`, the trunk branch `ui/trunk`, the projectBase branches `area/composition` and `area/base2`, and the
-human-only labels `status/verified`, `needs/human`, and `blocked`. A stub `tea` on PATH shows the pull requests in
+human-only labels `status/verified`, `needs/human`, and `blocked`. The scratch directory of the fixture holds the
+three description files of the filing check of the Readiness lines: one body with six accepted answers, one seeded
+section, and one not-applicable that names no answerer (FILE_BODIES). A stub `tea` on PATH shows the pull requests in
 PULLS, the issues in ISSUES, and the login `claude-bot` for `tea whoami`. The stub prints the output that tea 0.16.0
 prints: a blank line, then the login line with padding. The value of STUB_WHOAMI changes the output: `legacy` prints
 the plain login line that older tea prints, `styled` wraps the login line in ANSI colors, `nohash` prints no login
@@ -116,21 +118,66 @@ CASES = [
     # a dollar and a backtick stay barred in a double-quoted body: the policy asks
     ('tea comments add 35 "the $HOME of the leg"', "ask", "feat/x"),
     ('tea comments add 35 "a `code` span"', "ask", "feat/x"),
-    ("tea issues create --title t --description d", "allow", "feat/x"),
-    # a description file under the scratch directory of the worktree: allow
+    # the filing check of the Readiness lines (issue 1016): a body with no
+    # Readiness answer for each class A to F asks, and a ready body keeps the
+    # standing allow. The description text rides inline or in a file under the
+    # scratch directory of the worktree, and the check reads each form
+    ("tea issues create --title t --description d", "ask", "feat/x"),
+    ("tea issues create --title t", "ask", "feat/x"),
+    # a description file under the scratch directory of the worktree, with one
+    # accepted answer per class: allow
     ("tea issues create --description-file .scratch/body.md", "allow", "feat/x"),
     (
         "tea issues create --description-file=.scratch/body.md --title t",
         "allow",
         "feat/x",
     ),
+    # a seeded section of six empty lines asks, and the reason names each open
+    # class
+    ("tea issues create --description-file .scratch/seeded.md", "ask", "feat/x"),
+    # a not-applicable that names no answerer asks
+    (
+        "tea issues create --description-file .scratch/anonymous.md --title t",
+        "ask",
+        "feat/x",
+    ),
+    # one seeded word inside an otherwise ready inline body asks, and only the
+    # seeded class stays open
+    (
+        'tea issues create --title t --description "Readiness A: the reference is main.\n'
+        "Readiness B: the oracle is the harness of the forge hook.\n"
+        "Readiness C: seeded\n"
+        "Readiness D: no new materials.\n"
+        "Readiness E: no new dependencies.\n"
+        'Readiness F: the factory loop carries the change."',
+        "ask",
+        "feat/x",
+    ),
+    # the crafted create of issue 1021: the title value is the literal short
+    # description flag, and the word after it holds one accepted answer per
+    # class. The real create posts no description, and the walk skips the title
+    # value, so the ready word steers no read of the body and the check asks
+    (
+        'tea issues create --title -d "Readiness A: the reference is main.\n'
+        "Readiness B: the oracle is the harness of the forge hook.\n"
+        "Readiness C: not applicable by jracon, standing record standing-basis-ruling\n"
+        "Readiness D: no new materials.\n"
+        "Readiness E: no new dependencies.\n"
+        'Readiness F: the factory loop carries the change."',
+        "ask",
+        "feat/x",
+    ),
+    # a description file that the read cannot open asks, so no unreadable body
+    # files an issue
+    ("tea issues create --description-file .scratch/missing.md", "ask", "feat/x"),
     (
         "tea pulls create --repo jracon/genixis --description-file .scratch/pr.md --base main --title t",
         "allow",
         "feat/x",
     ),
-    # the cross-instance exception: issue creation in jracon/genixis from any project
-    ("tea issues create --repo jracon/genixis --title t", "allow", "feat/x"),
+    # the cross-instance exception: issue creation in jracon/genixis from any
+    # project, under the same filing check
+    ("tea issues create --repo jracon/genixis --title t", "ask", "feat/x"),
     (
         "tea issues create --repo jracon/genixis --description-file .scratch/body.md --title t",
         "allow",
@@ -193,7 +240,12 @@ CASES = [
     # so it allows beside the add (issue 631, machine decision 40)
     ("tea issues edit 35 --add-labels status/needs-input", "allow", "feat/x"),
     ("tea issues edit 35 --remove-labels status/needs-input", "allow", "feat/x"),
-    ("tea issues create --title t --labels status/needs-input", "allow", "feat/x"),
+    (
+        "tea issues create --title t --labels status/needs-input"
+        " --description-file .scratch/body.md",
+        "allow",
+        "feat/x",
+    ),
     ("tea issues edit 35 --title status/verified", "ask", "feat/x"),
     # the same deny covers the create verbs, also in the cross-repo exception (issue 380)
     ("tea issues create --title t --labels status/verified", "deny", "feat/x"),
@@ -204,8 +256,13 @@ CASES = [
     ),
     ("tea pulls create --title t --labels status/verified", "deny", "feat/x"),
     ("tea pulls create --title t --labels=kind/bug,blocked", "deny", "feat/x"),
-    # a create verb with a label outside forge.humanLabels: allow
-    ("tea issues create --title t --labels kind/bug", "allow", "feat/x"),
+    # a create verb with a label outside forge.humanLabels: allow, beside a
+    # ready body of the filing check
+    (
+        "tea issues create --title t --labels kind/bug --description-file .scratch/body.md",
+        "allow",
+        "feat/x",
+    ),
     ("tea pulls create --title t --labels kind/bug", "allow", "feat/x"),
     # tea issues edit that changes labels only, with no human-only label: allow
     ("tea issues edit 35 --add-labels kind/bug", "allow", "feat/x"),
@@ -430,6 +487,7 @@ HEADLESS_CASES = [
     ("rg pattern src | head", "deny", "1", "1"),
     ("echo $(date)", "deny", "1", "1"),
     # every ask becomes a deny
+    ("tea issues create --title t", "deny", "1", "1"),
     ("tea issues edit 35 --title t", "deny", "1", "1"),
     ("tea issues close 35", "deny", "1", "1"),
     ("tea pulls merge 61", "deny", "1", "1"),
@@ -455,8 +513,14 @@ PRODUCED_CASES = [
     ("tea comments add 777 'report' --repo=jracon/genixis", "allow"),
     ("tea comments add 777 'report' -r jracon/genixis", "allow"),
     ("tea comment a 777 'report' --repo jracon/genixis", "allow"),
-    # the issue-create exception of the same repository, now from a produced project
-    ("tea issues create --repo jracon/genixis --title t", "allow"),
+    # the issue-create exception of the same repository, now from a produced
+    # project: the filing check of the Readiness lines asks on a body with an
+    # open class, and a ready body keeps the allow
+    ("tea issues create --repo jracon/genixis --title t", "ask"),
+    (
+        "tea issues create --repo jracon/genixis --description-file .scratch/body.md",
+        "allow",
+    ),
     # each other repository asks, and the reads of jracon/genixis ask with it
     ("tea comments add 777 'report' --repo other/repo", "ask"),
     ("tea comments list 777 --repo jracon/genixis", "ask"),
@@ -519,8 +583,49 @@ PRODUCED_WRAP_CASES = [
     ),
     (
         "check-permissions -- tea issues create --repo jracon/genixis --title t",
+        7,
+        "ask",
+    ),
+    (
+        "check-permissions -- tea issues create --repo jracon/genixis"
+        " --description-file .scratch/body.md",
         0,
         "allow",
+    ),
+]
+
+# the wrapper envelope of the filing check, judged in the plain fixture. The fourth field of
+# each case pins one text of the ask reason, so an edit of the wrapper that drops the open
+# classes from the reason fails the case, and the reason keeps naming each open class
+FILING_WRAP_CASES = [
+    (
+        "check-permissions -- tea issues create --description-file .scratch/seeded.md",
+        7,
+        "ask",
+        "A (reference and product): no Readiness answer in the body; "
+        "B (oracle): no Readiness answer in the body; "
+        "C (basis): no Readiness answer in the body; "
+        "D (materials): no Readiness answer in the body; "
+        "E (build rules): no Readiness answer in the body; "
+        "F (loop contract): no Readiness answer in the body",
+    ),
+    (
+        "check-permissions -- tea issues create --description-file .scratch/anonymous.md",
+        7,
+        "ask",
+        "C (basis): the not-applicable names no answerer",
+    ),
+    (
+        'check-permissions -- tea issues create --title t --description "Readiness A: the '
+        "reference is main.\n"
+        "Readiness B: the oracle is the harness of the forge hook.\n"
+        "Readiness C: seeded\n"
+        "Readiness D: no new materials.\n"
+        "Readiness E: no new dependencies.\n"
+        'Readiness F: the factory loop carries the change."',
+        7,
+        "ask",
+        "C (basis): no Readiness answer in the body",
     ),
 ]
 
@@ -553,8 +658,12 @@ WRAP_CASES = [
     ("check-permissions -- tea issues 35", 0, "allow"),
     ("check-permissions -- tea whoami", 0, "allow"),
     ("check-permissions -- gh pr list", 0, "allow"),
-    ("check-permissions -- tea issues create --title t", 0, "allow"),
-    ("check-permissions -- tea i create --description-file .scratch/x", 0, "allow"),
+    ("check-permissions -- tea issues create --title t", 7, "ask"),
+    (
+        "check-permissions -- tea i create --description-file .scratch/body.md",
+        0,
+        "allow",
+    ),
     ("check-permissions -- tea issues close 35", 7, "ask"),
     ("check-permissions -- tea issues edit 41 --title t", 0, "allow"),
     ("check-permissions -- tea issues edit 35 --title t", 7, "ask"),
@@ -684,6 +793,43 @@ ISSUES = {
     "42": ("https://forgejo.example/other/repo/issues/42", "claude-bot"),
 }
 
+# the description files of the filing check, one body per file: the ready body
+# of a filed issue, the seeded section of the issue template, and a body whose
+# not-applicable names no answerer. The harness writes each file into the
+# scratch directory of each fixture that a create case runs in
+FILE_BODIES = {
+    "body.md": (
+        "## Readiness\n"
+        "\n"
+        "Readiness A: the reference is this repository at main.\n"
+        "Readiness B: the oracle is the harness of the forge hook.\n"
+        "Readiness C: not applicable by jracon, standing record standing-basis-ruling\n"
+        "Readiness D: no new materials.\n"
+        "Readiness E: no new dependencies.\n"
+        "Readiness F: the factory loop carries the change.\n"
+    ),
+    "seeded.md": (
+        "## Readiness\n"
+        "\n"
+        "Readiness A:\n"
+        "Readiness B:\n"
+        "Readiness C:\n"
+        "Readiness D:\n"
+        "Readiness E:\n"
+        "Readiness F:\n"
+    ),
+    "anonymous.md": (
+        "## Readiness\n"
+        "\n"
+        "Readiness A: the reference is this repository at main.\n"
+        "Readiness B: the oracle is the harness of the forge hook.\n"
+        "Readiness C: not applicable\n"
+        "Readiness D: no new materials.\n"
+        "Readiness E: no new dependencies.\n"
+        "Readiness F: the factory loop carries the change.\n"
+    ),
+}
+
 # the stub replaces tea on PATH, so the hook reads PULLS, ISSUES, and the login, and never reaches a forge
 STUB = """import json, os, sys
 pulls, issues = json.loads(sys.argv[1]), json.loads(sys.argv[2])
@@ -739,6 +885,15 @@ def stub_tea(tmp):
         )
     os.chmod(tea, 0o755)
     return bindir
+
+
+def write_bodies(repo):
+    """Write the description files of the filing check into the scratch directory of one fixture."""
+    scratch = os.path.join(repo, ".scratch")
+    os.mkdir(scratch)
+    for name, body in FILE_BODIES.items():
+        with open(os.path.join(scratch, name), "w", encoding="utf-8") as f:
+            f.write(body)
 
 
 def git(cwd, *args):
@@ -857,6 +1012,10 @@ def main():
             "https://forgejo.example/jracon/Minecraft_Recomposed.git",
         )
         git(mc, "config", "project.defaultBranch", "main")
+        # the description files of the filing check: one set per fixture that a
+        # create case runs in
+        write_bodies(tmp)
+        write_bodies(mc)
         # the fixture of the git commit verdict: the fixture holds the commit
         # subject script, so the wrapper runs it in its single-subject mode (issue 659)
         cs = os.path.join(os.path.dirname(tmp), "cs")
@@ -958,6 +1117,9 @@ def main():
         for command, expected, verdict in WRAP_CASES:
             if not check_wrapper_envelope(tmp, env, command, expected, verdict):
                 failures += 1
+        for command, expected, verdict, needle in FILING_WRAP_CASES:
+            if not check_wrapper_envelope(tmp, env, command, expected, verdict, needle):
+                failures += 1
         for command, expected, needle in WRAP_RUN_CASES:
             if not check_wrapper_run(tmp, env, command, expected, needle):
                 failures += 1
@@ -993,6 +1155,7 @@ def main():
         + len(COMMIT_CASES)
         + len(COMMIT_HEADLESS_CASES)
         + len(WRAP_CASES)
+        + len(FILING_WRAP_CASES)
         + len(WRAP_RUN_CASES)
         + len(PRODUCED_WRAP_CASES)
         + len(COMMIT_WRAP_CASES)

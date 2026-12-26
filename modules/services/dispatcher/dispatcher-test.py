@@ -2670,8 +2670,9 @@ def readiness_gate_rows() -> None:
                 "112": {"index": 112, "body": ready_body()},
                 # the body of issue 406 (issue #409): the empty C line sits in
                 # front of the filled D line, and the seeded section of issue 114
-                # holds six empty lines, the shape that the filing rule of the
-                # factory skill writes
+                # holds six empty lines, the shape that the issue template seeds
+                # and that the filing rule of the factory skill no longer writes
+                # (issue 1016)
                 "113": {
                     "index": 113,
                     "body": (

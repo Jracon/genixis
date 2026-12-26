@@ -93,7 +93,7 @@ The end-anchored rule also stops a command text that ends with the flag token as
 ## Machine Context of a Session
 
 1. `~/.claude/CLAUDE.md` is built from modules/programs/cli/claude/CLAUDE.md, with the installed-tools list appended from the `genixis.claude.tools` option.
-2. Skills land in `~/.claude/skills`: adr, diataxis, factory, forgejo with its reference, project, search, semantic-diff, technical-english. One hunk skill comes from its package, so no vendored copy drifts.
+2. Skills land in `~/.claude/skills`: adr, diataxis, drift-free-prose, factory, forgejo with its reference, project, search, semantic-diff, technical-english. One hunk skill comes from its package, so no vendored copy drifts.
 3. A spawned leg of the loop reads the same tree from its own copy: the sandbox tier gives each leg one harness instance under `<project>/.claude-legs/<branch>/config` (dispatcher/README.md), and the dispatcher copies the live user layer into it before each spawn, so the settings, the instructions, and the skills of the machine reach the leg unchanged and the writes of the session stay inside the carve-outs of the unit.
 4. Agent tools themselves come from the llm-agents input, with `claude-code`, and each tool declares one description sentence beside its install.
 5. Session recap stays off through a declared variable, because the settings file cannot hold it reliably.
@@ -133,8 +133,8 @@ The https path changes no boundary. A push keeps ssh and its project rule, `git 
 ## Forge Hook Answers
 
 1. The hook delegates each command to the tea wrapper, which reads the working repository, the branch, the remotes, and the login from git and tea.
-2. It allows the read verbs and the create verbs of the working repository, the `--help` forms, and the read verbs of gh. Two exceptions hold in every project: the hook allows `tea issues create` and `tea comments add` with `--repo jracon/genixis`, the repository where the issues of the global instructions and the cross-instance reports of a leg live (issue 778).
-3. It asks about the entity edits, closes, reopens, merges, and label changes, a command that names another repository or login outside the two exceptions above, a command that holds a dollar, a backtick, or a substitution, a tea, gh, or push command inside another command, and a description file outside the scratch directory of the worktree.
+2. It allows the read verbs and the create verbs of the working repository, the `--help` forms, and the read verbs of gh. A `tea issues create` allows only when each Readiness class A to F of its body holds an accepted answer, the filing check of issue 1016. Two exceptions hold in every project: the hook allows `tea issues create` and `tea comments add` with `--repo jracon/genixis`, the repository where the issues of the global instructions and the cross-instance reports of a leg live (issue 778).
+3. It asks about a `tea issues create` whose body holds no accepted Readiness answer for each class, the entity edits, closes, reopens, merges, and label changes, a command that names another repository or login outside the two exceptions above, a command that holds a dollar, a backtick, or a substitution, a tea, gh, or push command inside another command, and a description file outside the scratch directory of the worktree.
 4. It denies the delete of a comment, a merge of a pull request through gh, a merge into a trunk branch, a create verb or an edit that names a human-only label, a push that overwrites or removes branches, and a commit whose subject breaks a rule of the script of the working directory.
 5. A spawned session gets a deny for a compound command (a pipe, a chain, a loop, or a substitution), so it splits the command into one plain command for each shell call. A headless session turns every ask into a deny, so the session reports on its entity and stops. The settings of a spawn carry the marker, and a replan of an ide window restores it from the recorded session kind of the window (docs/project.md).
 6. Full verb tables and deep rules sit in the forgejo skill and its reference file.
@@ -205,10 +205,11 @@ The table maps each command form that this repository names for agent work to th
 | `tea comments list <n>` | hook allow, user rule | factory skill |
 | `tea labels list`, `tea whoami` | hook allow | factory skill |
 | `tea comments add <n> "<body>"` | hook allow | AGENTS.md |
-| `tea issues create --repo jracon/genixis` | hook allow, cross-instance exception | forgejo skill |
+| `tea issues create --repo jracon/genixis` | hook allow, cross-instance exception, when each Readiness class A to F of the body holds an accepted answer | forgejo skill |
 | `tea comments add <n> "<body>" --repo jracon/genixis` | hook allow, cross-instance exception | factory skill, forgejo skill |
-| `tea issues create --description-file .scratch/<file>` | hook allow, in the working repository | factory skill |
-| `tea issues create --repo jracon/genixis --description-file .scratch/<file>` | user rule, hook allow | factory skill |
+| `tea issues create --description-file .scratch/<file>` | hook allow, in the working repository, when each Readiness class A to F of the body holds an accepted answer | factory skill |
+| `tea issues create --repo jracon/genixis --description-file .scratch/<file>` | user rule, and the hook allows it when each Readiness class A to F of the body holds an accepted answer | factory skill |
+| the comment delete, `tea comments <verb> <id>`, `tea comment <verb> <id>`, `tea c <verb> <id>`, verbs `delete` and `rm` | deny rules of the user layer close each form above a project allow, and the hook denies the verb, so the delete stays closed under no answer (issue 1015) | issue 1015, forgejo skill |
 | `tea-wrapper tea <command>`, `tea-wrapper --dry-run tea <command>` | no rule. The wrapper serves the owner at a terminal, and the hook asks about it in a session (issue 556) | docs/runbook.md, forgejo skill |
 | `tea-wrapper check-permissions -- <command>` | no rule. The hook is the one caller, through its delegation (issue 556) | forgejo skill, reference.md of the skill |
 | read verbs of `gh` | hook allow, user rule | forgejo skill |
@@ -254,8 +255,12 @@ The table maps each command form that this repository names for agent work to th
        Review trigger: an allow rule that covers flag-first shapes.
     e. No answer on a crash or a timeout. The allow rules and the deny rules of the settings layers stay
        in force under no answer. A crashed or timed-out hook degrades to the pre-hook permission state,
-       never to an open gate. Review trigger: a hook answer that becomes load-bearing for a deny that no
-       settings rule backs.
+       never to an open gate. The comment delete has a settings backing: the deny list of the user layer
+       holds one rule for each form (issue 1015, modules/programs/cli/claude.nix). The merge into a
+       trunk branch stays a deliberate hook-only deny. A deny rule still beats a hook allow (item 7 of
+       the Forge Hook Answers), and a settings pattern cannot see the base branch. A deny of
+       `tea pulls merge` also blocks the squash merge into a composition branch that the hook allows.
+       Review trigger: a hook answer that becomes load-bearing for a deny that no settings rule backs.
     Consequences: no entity tracks a fix, because no limit was rejected. The ruling on the text covers
     this file alone. The hook code and the settings rules stay hand-authored (item 10, issue 378). The
     probe status of the permission modes stays out of scope (issue 378). Status: keep as a stated design.
