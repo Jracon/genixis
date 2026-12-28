@@ -3,6 +3,8 @@ name: Issue
 about: State the problem, the goal, the scope, the test steps, the size, the alternatives considered, the acceptance criteria, and the relations
 ---
 
+<!-- Define each term that is not common knowledge where it first appears in this issue. An owner answers this issue from its text alone. -->
+
 ## Problem
 
 <!-- State what happens now and why it is wrong. Name the host, the service, the branch, and the command that shows the problem. Quote file content only from a read of the tree. Name the read command beside each quote. -->
