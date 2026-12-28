@@ -1023,7 +1023,7 @@ def park_readiness(number: int, missing: list[str], anonymous: list[str]) -> Non
         "The situation in plain words: this issue asks the factory loop to do the work of one "
         "change. The loop writes that change in one worker leg, an agent session on the "
         f"branch ai/issue-{number} of this repository. One Readiness answer is one line of the "
-        "body of this issue, in the shape Readiness <letter>: <answer>. One class names one "
+        "body of this issue, for example Readiness A: the reference is main. One class names "
         "boundary of the work: A the reference and the product, B the oracle, C the basis, "
         "D the materials, E the build rules, F the loop contract. A not-applicable line is a "
         "Readiness answer that dismisses its class, and it names the person who dismissed it. "

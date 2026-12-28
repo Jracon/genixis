@@ -267,16 +267,17 @@ of the leg asks each unanswered class in the session (see The windowed route of
 allowlist work).
 
 1. An issue that answers every class queues the worker leg.
-2. An issue with a missing class, or with a not-applicable that names no answerer, is
-   parked. The park comment names each unanswered class with its reason, asks one
-   question, and names the blocked step. The comment also states the situation in
-   plain words for an owner who has read no session (issue 1038). No event is queued,
-   and the delivery is answered. The park sets the ask status `status/needs-input`, so the board names the
-   wait. A plain answer of a person on the parked issue starts the refinement
-   continuation, which folds the answers into the body of the issue (see The status
-   labels and the refinement role). A re-set of the ready status, or a new `/loop`
-   comment on the issue, requeues the leg, so the gate runs again after the owner edits
-   the body.
+2. An issue with a missing class, or with a not-applicable that names no
+   answerer, is parked. The park comment names each unanswered class with its
+   reason, asks one question, and names the blocked step. The comment also
+   states the situation in plain words for an owner who has read no session
+   (issue 1038). No event is queued, and the delivery is answered. The park
+   sets the ask status `status/needs-input`, so the board names the wait. A
+   plain answer of a person on the parked issue starts the refinement
+   continuation, which folds the answers into the body of the issue (see The
+   status labels and the refinement role). A re-set of the ready status, or a
+   new `/loop` comment on the issue, requeues the leg, so the gate runs again
+   after the owner edits the body.
 3. A read that fails fails open, like every `tea` read of the receiver. The gate logs a
    warning, the leg starts, and the gate runs again on the next trigger. A payload
    fetch that fails too sends the leg to read the issue itself.
