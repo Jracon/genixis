@@ -604,7 +604,7 @@ def prompt_stop(windowed: bool, entity_word: str) -> str:
             "Post no park comment on the " + entity_word + " while you wait. "
             "The typed answer continues this leg on the same branch, with no new "
             "loop start. "
-            "The park comment holds the three parts of the park discipline. "
+            "The park comment holds the four parts of the park discipline. "
             "When the person ends the session with no answer, post the park comment "
             "on the " + entity_word + ", and stop."
         )
@@ -879,7 +879,8 @@ def refinement_prompt(
         + "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         "Stop after you post one comment on the issue that holds the classes you filled, one precise "
-        "question per class that waits for the owner, the blocked step, and what you verified. "
+        "question per class that waits for the owner, the blocked step, what you verified, and the "
+        "plain-words statement of the situation. "
         + prompt_stop(False, "issue")
         + payload_tail(payload)
     )

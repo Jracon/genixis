@@ -1004,12 +1004,13 @@ def set_input_label(entity: int) -> None:
 def park_readiness(number: int, missing: list[str], anonymous: list[str]) -> None:
     """Park an issue whose brief is not ready (issue #356, L2, decision D10
     of issue #350): one comment on the issue names each unanswered class,
-    asks one question, and names the blocked step. No leg starts. The park
-    sets the ask status, so the board names the wait for a human answer
-    while the ready status is gone. The comment is the answer of the loop,
-    and the body of the issue stays the record of the answers: the gate
-    writes no state of its own beyond that label, which records no answer
-    (decision D13).
+    asks one question, and names the blocked step. The comment also states
+    the situation in plain words for an owner who has read no session
+    (issue 1038). No leg starts. The park sets the ask status, so the board
+    names the wait for a human answer while the ready status is gone. The
+    comment is the answer of the loop, and the body of the issue stays the
+    record of the answers: the gate writes no state of its own beyond that
+    label, which records no answer (decision D13).
     """
     findings = [
         f"{letter.upper()} ({READINESS_CLASSES[letter]}): no Readiness answer in the body of this issue"
@@ -1018,11 +1019,25 @@ def park_readiness(number: int, missing: list[str], anonymous: list[str]) -> Non
         f"{letter.upper()} ({READINESS_CLASSES[letter]}): the not-applicable names no answerer"
         for letter in anonymous
     ]
+    plain_words = (
+        "The situation in plain words: this issue asks the factory loop to do the work of one "
+        "change. The loop writes that change in one worker leg, an agent session on the "
+        f"branch ai/issue-{number} of this repository. One Readiness answer is one line of the "
+        "body of this issue, for example Readiness A: the reference is main. One class "
+        "names one boundary of the work: A the reference and the product, B the oracle, "
+        "C the basis, D the materials, E the build rules, F the loop contract. "
+        "A not-applicable line is a Readiness answer that dismisses its class, and it "
+        "names the person who dismissed it. "
+        "The readiness gate reads the Readiness answers before a worker leg starts. It parked "
+        "this issue because the classes named above hold no accepted answer."
+    )
     body = (
         f"dispatcher: the worker leg on branch ai/issue-{number} did not start, because this issue is "
         f"parked: its brief is not ready. The readiness gate found these classes unanswered: "
         + "; ".join(findings)
-        + ". Question: give each class named above one answer, or one not-applicable line that names "
+        + ". "
+        + plain_words
+        + " Question: give each class named above one answer, or one not-applicable line that names "
         "who answered it. Write each answer as one line in the body of this issue: the word Readiness, "
         "the class letter, a colon, and the answer. The blocked step: the worker leg on this issue "
         "starts when every class A to F holds an answer or a named not-applicable. The park set the "

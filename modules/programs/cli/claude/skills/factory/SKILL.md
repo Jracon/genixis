@@ -31,7 +31,7 @@ windowed leg that meets a decision of a class that always parks asks its questio
 in the session. It waits for the typed answer of the owner and posts no park
 comment while it waits. The answer continues the leg on the same branch, with no
 new loop start. When the owner ends the session with no answer, the park comment
-lands with the three parts of the park discipline. The exception also rules the
+lands with the four parts of the park discipline. The exception also rules the
 watched start of the worker role (issue #851): the watched start runs no readiness
 gate. Before the leg works the issue, it asks one question in the session for each
 Readiness class that holds no answer. It folds each typed answer into its Readiness
@@ -105,6 +105,9 @@ explicit not-applicable. The classes are:
    performance floor.
 6. Class F, loop contract: the authorship regime, the merge delegation below protected
    branches, the budgets and stop rules, the decision catalog, and the reporting cadence.
+
+Define each term that is not common knowledge in the entity where it first appears. An
+owner who has not read the session of a leg reads the entity cold.
 
 The answers live in the body of the issue, one line per class. A line holds the word
 `Readiness`, the class letter, a colon, and the answer, for example `Readiness A: the
@@ -226,15 +229,18 @@ for, and the conditions of each form.
 ## The park
 
 A park is the stop of a leg on one question. The leg posts one comment on its entity and
-stops work. The comment holds three parts:
+stops work. The comment holds four parts:
 
 1. One precise question. Name the options when they are discrete.
 2. The blocked step: the work that waits for the answer.
 3. What the leg verified before the park, so the answer needs no new investigation.
+4. One plain-words statement of the situation. It defines each domain term that the
+   question uses, and it states what the blocked work is for. Write it for an owner who
+   has not read the session of the leg.
 
 Do not hide a decision inside a question. A question that changes no step of the work is
 no park: continue the work, and name the question in the closing comment. The readiness
-gate of the dispatcher parks an unready issue with the same three parts.
+gate of the dispatcher parks an unready issue with the same four parts.
 
 A worker leg that parks writes the ask status `status/needs-input` on its issue beside
 the park comment, with `tea issues edit <n> --add-labels status/needs-input` (issue 631,
@@ -422,8 +428,9 @@ The refinement leg is a worker leg that the rough status started. It refines the
 of its issue, and it writes no code: no commit, no push, and no pull request. It fills
 each Readiness class that the issue content answers, edits the body of the issue when
 the login of the session owns it, and posts one comment that holds the filled classes,
-one precise question per class that waits for the owner, the blocked step, and what it
-verified. When that comment asks at least one question, the leg writes the ask label
+one precise question per class that waits for the owner, the blocked step, what it
+verified, and the plain-words statement of the situation. When that comment asks at
+least one question, the leg writes the ask label
 `status/needs-input` on the issue with
 `tea issues edit <n> --add-labels status/needs-input`. The hook allows the ask label
 and the report label; it denies every human-only label. A body edit that the hook

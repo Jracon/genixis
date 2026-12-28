@@ -2778,12 +2778,15 @@ def readiness_gate_rows() -> None:
         len(events()) == 0 and len(park_comments()) == 4,
     )
     check(
-        "the park comment names the missing classes and the blocked step",
+        "the park comment names the missing classes, the blocked step, and the plain words",
         "110" in park_comments()[-1]
         and "A (reference and product)" in park_comments()[-1]
         and "F (loop contract)" in park_comments()[-1]
         and "Question" in park_comments()[-1]
-        and "blocked step" in park_comments()[-1],
+        and "blocked step" in park_comments()[-1]
+        and "The situation in plain words" in park_comments()[-1]
+        and "One Readiness answer is one line" in park_comments()[-1]
+        and "A not-applicable line is a Readiness answer" in park_comments()[-1],
     )
 
     loop_comment(111, "work it", delivery="rdy-2")
@@ -3810,7 +3813,7 @@ def windowed_route_rows() -> None:
         and "Post no park comment on the issue while you wait" in spawned["argv"][-1]
         and "The typed answer continues this leg on the same branch"
         in spawned["argv"][-1]
-        and "The park comment holds the three parts of the park discipline"
+        and "The park comment holds the four parts of the park discipline"
         in spawned["argv"][-1]
         and "post the park comment on the issue" in spawned["argv"][-1],
     )
