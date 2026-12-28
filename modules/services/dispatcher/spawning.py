@@ -879,7 +879,8 @@ def refinement_prompt(
         + "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         "Stop after you post one comment on the issue that holds the classes you filled, one precise "
-        "question per class that waits for the owner, the blocked step, and what you verified. "
+        "question per class that waits for the owner, the blocked step, what you verified, and the "
+        "plain-words statement of the situation. "
         + prompt_stop(False, "issue")
         + payload_tail(payload)
     )

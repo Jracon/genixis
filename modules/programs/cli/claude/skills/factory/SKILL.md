@@ -428,8 +428,9 @@ The refinement leg is a worker leg that the rough status started. It refines the
 of its issue, and it writes no code: no commit, no push, and no pull request. It fills
 each Readiness class that the issue content answers, edits the body of the issue when
 the login of the session owns it, and posts one comment that holds the filled classes,
-one precise question per class that waits for the owner, the blocked step, and what it
-verified. When that comment asks at least one question, the leg writes the ask label
+one precise question per class that waits for the owner, the blocked step, what it
+verified, and the plain-words statement of the situation. When that comment asks at
+least one question, the leg writes the ask label
 `status/needs-input` on the issue with
 `tea issues edit <n> --add-labels status/needs-input`. The hook allows the ask label
 and the report label; it denies every human-only label. A body edit that the hook

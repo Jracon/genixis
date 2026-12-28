@@ -474,8 +474,9 @@ The refinement leg works the brief of the issue on branch `ai/issue-N`. It draft
 Readiness line per class, fills each class that the content answers, edits the body of
 the issue when the login of the session owns it, and posts one comment that holds the
 filled classes, one precise question per class that waits for the owner, the blocked
-step, and what it verified. When that comment asks at least one question, the leg
-writes the ask status `status/needs-input` on the issue with
+step, what it verified, and the plain-words statement of the situation. When that
+comment asks at least one question, the leg writes the ask status
+`status/needs-input` on the issue with
 `tea issues edit <n> --add-labels status/needs-input`. It writes no code: no commit, no
 push, and no pull
 request. The owner answers on the thread: a plain answer on an issue that holds the ask
