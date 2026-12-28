@@ -269,7 +269,8 @@ allowlist work).
 1. An issue that answers every class queues the worker leg.
 2. An issue with a missing class, or with a not-applicable that names no answerer, is
    parked. The park comment names each unanswered class with its reason, asks one
-   question, and names the blocked step. No event is queued, and the delivery is
+   question, names the blocked step, and states the situation in plain words for an
+   owner who has read no session (issue 1038). No event is queued, and the delivery is
    answered. The park sets the ask status `status/needs-input`, so the board names the
    wait. A plain answer of a person on the parked issue starts the refinement
    continuation, which folds the answers into the body of the issue (see The status
