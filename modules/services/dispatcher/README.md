@@ -1950,10 +1950,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
     brief, and the amendment flow versions the body. A failed read fails
     open, because the receiver fails open on every tea read and a park on a
     broken read would eat the trigger with no comment able to leave. The
-    park comment names the classes and the blocked step. The issue template
-    seeds the answer lines of the web form, and the filing rule of the
-    factory skill seeds them on the tea path. The gate thus parses the
-    shape that both paths seed.
+    park comment names the classes, the blocked step, and the situation in
+    plain words. The issue template seeds the answer lines of the web form,
+    and the filing rule of the factory skill seeds them on the tea path.
+    The gate thus parses the shape that both paths seed.
 25. The two open items of stage 6 of issue #166, seated by the produced
     project rule of issue #356, L7:
 
