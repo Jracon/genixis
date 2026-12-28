@@ -31,7 +31,7 @@ windowed leg that meets a decision of a class that always parks asks its questio
 in the session. It waits for the typed answer of the owner and posts no park
 comment while it waits. The answer continues the leg on the same branch, with no
 new loop start. When the owner ends the session with no answer, the park comment
-lands with the three parts of the park discipline. The exception also rules the
+lands with the four parts of the park discipline. The exception also rules the
 watched start of the worker role (issue #851): the watched start runs no readiness
 gate. Before the leg works the issue, it asks one question in the session for each
 Readiness class that holds no answer. It folds each typed answer into its Readiness
@@ -226,15 +226,18 @@ for, and the conditions of each form.
 ## The park
 
 A park is the stop of a leg on one question. The leg posts one comment on its entity and
-stops work. The comment holds three parts:
+stops work. The comment holds four parts:
 
 1. One precise question. Name the options when they are discrete.
 2. The blocked step: the work that waits for the answer.
 3. What the leg verified before the park, so the answer needs no new investigation.
+4. One plain-words statement of the situation. It defines each domain term that the
+   question uses, and it states what the blocked work is for. Write it for an owner who
+   has not read the session of the leg.
 
 Do not hide a decision inside a question. A question that changes no step of the work is
 no park: continue the work, and name the question in the closing comment. The readiness
-gate of the dispatcher parks an unready issue with the same three parts.
+gate of the dispatcher parks an unready issue with the same four parts.
 
 A worker leg that parks writes the ask status `status/needs-input` on its issue beside
 the park comment, with `tea issues edit <n> --add-labels status/needs-input` (issue 631,

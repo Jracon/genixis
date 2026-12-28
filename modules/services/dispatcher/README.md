@@ -588,7 +588,7 @@ shape has these properties:
    session. The leg waits for the typed answer of the owner and posts no park
    comment while it waits. The answer continues the leg on the same branch, with no
    new loop start. When the owner ends the session with no answer, the park comment
-   lands. The comment holds the three parts of the park discipline of the factory
+   lands. The comment holds the four parts of the park discipline of the factory
    skill. The rule binds the windowed leg alone. A plain leg parks on its entity,
    and the readiness gate parks a plain start before any session exists.
 6. Each answer of the owner to a question of the leg follows the route of the

@@ -604,7 +604,7 @@ def prompt_stop(windowed: bool, entity_word: str) -> str:
             "Post no park comment on the " + entity_word + " while you wait. "
             "The typed answer continues this leg on the same branch, with no new "
             "loop start. "
-            "The park comment holds the three parts of the park discipline. "
+            "The park comment holds the four parts of the park discipline. "
             "When the person ends the session with no answer, post the park comment "
             "on the " + entity_word + ", and stop."
         )

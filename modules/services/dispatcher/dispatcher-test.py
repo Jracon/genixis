@@ -3810,7 +3810,7 @@ def windowed_route_rows() -> None:
         and "Post no park comment on the issue while you wait" in spawned["argv"][-1]
         and "The typed answer continues this leg on the same branch"
         in spawned["argv"][-1]
-        and "The park comment holds the three parts of the park discipline"
+        and "The park comment holds the four parts of the park discipline"
         in spawned["argv"][-1]
         and "post the park comment on the issue" in spawned["argv"][-1],
     )
