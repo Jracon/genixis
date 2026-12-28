@@ -106,7 +106,7 @@ explicit not-applicable. The classes are:
 6. Class F, loop contract: the authorship regime, the merge delegation below protected
    branches, the budgets and stop rules, the decision catalog, and the reporting cadence.
 
-A term that is not common knowledge is defined in the entity where it first appears. An
+Define each term that is not common knowledge in the entity where it first appears. An
 owner who has not read the session of a leg reads the entity cold.
 
 The answers live in the body of the issue, one line per class. A line holds the word
