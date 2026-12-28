@@ -1004,13 +1004,13 @@ def set_input_label(entity: int) -> None:
 def park_readiness(number: int, missing: list[str], anonymous: list[str]) -> None:
     """Park an issue whose brief is not ready (issue #356, L2, decision D10
     of issue #350): one comment on the issue names each unanswered class,
-    asks one question, names the blocked step, and states the situation in
-    plain words for an owner who has read no session (issue 1038). No leg
-    starts. The park sets the ask status, so the board names the wait for a
-    human answer while the ready status is gone. The comment is the answer
-    of the loop, and the body of the issue stays the record of the answers:
-    the gate writes no state of its own beyond that label, which records no
-    answer (decision D13).
+    asks one question, and names the blocked step. The comment also states
+    the situation in plain words for an owner who has read no session
+    (issue 1038). No leg starts. The park sets the ask status, so the board
+    names the wait for a human answer while the ready status is gone. The
+    comment is the answer of the loop, and the body of the issue stays the
+    record of the answers: the gate writes no state of its own beyond that
+    label, which records no answer (decision D13).
     """
     findings = [
         f"{letter.upper()} ({READINESS_CLASSES[letter]}): no Readiness answer in the body of this issue"
