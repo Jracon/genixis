@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Use when a session acts as a worker leg or a reviewer leg of the factory loop on a forge ticket, when it writes the brief of such a leg, or when a person runs a leg by hand. Covers the two roles, the brief obligation, and the risk score.
+description: Use when a session acts as a worker leg or a reviewer leg of the factory loop on a forge ticket, when it writes the brief of such a leg, or when a person runs a leg by hand. Covers the two roles, the brief obligation, and the risk checklist.
 ---
 
 # The factory loop
@@ -419,10 +419,13 @@ branch of the project, or the trunk that your brief names when it differs.
    prompt of the woken leg holds the body and the comments of its own issue,
    so the context comment reaches that prompt. The wake signal stays
    payload-free.
-9. Comment on the issue with the pull request number, what you verified, and what you
-   could not verify. Begin this comment with `/wake` only when your pull request
-   names the next issue of the flow with a `Refs` keyword and that issue must run
-   next. Stop after this comment.
+9. Tick each acceptance criterion of the issue that you verified, and link the evidence
+   at the tick. The edit of the ticks needs the ownership of the issue body. When the
+   login of the session does not own the issue, carry each tick with its evidence in
+   the closing comment. Comment on the issue with the pull request number, what you
+   verified, and what you could not verify. Begin this comment with `/wake` only when
+   your pull request names the next issue of the flow with a `Refs` keyword and that
+   issue must run next. Stop after this comment.
 
 The refinement leg is a worker leg that the rough status started. It refines the brief
 of its issue, and it writes no code: no commit, no push, and no pull request. It fills
@@ -545,14 +548,17 @@ you do not fix it.
    the AGENTS.md of the project names. Quote the outcome of
    each command in your verdict. When a command of the gate is not permitted to you,
    say so in the verdict instead of running it.
-7. Score the five risk signals below. Each signal scores 0, 1, 2, or 3.
+7. Walk the five risk signals below as the checklist of the review. Each signal that
+   holds becomes one risk statement in the verdict.
 8. Read the entity again immediately before the verdict: the pull request, its
    comments, its review comments, and its issue. The worker leg can write its
    closing comment after your first read. Do not name a comment as missing when
    the entity holds the comment at that moment.
 9. Comment your verdict on the pull request: the findings first, then the challenge
-   of the brief, then the risk score with one line of reason per signal, then the
-   verdict word alone on its line: `APPROVED` or `CHANGES`. Begin the comment with
+   of the brief, then one risk statement per signal that holds, then the
+   verdict word alone on its line: `APPROVED` or `CHANGES`. Name each acceptance
+   criterion of the issue that does not hold in the verdict. Untick it on the issue
+   when the login of the session owns the issue. Begin the comment with
    `/wake` when the verdict is `CHANGES`: the word wakes the worker continuation of
    this pull request under the bound of the loop. Begin no approved verdict with
    `/wake`. Stop after this comment.
@@ -604,7 +610,8 @@ leg never merges.
 ## The owner brief
 
 Every pull request that a worker leg opens carries an owner-oriented brief, written
-for the owner, not for another agent. It has these parts:
+for the owner, not for another agent. The `forgejo` skill states the form of this body
+and of each comment (The form of forge content). It has these parts:
 
 1. **What changed.** One paragraph, in plain words.
 2. **What the change removes.** Name what the change removes, or why nothing
@@ -644,15 +651,15 @@ decisions D11 and D13).
 
 ## The five risk signals
 
-Score each signal 0 to 3. The verdict carries the sum.
+The reviewer walks each signal below as one question about the change: does the change
+show the signal? Each signal that holds becomes one risk statement in the verdict, in
+the form that the `forgejo` skill states. The verdict carries no number for a signal.
 
-| Signal | 0 | 3 |
-| --- | --- | --- |
-| Security-surface touch | The diff touches no rule, no secret, and no boundary. | The diff changes the forge hook, an allowlist, the secrets topology, the dispatcher, or a sandbox setting. |
-| Probe failure | Every gate command and probe ran and passed. | A gate command failed, was skipped, or could not run. |
-| Session health | The worker leg hit no prompt and no denial. | The worker leg hit prompts, denials, or errors, or it stopped early. |
-| Blast radius | One host rebuilds, no data moves. | Several hosts or homes rebuild, or data migrates. |
-| First-time pattern | The repository knows this kind of change. | The repository sees this kind of change for the first time. |
+- [ ] Security-surface touch: the diff touches a rule, a secret, or a boundary, for example the forge hook, an allowlist, the secrets topology, the dispatcher, or a sandbox setting.
+- [ ] Probe failure: a gate command failed, was skipped, or could not run.
+- [ ] Session health: the worker leg hit prompts, denials, or errors, or it stopped early.
+- [ ] Blast radius: several hosts or homes rebuild, or data migrates.
+- [ ] First-time pattern: the repository sees this kind of change for the first time.
 
 ## What a leg never does
 
