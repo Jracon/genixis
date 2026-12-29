@@ -140,7 +140,7 @@ Each event source reaches the loop through one entry mode, passes its gate, and 
 
 The path of one webhook delivery, from the forge to the event file, with the sweep pass that the receiver thread itself runs at the end (receiver.py, `do_POST`).
 
-The receiver writes one journal line per accepted delivery, with the event type and the delivery id (issue 1042, landing 1), so the order of the deliveries can be read from the journal. The line sits after the signature check, so a rejected request writes no header data to the journal. It sits after the reply and before the payload work, so it lands whatever the work does, and a delivery that no rule routes still holds its line.
+The receiver writes one journal line per accepted delivery, with the event type and the delivery id (issue 1042, landing 1). The order of the deliveries can be read from the journal. The line sits after the signature check, so a rejected request writes no header data to the journal. It sits after the reply and before the payload work, so it lands whatever the work does. A delivery that no rule routes still holds its line.
 
 ```mermaid
 sequenceDiagram

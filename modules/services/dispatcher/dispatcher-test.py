@@ -1570,7 +1570,7 @@ def receiver_rows() -> None:
 
     # the journal line of each delivery (issue 1042, landing 1): the
     # receiver writes one line per accepted delivery, with the event type
-    # and the delivery id, so the order of the deliveries can be read from
+    # and the delivery id. The order of the deliveries can be read from
     # the journal. The line lands after the reply, so the check waits for
     # the line of the last request. A delivery with a wrong signature
     # writes no line: the headers of a rejected request are unverified
