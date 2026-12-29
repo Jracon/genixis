@@ -1568,6 +1568,30 @@ def receiver_rows() -> None:
         "a ping delivery is accepted and ignored", status == 200 and len(events()) == 0
     )
 
+    # the journal line of each delivery (issue 1042, landing 1): the
+    # receiver writes one line per accepted delivery, with the event type
+    # and the delivery id, so the order of the deliveries can be read from
+    # the journal. The line lands after the reply, so the check waits for
+    # the line of the last request. A delivery with a wrong signature
+    # writes no line: the headers of a rejected request are unverified
+    # data, so they reach no journal record
+    check(
+        "each accepted delivery logs one line with event type and id",
+        any(
+            "recv-2" in message and "issue_comment" in message
+            for message in log_messages
+        )
+        and wait_for(
+            lambda: any(
+                "recv-3" in message and "ping" in message for message in log_messages
+            )
+        ),
+    )
+    check(
+        "a rejected delivery logs no line with its delivery id",
+        not any("recv-1" in message for message in log_messages),
+    )
+
     # every spawn attempt, retried or failed, went through the scope wrapper:
     # the machinery of no leg can land in the cgroup of the receiver unit
     check(
