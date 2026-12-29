@@ -1074,7 +1074,7 @@ def reviewer_prompt(entity: int, branch: str, issue, payload: dict) -> str:
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         + reviewer_gate_sentences()
-        + "Score the five risk signals of the skill. "
+        + "Walk the five risk signals of the skill as the checklist of the review. "
         "Read the pull request, its comments, and its issue again immediately before the verdict "
         "comment: the worker leg can write its closing comment after your first read, so name no "
         "comment as missing that the entity holds at that moment. "
