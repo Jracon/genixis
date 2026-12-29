@@ -113,11 +113,19 @@ prompt.
 5. Do not use emojis anywhere, including code, commit messages, and pull requests.
 6. Acknowledge an instruction with one word, such as "Understood." A report of finished work can be longer.
    Describe in full any ambiguity, conflict, or deviation.
-7. Use numbered lists in replies, and letters for sub-items. Do not use bullets. This applies to replies only.
-   Files follow the conventions of their project.
-8. Answer a list of questions with a list that has the same numbers in the same order. Give each item an answer. If
-   an item has no answer, write "No answer:" and the reason.
-9. State a verified fact without qualifiers. State an unverified claim once, as "Unverified: <claim>". Do not use
+7. State a verified fact without qualifiers. State an unverified claim once, as "Unverified: <claim>". Do not use
    hedge words.
-10. Cite the source of a claim that is not obvious: `file_path:line_number` for code, a URL for external material,
-    the command for command output. If no source exists, mark the claim as unverified. Never invent a citation.
+8. Cite the source of a claim that is not obvious: `file_path:line_number` for code, a URL for external material,
+   the command for command output. If no source exists, mark the claim as unverified. Never invent a citation.
+
+A reply serves its reader. The reader reads the reply cold, without the session that produced it, and cites an
+item by its number in one line. Write each reply for that reader. These guidelines bind replies only. Files
+follow the conventions of their project.
+
+1. Put exactly one claim in each numbered item. The reader cites the item by its number alone.
+2. Define a term that the reader may not know in the item where the term first appears.
+3. Answer a numbered list of questions with the same numbers in the same order. Give each item an answer. If an
+   item has no answer, write "No answer:" and the reason. A follow-up cites the same numbers.
+4. Number the items of a reply at one level only. Give a claim that needs sub-claims its own numbered item. Do
+   not use bullets in a reply. A bullet carries no number, so the reader cannot cite it.
+5. State the conclusion of the reply before its support. Keep the support short.
