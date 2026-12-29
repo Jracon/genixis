@@ -172,7 +172,7 @@ bodies.
 Forge content is each body and each comment that a person or a leg posts on the forge. Write it for the owner
 first. The agents that need the full detail read the collapsed blocks of item 4.
 
-1. Start each body and each comment with a summary of one or two sentences. State the action of the owner after
+1. Start each body and each comment with a summary of one or two sentences. Name the action of the owner after
    the summary. When the owner needs no action, write the word none.
 2. Keep each section short. Carry state in checkboxes. Carry a comparison in a table.
 3. Write a reference to an issue or a pull request as `#N`. Link a file reference to the forge at a commit, with
@@ -180,7 +180,7 @@ first. The agents that need the full detail read the collapsed blocks of item 4.
 4. Put evidence for agents below the summary in one collapsed `<details>` block. Evidence is command output and
    the full detail of a finding. Give the block one `<summary>` label. The forge renders the block collapsed,
    and it renders Markdown inside it.
-5. State risk as a list of statements. Each statement names what can break, where, and links the lines.
+5. Write risk as a list of statements. Each statement names what can break, where, and links the lines.
 
 ## Conventions
 
