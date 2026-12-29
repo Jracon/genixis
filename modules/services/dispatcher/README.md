@@ -82,7 +82,7 @@ resolves at call time.
 | `wake.py` | The wake: the wake command and its bound, the wake hold, the dead-session walk of the parked windowed records, the stop-failure records, and the reset that a human act carries. |
 | `spawning.py` | The spawn machinery: the spawn plans, the trunk selection, the entity payload, the prompt builders, the plain and the sandboxed spawn, and the failure reports. |
 | `spool.py` | The spool: the sweep lock, the pace floor, the dead-session walk that opens each pass, and the event processing that turns one queued event into at most one spawn. |
-| `receiver.py` | The webhook receiver: the HTTP server, the signature check, and the request deadline. |
+| `receiver.py` | The webhook receiver: the HTTP server, the signature check, the request deadline, and the journal line of each accepted delivery. |
 | `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
 | `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
 | `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, the overlay layer and the shared-tree reconcile, and the teardown. |
@@ -140,6 +140,8 @@ Each event source reaches the loop through one entry mode, passes its gate, and 
 
 The path of one webhook delivery, from the forge to the event file, with the sweep pass that the receiver thread itself runs at the end (receiver.py, `do_POST`).
 
+The receiver writes one journal line per accepted delivery, with the event type and the delivery id (issue 1042, landing 1). The order of the deliveries can be read from the journal. The line sits after the signature check, so a rejected request writes no header data to the journal. It sits after the reply and before the payload work, so it lands whatever the work does. A delivery that no rule routes still holds its line.
+
 ```mermaid
 sequenceDiagram
     participant F as the forge
@@ -149,6 +151,7 @@ sequenceDiagram
     F->>R: POST one delivery, with its event and delivery headers
     R->>R: check the length, read the secret, compare the signature (do_POST, signature)
     R-->>F: answer 200 accepted, or 403 on a wrong signature
+    R->>R: log the event type and the delivery id of the accepted delivery (do_POST)
     R->>E: route the payload, after the reply (handle_payload)
     E->>E: filter the repository, dispatch the delivery kind (handle_payload)
     E->>D: write zero or one event file of events/ (enqueue)
