@@ -2,6 +2,10 @@
   Give the pull request a Conventional Commits title, as the COMMITS section of AGENTS.md defines it.
 -->
 
+## Summary
+
+<!-- The `forgejo` skill states the form of this body and of each comment: its section The form of forge content. -->
+
 ## What changed
 
 <!-- Write one paragraph in plain words. Give one topic for each commit. -->

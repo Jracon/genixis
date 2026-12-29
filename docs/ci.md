@@ -387,8 +387,8 @@ The gate and the update workflow name each user and the Darwin configuration in 
 
 ## Templates
 
-1. Issue template asks for the problem, the goal, the scope, the test steps, the size, the alternatives, the acceptance criteria, and the relations (.forgejo/ISSUE_TEMPLATE/issue.md).
-2. Pull request template asks for the owner brief: what changed, what the change removes, why, the alternatives rejected, where the risk sits, the machine decisions, the spine files, the test evidence, and the issues (.forgejo/PULL_REQUEST_TEMPLATE.md). Its template keeps the attribution line on a pull request that an agent wrote (docs/adr/attribution-lines.md).
+1. Issue template asks for the summary, the problem, the goal, the scope, the test steps, the size, the alternatives, the acceptance criteria, and the relations (.forgejo/ISSUE_TEMPLATE/issue.md).
+2. Pull request template asks for the summary, then the owner brief: what changed, what the change removes, why, the alternatives rejected, where the risk sits, the machine decisions, the spine files, the test evidence, and the issues (.forgejo/PULL_REQUEST_TEMPLATE.md). Its template keeps the attribution line on a pull request that an agent wrote (docs/adr/attribution-lines.md).
 3. Templates are read from the default branch, so a new template starts to work only after its pull request merges.
 
 ## Gate Rules
@@ -397,7 +397,7 @@ The gate and the update workflow name each user and the Darwin configuration in 
 2. One flake check carries the go tests, so a pull request that cannot run the tests locally still gets the authoritative run from the runner (docs/runbook.md holds the environment note).
 3. Harnesses of the hook and the dispatcher run in CI on every pull request, so a leg without a python3 of its own still covers them. A leg can lack python3, and the lack is intermittent (issue 225). Probe `python3 --version` before you leave a harness run to CI.
 4. A change to a gate carries its tests and its documents in the same commit.
-5. Every pull request of the loop carries a brief: what changed, why, which alternatives were rejected, and where the risk sits. A reviewer challenges the brief, and the risk score ranks the attention of the owner.
+5. Every pull request of the loop carries a brief: what changed, why, which alternatives were rejected, and where the risk sits. A reviewer challenges the brief, and its risk statements rank the attention of the owner.
 
 ## Purpose of the Gate
 
@@ -409,4 +409,4 @@ Read a red gate: the dispatcher turns it into a nudge leg on the branch (docs/se
 
 Change the gate: edit the workflow, and the pull request that carries it runs the changed workflow itself.
 
-Write an entity: start from the template of the forge. Pull request body follows the template sections; the owner brief of the factory skill fills them.
+Write an entity: start from the template of the forge. Pull request body follows the template sections; the owner brief of the factory skill fills them. The `forgejo` skill states the form of each body and each comment: its section The form of forge content.
