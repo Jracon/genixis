@@ -419,8 +419,8 @@ branch of the project, or the trunk that your brief names when it differs.
    prompt of the woken leg holds the body and the comments of its own issue,
    so the context comment reaches that prompt. The wake signal stays
    payload-free.
-9. Tick each acceptance criterion of the issue that you verified, and link the evidence
-   at the tick. The edit of the ticks needs the ownership of the issue body. When the
+9. Tick each verified acceptance criterion of the issue, and link the evidence at
+   the tick. The edit of the ticks needs the ownership of the issue body. When the
    login of the session does not own the issue, carry each tick with its evidence in
    the closing comment. Comment on the issue with the pull request number, what you
    verified, and what you could not verify. Begin this comment with `/wake` only when
@@ -556,9 +556,9 @@ you do not fix it.
    the entity holds the comment at that moment.
 9. Comment your verdict on the pull request: the findings first, then the challenge
    of the brief, then one risk statement per signal that holds, then the
-   verdict word alone on its line: `APPROVED` or `CHANGES`. Name each acceptance
-   criterion of the issue that does not hold in the verdict. Untick it on the issue
-   when the login of the session owns the issue. Begin the comment with
+   verdict word alone on its line: `APPROVED` or `CHANGES`. In the verdict, name
+   each acceptance criterion that does not hold. Untick it on the issue when the
+   login of the session owns the issue. Begin the comment with
    `/wake` when the verdict is `CHANGES`: the word wakes the worker continuation of
    this pull request under the bound of the loop. Begin no approved verdict with
    `/wake`. Stop after this comment.
