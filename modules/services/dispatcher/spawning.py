@@ -1031,7 +1031,7 @@ def planner_prompt(
         "instead: name jracon, name the bound, and stop. "
         "Bring the branch level with the default branch before the push: run "
         "git fetch origin, then git merge --no-ff origin/main -m "
-        f"chore: merge origin/main into {branch}. "
+        f'"chore: merge origin/main into {branch}". '
         "Run one plain command in each shell call: no pipe, no chain, no loop, no "
         "command substitution, no shell variable. "
         + commit_sentences()

@@ -9058,7 +9058,8 @@ def planner_route_rows() -> None:
     clear_spool()
 
     # the hand route prints the same planner brief, and the naming line and
-    # the usage answer the role
+    # the usage answer the role; the catch-up merge message rides in quotes,
+    # the form that one plain shell call parses
     code, text, err = run_prompt("planner", "205")
     check(
         "the prompt command prints the planner brief of the room issue",
@@ -9067,6 +9068,7 @@ def planner_route_rows() -> None:
         and "room issue 205" in text
         and "Promotes comment" in text
         and "project campaign add-node" in text
+        and 'merge --no-ff origin/main -m "chore:' in text
         and "Open no pull request" in text
         and prompt_naming_line() == err,
     )
