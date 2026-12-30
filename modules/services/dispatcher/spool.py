@@ -146,11 +146,11 @@ def spawned_event_record(
     to processed/. The session record of the branch (issue #524) survives
     the release of the in-flight entry, so it lands before the event leaves
     the spool. The plan names the plan the spawn resolved (issue 996), and
-    the record carries it as the plan the session runs under; no code
+    the record carries it as the plan the session runs under. No code
     compares it (issue 1042, landing 4). The served id names the highest
-    comment id the prompt carried (issue 1042, landing 3), and the cursor
+    comment id the prompt carried (issue 1042, landing 3). The cursor
     write takes it, so the next wake of the branch serves the comments
-    above it; a spawn that fails never reaches this record, so its cursor
+    above it. A spawn that fails never reaches this record, so its cursor
     stays.
     """
     data = (envelope or {}).get("data") or {}
