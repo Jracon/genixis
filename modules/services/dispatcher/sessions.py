@@ -180,15 +180,15 @@ def resume_uuid(branch: str) -> str:
     carrier of a new spawn reaches that state. The leg then starts fresh,
     and its record carries the mark.
 
-    The plan of the new spawn guards nothing (issue 1042, landing 4): a
-    record whose plan differs resumes anyway, the spawn passes the
-    recorded uuid with the new flags, and the harness starts a copy of the
-    session that keeps the whole conversation under the new setting. The
-    envelope of the copy names its own uuid, and the record of the branch
-    takes it (spool.py, spawned_event_record), so the record names the id
-    of the copy and the plan it runs under. The copy loses the prompt
-    cache, the cost of the carry. A record that names no plan predates the
-    field and resumes the same way.
+    The plan of the new spawn guards nothing (issue 1042, landing 4). A
+    record whose plan differs resumes anyway. The spawn passes the
+    recorded uuid with the new flags, and the harness starts a copy of
+    the session. The copy keeps the whole conversation under the new
+    setting. The envelope of the copy names its own uuid, and the record
+    of the branch takes it (spool.py, spawned_event_record). The record
+    then names the id of the copy and the plan it runs under. The copy
+    loses the prompt cache, the cost of the carry. A record that names no
+    plan predates the field and resumes the same way.
     """
     entry = branch_sessions().get(branch)
     if not isinstance(entry, dict):
