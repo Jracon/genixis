@@ -176,7 +176,7 @@ sequenceDiagram
     T->>U: fire the run service every minute (dispatcher.nix, OnUnitActiveSec)
     U->>W: run one sweep pass (dispatcher.py, main)
     W->>W: take the sweep lock, check the pace (SweepLock, pace_ok)
-    W->>I: walk the windowed entries and the parked records, free each dead session with one comment (release_dead_windowed, drop_dead_windowed_holds)
+    W->>I: walk the in-flight entries, free each dead windowed session with one report, free each ended plain entry in silence (release_dead_sessions)
     W->>I: claim the branch, with the release rules of the entry first (claim_slot)
     I-->>W: the branch is free, or the event stays queued
     W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)

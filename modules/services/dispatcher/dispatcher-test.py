@@ -4201,11 +4201,6 @@ def windowed_route_rows() -> None:
         and "132" in park_comments()[-1]
         and "A (reference and product)" in park_comments()[-1],
     )
-    # each cleanup release of a windowed entry of this section parked the
-    # entry for the wake of its final comment: the windowed handoff rows of
-    # the wake section below prove that grammar, so this section leaves no
-    # record behind
-    common.store_json(state / "wakehold.json", [])
 
 
 windowed_route_rows()
@@ -5842,10 +5837,6 @@ def crash_release_rows() -> None:
         ),
     )
     inflight_mod.release_inflight("ai/issue-62")
-    # the matrix above released one dead session per row, and each release parked
-    # its entry for the wake of issue #612: no comment of the agent login on
-    # entity 62 follows, so the next block starts from an empty hold
-    common.store_json(state / "wakehold.json", [])
 
     # the owner release step (issue #605): one command frees a held entry at
     # once, whatever its session does, stops the session of the leg, and starts
