@@ -165,7 +165,7 @@ def session_progress(branch: str) -> float:
         return 0.0
 
 
-def resume_uuid(branch: str, plan: str) -> str:
+def resume_uuid(branch: str) -> str:
     """The UUID that a worker, nudge, or refinement leg of this branch
     resumes, or "". A record exists only after a spawn of the branch
     returned its envelope
@@ -177,12 +177,17 @@ def resume_uuid(branch: str, plan: str) -> str:
     isolation switch resumes nothing too (issue 823). A resumed session
     keeps the launch state of its recording, the switch included. No
     carrier of a new spawn reaches that state. The leg then starts fresh,
-    and its record carries the mark. A record whose plan differs from the
-    plan of the new spawn resumes nothing too (issue 996), the same shape:
-    the plan rode the launch state of its recording, and no carrier of a
-    new spawn reaches that state. A record that names no plan predates the
-    field, so the code cannot prove the plan of its session, and the leg
-    starts fresh once at the deploy of the mark.
+    and its record carries the mark.
+
+    The plan of the new spawn guards nothing (issue 1042, landing 4): a
+    record whose plan differs resumes anyway, the spawn passes the
+    recorded uuid with the new flags, and the harness starts a copy of the
+    session that keeps the whole conversation under the new setting. The
+    envelope of the copy names its own uuid, and the record of the branch
+    takes it (spool.py, spawned_event_record), so the record names the id
+    of the copy and the plan it runs under. The copy loses the prompt
+    cache, the cost of the carry. A record that names no plan predates the
+    field and resumes the same way.
     """
     entry = branch_sessions().get(branch)
     if not isinstance(entry, dict):
@@ -191,7 +196,6 @@ def resume_uuid(branch: str, plan: str) -> str:
     if (
         entry.get("windowed")
         or not entry.get("isolation_switch")
-        or entry.get("plan") != plan
         or not transcript_exists(
             str(entry.get("worktree") or ""), uuid, str(entry.get("config_dir") or "")
         )
