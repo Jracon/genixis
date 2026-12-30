@@ -1965,12 +1965,12 @@ def spawn_leg(
     no carrier of a new spawn reaches it, so that leg starts fresh
     (issue 823, machine decision 29 of the README). A record whose plan
     differs from the plan of the new spawn resumes it as a copy (issue
-    1042, landing 4): the spawn passes --resume with the recorded uuid and
-    the new plan, the harness starts a copy that keeps the whole
-    conversation under the new setting, and the envelope of the copy
-    records its own uuid on the branch, so the record names the id of the
-    copy and its new plan. The copy loses the prompt cache, the cost of
-    the carry.
+    1042, landing 4). The spawn passes --resume with the recorded uuid
+    and the new plan. The harness starts a copy that keeps the whole
+    conversation under the new setting. The envelope of the copy records
+    its own uuid on the branch, so the record names the id of the copy
+    and its new plan. The copy loses the prompt cache, the cost of the
+    carry.
     The refinement leg is never windowed (machine decision 34), and neither
     is a research leg nor its review, because a chained start names no
     permission mode. The research spawn
