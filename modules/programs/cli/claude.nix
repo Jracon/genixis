@@ -71,6 +71,16 @@ let
         # rule for each other variable.
         "Bash(printenv CARGO_HOME)"
         "Bash(project add *)"
+        # the campaign verbs of the planner legs (issue 1006, stage 3): the
+        # write verbs append to the campaign file alone, every write leaves a
+        # valid artifact, and the caller commits the change, so no verb
+        # discards content. The rules sit in this layer because each
+        # dispatcher instance serves the campaign branches of its own
+        # repository (lib/dispatcher-instances.nix), and the spawn of a leg
+        # copies this layer into its config.
+        "Bash(project campaign add-edge *)"
+        "Bash(project campaign add-node *)"
+        "Bash(project campaign view*)"
         "Bash(project clean*)"
         "Bash(project close*)"
         "Bash(project spawn *)"

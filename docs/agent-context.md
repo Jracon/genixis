@@ -177,6 +177,7 @@ The table maps each command form that this repository names for agent work to th
 | `git rm <paths>` | project rule | AGENTS.md |
 | `printenv <name>` | project rule | no source names it for agent work. Issue 509 keeps the rule as an orientation command of legs |
 | `printenv CARGO_HOME` | user rule | AGENTS.md, issue 803 |
+| `project campaign add-node`, `project campaign add-edge`, `project campaign view` | user rule | docs/campaigns.md, dispatcher README (the planner leg) |
 | `tea pulls create --repo jracon/genixis --description-file .scratch/<file>` | project rule, hook allow | factory skill, forgejo skill |
 | `rg <pattern> <path>` | user rule | search skill |
 | `fd <pattern> <path>` | user rule. Deny rules close the exec flags | search skill |
