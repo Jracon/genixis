@@ -109,6 +109,14 @@ let
     # denying mode. Remove this entry when a harness build passes the
     # plain-leg tracked-file edit under dontAsk again
     "DISPATCHER_PERMISSION_MODE=auto"
+    # the plans of the two leg roles: the knobs set the deployment
+    # value to claude, so the automatic legs spend the claude quota
+    # first and the zai plan serves the remainder (issue 1033). The
+    # code default of spawning.py stays zai. A plan label of an entity
+    # overrides the knobs (issue 996). A unit change back moves every
+    # leg.
+    "DISPATCHER_WORKER_PLAN=claude"
+    "DISPATCHER_REVIEWER_PLAN=claude"
     # the git transport of a leg inside the tier: ssh to the forge through
     # the tailnet name of this host (the forge ssh port of the container
     # mapping, ssh.nix and forgejo.nix hold the other halves), the key from
