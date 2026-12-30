@@ -465,8 +465,8 @@ def spawn_plan(kind: str, payload: dict) -> tuple[str, str]:
 def entity_payload(kind: str, entity: int, issue) -> dict:
     """Fetch the entity of a leg at spawn time, after the fetch of the clone
     and before the spawn command (issue #311). A worker, refinement,
-    research, or research-review leg reads its issue with its comments. A
-    nudge or reviewer leg reads the
+    research, research-review, or planner leg reads its issue with its
+    comments. A nudge or reviewer leg reads the
     pull request, its
     comments, its review comments, and the linked issue with its comments
     when the number resolves: the event carries it, or the closing keyword
@@ -478,8 +478,9 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
     answer carries no reads, and the prompt names the cut instead. The
     answer also carries the label names of the entity that rules the plan
     of the spawn (issue 996): the issue that a worker, refinement,
-    research, research-review, or nudge leg works, and the pull request
-    that a reviewer leg reads, because the reads the payload already makes
+    research, research-review, planner, or nudge leg works, and the pull
+    request that a reviewer leg reads, because the reads the payload
+    already makes
     carry the labels and the plan read adds no tea call. A fetch that
     failed answers no label list, and the plan knob of the role serves.
     """
@@ -488,7 +489,7 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
     linked = None
     ruling: list[str] | None = None
     try:
-        if kind in ("worker", "refinement", "research", "research-review"):
+        if kind in ("worker", "refinement", "research", "research-review", "planner"):
             data = tea_read("issues", str(entity), "--comments")
             reads.append((f"tea issues {entity} --comments", data))
             ruling = label_names(data.get("labels") if isinstance(data, dict) else None)
@@ -972,6 +973,77 @@ def research_review_prompt(
     )
 
 
+def planner_prompt(
+    entity: int,
+    branch: str,
+    payload: dict,
+    cause: str = "",
+    windowed: bool = False,
+) -> str:
+    """The brief of a planner leg (issue 1006, stage 3). The room issue of a
+    campaign holds its discoveries, rulings, and questions, and the graph of
+    campaign.json routes the work of its nodes. The leg promotes the ruled
+    prose of the room into the graph through the write verbs of the project
+    tool, one mutation commit per promotion, each citing the comment it
+    promotes. The leg writes no other code of the repository, it opens no
+    pull request, because the campaign branch is the artifact and the merge
+    of every change stays with the owner. The append-only toolkit rules what
+    the leg may mutate, and the classes the issue rules out escalate to the
+    owner in one comment that names them. The leg resumes no session, so a
+    repeated planner run reads the room fresh.
+    """
+    source = issue_source(entity, payload, "")
+    started = (
+        cause + " "
+        if cause
+        else f"A person asked for planning work on issue {entity}, the room of "
+        f"the campaign on branch {branch}. "
+    )
+    return (
+        f"You are a planner leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
+        + started
+        + f"Work the room issue {entity}: read its thread, and promote into "
+        "campaign.json the discoveries that the room rules. "
+        + source
+        + "Follow the factory skill, role worker, with the deltas of the planner "
+        "role. This leg plans and mutates the graph, and it writes no other "
+        "code. "
+        "Mutate the graph only through the write verbs of the project tool: "
+        "project campaign add-node and project campaign add-edge, in the "
+        "worktree of this branch. Every write leaves a valid artifact, and a "
+        "refused write changes no file. "
+        "The promotion door: prose becomes routing only through a graph "
+        "mutation commit that cites the forge comment it promotes. Make one "
+        "commit per promotion. The message of each commit that changes "
+        "campaign.json names the comment it promotes with one line in its "
+        f"body: Promotes comment <id> of issue {entity}. "
+        "Regenerate the view with project campaign view in the same commit, so "
+        f"{CAMPAIGN_VIEW} lands with the data. "
+        "The append-only toolkit rules what you may mutate: you add nodes and "
+        "edges. A semantics change, a budget change, and the removal of "
+        "anything from the graph are not yours to make: post one comment on "
+        "the room issue that names the requested change, names jracon, and "
+        "says that the owner makes the re-plan, then stop and push nothing of "
+        "it. "
+        f"The mutation bound: at most {MUTATION_LIMIT} commits that change "
+        "campaign.json land on this branch between commits of a person. Count "
+        "the window with git log before you commit, and when the next mutation "
+        "would pass the bound, post the escalation comment on the room issue "
+        "instead: name jracon, name the bound, and stop. "
+        "Bring the branch level with the default branch before the push: run "
+        "git fetch origin, then git merge --no-ff origin/main -m "
+        f'"chore: merge origin/main into {branch}". '
+        "Run one plain command in each shell call: no pipe, no chain, no loop, no "
+        "command substitution, no shell variable. "
+        + commit_sentences()
+        + f"Push the branch with: git push -u origin {branch}. "
+        "Open no pull request on this branch: the branch is the artifact, and "
+        "the review of every change stays with the owner. "
+        "Stop after you comment on the room issue with what you changed and "
+        "what you verified. " + prompt_stop(windowed, "issue") + payload_tail(payload)
+    )
+
+
 def nudge_prompt(
     entity: int,
     branch: str,
@@ -1116,6 +1188,23 @@ def render_prompt(kind: str, entity: int, windowed: bool = False) -> str | None:
     if kind == "research-review":
         payload = entity_payload(kind, entity, None)
         return research_review_prompt(entity, RESEARCH_BRANCH.format(n=entity), payload)
+    if kind == "planner":
+        # the planner branch comes from the campaign store, the same read the
+        # route of the looped path makes: the hand route and the looped route
+        # deliver the same brief (issue 1006, stage 3)
+        store = campaign_store()
+        if store is None:
+            log.error("could not read the campaign store for the planner prompt")
+            return None
+        if campaign_nodes(store, entity):
+            log.error("issue %s is a node of a campaign, not its room", entity)
+            return None
+        ref, _campaign = campaign_room(store, entity)
+        if ref is None:
+            log.error("no campaign names issue %s as its room", entity)
+            return None
+        payload = entity_payload(kind, entity, None)
+        return planner_prompt(entity, campaign_branch(ref), payload)
     try:
         pull = tea_read("pulls", str(entity))
     except (OSError, ValueError, subprocess.SubprocessError) as err:
@@ -1249,6 +1338,25 @@ def build_research_review_prompt(
     return research_review_prompt(entity, branch, payload, cause)
 
 
+def build_planner_prompt(
+    entity: int,
+    branch: str,
+    cause: str,
+    issue,
+    payload: dict,
+    windowed: bool,
+    resume: str,
+    trunk: tuple[str, bool],
+) -> str:
+    """The planner row of the prompt table (issue 1006, stage 3): the
+    planner brief, with the cause of the route and the windowed flag of the
+    start. The resume and trunk parameters serve the uniform signature alone:
+    the planner leg resumes no session, and its branch is the campaign
+    branch, which no trunk of the project names.
+    """
+    return planner_prompt(entity, branch, payload, cause, windowed)
+
+
 def build_reviewer_prompt(
     entity: int,
     branch: str,
@@ -1274,6 +1382,7 @@ PROMPT_BUILDERS = {
     "refinement": build_refinement_prompt,
     "research": build_research_prompt,
     "research-review": build_research_review_prompt,
+    "planner": build_planner_prompt,
     "reviewer": build_reviewer_prompt,
 }
 
@@ -1962,6 +2071,14 @@ def report_event_exception(event: EventRecord, exc: BaseException) -> None:
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
+from campaigns import (  # noqa: E402
+    CAMPAIGN_VIEW,
+    MUTATION_LIMIT,
+    campaign_branch,
+    campaign_nodes,
+    campaign_room,
+    campaign_store,
+)
 from events import (  # noqa: E402
     INPUT_LABEL,
     RESEARCH_BRANCH,
