@@ -2131,12 +2131,13 @@ The phase text leaves these open. The brief of the pull request repeats them.
     its claude call, a windowed spawn carries none, and the dispatcher code
     and the project binary build from one flake generation, so a dispatcher
     that writes the mark spawns through a binary that writes the switch. The
-    brief of a resumed leg names
-    where the delta since the prior leg sits and says that the permission
-    rules may have changed: the session keeps its denial history, so it may
-    skip a command that a fresh leg would retry — the permission-half kin
-    of machine decision 19, which seated a permission fact of the harness
-    the same way. The harness build on the host must be 2.1.257 or newer
+    head of the wake prompt of a resumed leg says that the permission
+    rules may have changed: the session keeps its denial history, so the
+    leg retries a command that the prior leg saw denied — the
+    permission-half kin of machine decision 19, which seated a permission
+    fact of the harness the same way. No other prompt of a branch holds
+    that rule, so the head carries it on every wake (issue 1042, landing
+    3). The harness build on the host must be 2.1.257 or newer
     for the same-id resume, and the work of the issue verified the build
     before it relied on the flag. The `prompt` entry point prints the fresh
     brief of a hand spawn: a hand spawner that wants a resumed leg passes
@@ -2742,9 +2743,11 @@ The phase text leaves these open. The brief of the pull request repeats them.
     request of the thread. The wake prompt holds the comments above the
     cursor from every author other than the agent login, in id order,
     each with its id, its author, its time, and its entity, beside the
-    operational tail of the role. The role rules, the commit rules, the
-    resume note, and the payload sit in the transcript of the session
-    that the spawn resumes, so the prompt carries no second copy of them.
+    denial-history rule and the operational tail of the role. The role
+    rules and the commit rules sit in the transcript of the first leg of
+    the branch, the prompt repeats no payload, and the denial-history
+    rule rides the head of every wake prompt, because no other prompt of
+    a branch holds it.
     The dispatcher reads the comments from the forge at spawn time, so a
     delivery that the forge superseded loses none, and the payload of a
     nudge or reviewer leg reads the pull request with its comments in one

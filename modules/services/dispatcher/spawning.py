@@ -651,7 +651,10 @@ def wake_block(payload: dict, branch: str) -> str:
     delivery that the forge superseded loses none: the read sees every
     comment that arrived before the spawn. A wake that serves no comment
     names the empty set, so the leg knows that no message waits and reads
-    the entity when its cause names text there.
+    the entity when its cause names text there. The head carries the
+    denial-history rule of the resume, because no prompt of a branch holds
+    it otherwise: the first leg read no resume note, and the rule must
+    reach every leg that continues a session.
 
     The cursor of the branch (sessions.py, branch_cursor) rules the slice,
     and the spawn that serves the block moves the cursor to the id of its
@@ -661,6 +664,10 @@ def wake_block(payload: dict, branch: str) -> str:
     messages = wake_comments(payload, branch_cursor(branch))
     head = (
         "This leg continues the recorded session of this branch. "
+        "The session keeps the denial history of the prior leg, and the "
+        "permission rules may have changed since it ran: a command that it "
+        "saw denied may be allowed now, so try such a command again before "
+        "you report it as blocked. "
         "The messages below are the comments of the thread above the cursor "
         "of this branch, from every author other than the agent login, in id "
         f"order, read from the forge at {payload['time']}. A comment of the "

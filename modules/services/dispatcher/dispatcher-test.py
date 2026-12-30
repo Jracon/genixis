@@ -4588,6 +4588,12 @@ def wake_prompt_rows() -> None:
         and "resumes the recorded session" not in wake_text,
     )
     check(
+        "the wake prompt carries the denial-history rule of the resumed session",
+        "denial history" in wake_text
+        and "permission rules may have changed" in wake_text
+        and "try such a command again before you report it as blocked" in wake_text,
+    )
+    check(
         "the cursor of the branch records the last served message",
         sessions.branch_cursor("ai/issue-192") == 9103,
     )
