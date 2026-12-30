@@ -44,6 +44,9 @@ holds the full rule that each term serves:
     campaign        one work graph of one effort, one branch of the store that holds it
     campaign gate   the blocked check of the work graph before a worker event is queued
     merge edge      the re-evaluation walk that a merged pull request starts
+    planner         the leg that promotes the ruled prose of the room into the campaign graph
+    promotion door  the rule that a graph mutation commit cites the comment it promotes
+    mutation bound  the per-campaign limit of agent mutation commits between commits of a person
     windowed        the leg kind whose prompts a person answers in the view
     serving trunk   the base branch of a leg, named by the clone config
     envelope        the JSON answer of a spawn, with its exit code
@@ -108,6 +111,7 @@ def main(argv: list[str]) -> int:
             "refinement",
             "research",
             "research-review",
+            "planner",
         )
     ):
         entity = as_int(argv[3])
@@ -136,6 +140,7 @@ def main(argv: list[str]) -> int:
         f"       dispatcher.py prompt worker <issue> [{WATCH_WORD}] [--file <path>]\n"
         "       dispatcher.py prompt refinement <issue> [--file <path>]\n"
         "       dispatcher.py prompt research|research-review <issue> [--file <path>]\n"
+        "       dispatcher.py prompt planner <room issue> [--file <path>]\n"
         "       dispatcher.py prompt nudge|reviewer <pull request> [--file <path>]",
         file=sys.stderr,
     )

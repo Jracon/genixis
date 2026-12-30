@@ -1,6 +1,6 @@
 ---
 name: forgejo
-description: Use before you run `tea` or `gh`, for example to read, create, or edit issues, pull requests, or comments on Forgejo or GitHub. Lists the verified verbs of `tea issues`, `tea pulls`, and `tea comments`, the rules of the forge hook that allows, asks about, or denies each command, and the conventions for pull requests and comments.
+description: Use before you run `tea` or `gh`, for example to read, create, or edit issues, pull requests, or comments on Forgejo or GitHub. Lists the verified verbs of `tea issues`, `tea pulls`, and `tea comments`, the rules of the forge hook that allows, asks about, or denies each command, the form of forge content, and the conventions for pull requests and comments.
 ---
 
 # Forgejo and GitHub commands
@@ -166,6 +166,21 @@ renders angle brackets as HTML, so a key name or a ref template between the brac
 text. The `--description-file` flag does not protect the span. A title also passes through the command line, so
 it cannot hold a code span. Write key names and ref templates in plain words in comments, in titles, and in
 bodies.
+
+## The form of forge content
+
+Forge content is each body and each comment that a person or a leg posts on the forge. Write it for the owner
+first. The agents that need the full detail read the collapsed blocks of item 4.
+
+1. Start each body and each comment with a summary of one or two sentences. Name the action of the owner after
+   the summary. When the owner needs no action, write the word none.
+2. Keep each section short. Carry state in checkboxes. Carry a comparison in a table.
+3. Write a reference to an issue or a pull request as `#N`. Link a file reference to the forge at a commit, with
+   a line anchor.
+4. Put evidence for agents below the summary in one collapsed `<details>` block. Evidence is command output and
+   the full detail of a finding. Give the block one `<summary>` label. The forge renders the block collapsed,
+   and it renders Markdown inside it.
+5. Write risk as a list of statements. Each statement names what can break, where, and links the lines.
 
 ## Conventions
 

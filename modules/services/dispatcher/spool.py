@@ -191,6 +191,7 @@ def process_event(event: EventRecord, path: Path) -> bool:
             "refinement",
             "research",
             "research-review",
+            "planner",
         )
         or not branch
     ):
