@@ -135,8 +135,9 @@ def report_redgate_bound(number: int) -> None:
     body = (
         f"dispatcher: the gate of pull request {number} stayed red after "
         f"{REDGATE_LIMIT} nudge legs, so no further leg starts on its own. "
-        f"jracon: this needs your decision. To start the next leg of this "
-        f"thread, write {COMMAND_PREFIX} as a comment on this entity."
+        "jracon: this needs your decision. To start the next leg of this "
+        "thread, write a plain comment on this entity: the needs-owner mark "
+        "names the thread that the prose of a person continues."
     )
     log.error("red gate past the bound: %s", body)
     post_comment(number, body)
@@ -149,7 +150,6 @@ def report_redgate_bound(number: int) -> None:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
 from events import (  # noqa: E402
-    COMMAND_PREFIX,
     enqueue,
     open_ai_pull_by_ref,
     open_ai_pull_by_sha,

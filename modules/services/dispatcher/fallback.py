@@ -79,6 +79,7 @@ def poll_issue_labels(number: int, detail_data: dict, baseline: bool) -> bool:
             number,
             edges,
             NEEDS_OWNER_LABEL in poll_labels,
+            poll_labels,
         )
     elif not baseline and ask_cleared:
         final_refinement(poll_name, number)
@@ -95,10 +96,13 @@ def poll_issue_comments(
 ) -> None:
     """Route each new comment of one open issue: the agent comments release,
     and the comments of a person take the same human surface as the webhook
-    path (issue #525): the comment resets the wake bounds, a command queues
-    the leg, and plain prose continues a thread that the loop stopped under
-    the needs-owner label. The listing entry carries the label state, so the
-    reset writes no label removal when the issue holds none (issue #582).
+    path (issue #525): the comment resets the wake bounds, and plain prose
+    continues a thread that the loop stopped under the needs-owner label or
+    that the ask status holds open. The words of a comment name no command
+    (issue 1042, landing 2): the start of a person sits on the label edges,
+    which the label pass of the poll reads. The listing entry carries the
+    label state, so the reset writes no label removal when the issue holds
+    none (issue #582).
     """
     for comment in comments:
         comment_id = as_int(comment.get("id")) or 0
@@ -129,9 +133,7 @@ def poll_issue_comments(
         held = NEEDS_OWNER_LABEL in label_names(issue.get("labels"))
         wake_reset(number, held)
         if not baseline:
-            if is_loop_command(body) or is_watch_command(body):
-                queue_gated_issue(f"poll-{comment_id}", number, body)
-            elif held:
+            if held:
                 queue_held_issue(f"poll-{comment_id}", number)
             elif asks:
                 queue_answered_issue(f"poll-{comment_id}", number)
@@ -214,10 +216,12 @@ def poll_pull_comments(
 ) -> None:
     """Route each new comment of one open pull request (issue #525): the
     poll reads them for the same surface as the webhook. The final comment
-    of a released leg wakes through the same rule, a command comment of a
-    person continues the work, and plain prose continues a thread that the
-    loop stopped under the needs-owner label. The prc map is the comment
-    cursor of the pull requests, filled by the caller before the pass.
+    of a released leg wakes through the same rule, and plain prose continues
+    a thread that the loop stopped under the needs-owner label. The words of
+    a comment name no command (issue 1042, landing 2): the start of a person
+    sits on the label edges of the issue of the branch. The prc map is the
+    comment cursor of the pull requests, filled by the caller before the
+    pass.
     """
     try:
         listed = tea_read("comments", "list", str(number))
@@ -259,18 +263,7 @@ def poll_pull_comments(
         wake_reset(number, held)
         if baseline:
             continue
-        if is_loop_command(body) or is_watch_command(body):
-            enqueue(
-                f"poll-prc-{comment_id}",
-                "nudge",
-                number,
-                head,
-                None,
-                "poll: command comment on the pull request",
-                head,
-                windowed=is_watch_command(body),
-            )
-        elif held:
+        if held:
             cause = (
                 f"A person answered on pull request {number}, which a bound of "
                 "the loop had stopped. Address the cause that the bound comment "
@@ -494,16 +487,13 @@ from events import (  # noqa: E402
     enqueue,
     final_refinement,
     is_dispatcher_note,
-    is_loop_command,
     is_research_record,
     is_wake_command,
-    is_watch_command,
     label_diff,
     linked_issue,
     pull_head_sha,
     pull_labels,
     queue_answered_issue,
-    queue_gated_issue,
     queue_held_issue,
     route_label_edges,
 )

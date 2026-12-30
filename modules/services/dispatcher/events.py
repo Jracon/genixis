@@ -37,16 +37,10 @@ from records import (
     LabelsState,
 )
 
-COMMAND_PREFIX = os.environ.get("DISPATCHER_COMMAND_PREFIX", "/loop")
-# the command that starts a watched leg (issue #470, option C, and the
-# split into its own command is issue #525): the first word of the comment,
-# the same grammar as the loop command. The word behind /loop that the
-# windowed route of issue #470 reserved is gone: a command of the loop
-# takes no word arguments, each variant is its own command
-WATCH_COMMAND = os.environ.get("DISPATCHER_WATCH_COMMAND", "/watch")
 # the word of the prompt entry point, which prints the brief of a watched
-# leg for a hand spawner: the command word without its slash
-WATCH_WORD = WATCH_COMMAND.lstrip("/")
+# leg for a hand spawner: a plain word of the command line of the
+# dispatcher, and no signal of the forge
+WATCH_WORD = "watch"
 AI_PREFIX = "ai/"
 WORKER_BRANCH = "ai/issue-{n}"
 REVIEWER_PREFIX = "ai/review-"
@@ -70,8 +64,8 @@ NEEDS_OWNER_LABEL = os.environ.get("DISPATCHER_NEEDS_OWNER_LABEL", "needs-owner"
 # so one label set keeps one look
 LABEL_COLOR = "70c24a"
 # the status family of the loop (issue 631): the rough status starts a
-# refinement leg on any issue content, the ready status runs the readiness
-# gate and the command-comment path, the ask status names a wait for a human
+# refinement leg on any issue content, the ready status starts the gated
+# path that runs the readiness gate, the ask status names a wait for a human
 # answer, and the report label is the one that a leg writes for an open pull
 # request. The five sit in the exclusive status scope of the forge, and the
 # human-only names stay in forge.humanLabels, so a label change of the agent
@@ -82,6 +76,13 @@ ROUGH_LABEL = os.environ.get("DISPATCHER_ROUGH_LABEL", "status/needs-spec")
 READY_LABEL = os.environ.get("DISPATCHER_READY_LABEL", "status/agent-ready")
 INPUT_LABEL = os.environ.get("DISPATCHER_INPUT_LABEL", "status/needs-input")
 REPORT_LABEL = os.environ.get("DISPATCHER_REPORT_LABEL", "status/needs-review")
+# the watched-start mode (issue 1042, landing 2): a mode label is state, so
+# it stays on the issue until a person removes it, and every gated start of
+# the issue reads it and spawns a windowed leg. It shares no scope with the
+# status family, because the forge replaces the label that an issue holds in
+# one scope, and the watched mode must sit beside the ready start. The word
+# of a comment names no start: the label alone rules the mode
+WATCHED_LABEL = os.environ.get("DISPATCHER_WATCHED_LABEL", "mode/watched")
 # the bound of the agent-chained starts (issue 631, stage 2), the wake bound
 # as the template: at most this many fired transitions of the agent on one
 # entity until a human act resets. The count records the fired transition,
@@ -183,30 +184,6 @@ def linked_issue(body: str):
         return None
     match = LINK_KEYWORD.search(body)
     return int(match.group(1)) if match else None
-
-
-def is_loop_command(body: str) -> bool:
-    """True when the first word of the body is the loop command. The prose of
-    the answer may sit on the same line, on later lines, or nowhere: every
-    whitespace run separates words, so a newline after the command separates
-    like a space (the silent delivery of issue #387). A word that only starts
-    with the command, for example /loopnow, is no command.
-    """
-    words = body.split()
-    return bool(words) and words[0].lower() == COMMAND_PREFIX.lower()
-
-
-def is_watch_command(body: str) -> bool:
-    """True when the first word of the body is the watch command (issue
-    #470, option C, and the split into its own command is issue #525): the
-    comment starts one watched leg, and the ruling prose may sit on the same
-    line or on later lines, the same grammar as the loop command. A word
-    that only starts with it, for example /watching, is prose. The word
-    window behind the loop command is prose since the split: /loop window
-    starts a plain leg.
-    """
-    words = body.split()
-    return bool(words) and words[0].lower() == WATCH_COMMAND.lower()
 
 
 def is_wake_command(body: str) -> bool:
@@ -426,27 +403,15 @@ def handle_agent_comment(number, comment: str, delivery: str) -> None:
 
 
 def handle_pull_comment(number: int, comment: str, issue: dict, delivery: str) -> None:
-    """Route one comment of a person on a pull request: a command continues
-    the work on the branch of that pull request, as a nudge leg. The watch
-    command rules the watched variant of the start (issues #516 and #525).
+    """Route one comment of a person on a pull request. A comment holds no
+    command (issue 1042, landing 2): the words of a comment route nothing,
+    and the start of a person sits on the labels of the issue of the branch.
     A plain comment is prose and starts nothing, unless the pull request
     holds the needs-owner label: the loop stopped that thread, and the
     prose of a person continues it (issue #525).
     """
     head = pr_head(number)
     if not head.startswith(AI_PREFIX):
-        return
-    if is_loop_command(comment) or is_watch_command(comment):
-        enqueue(
-            delivery,
-            "nudge",
-            number,
-            head,
-            None,
-            "command comment on the pull request",
-            head,
-            windowed=is_watch_command(comment),
-        )
         return
     if NEEDS_OWNER_LABEL in label_names(issue.get("labels")):
         cause = (
@@ -466,13 +431,11 @@ def handle_pull_comment(number: int, comment: str, issue: dict, delivery: str) -
 
 
 def handle_issue_comment(number: int, comment: str, issue: dict, delivery: str) -> None:
-    """Route one comment of a person on an issue: a command takes the gated
-    path, and plain prose starts nothing unless a label names the thread
-    that the prose continues.
+    """Route one comment of a person on an issue. A comment holds no command
+    (issue 1042, landing 2): the words of a comment route nothing, and the
+    start of a person sits on the label edges of the issue. Plain prose
+    starts nothing unless a label names the thread that the prose continues.
     """
-    if is_loop_command(comment) or is_watch_command(comment):
-        queue_gated_issue(delivery, number, comment)
-        return
     labels = label_names(issue.get("labels"))
     if NEEDS_OWNER_LABEL in labels:
         # a stopped thread resumes through its own rule, whose comment
@@ -486,32 +449,13 @@ def handle_issue_comment(number: int, comment: str, issue: dict, delivery: str) 
         queue_answered_issue(delivery, number)
 
 
-def report_closed_command(number: int, comment: str) -> None:
-    """Report one command word of a person on a closed entity (issue 1002).
-    The router drops the comment of a closed entity before any command rule
-    runs, so the person who wrote a command word learned no cause on the
-    entity. One comment names the closed state, the feedback shape of the
-    no-target wake, and no leg starts. A plain comment of a person stays
-    silent: prose starts nothing by design.
-    """
-    word = comment.split()[0]
-    body = (
-        f"dispatcher: a comment of a person on entity {number} began with "
-        f"{word}, but the entity is closed, and no rule of the loop starts a "
-        f"leg on a closed entity. No leg started. The word {word} belongs on "
-        "an open entity: an open issue starts its worker leg, and a comment "
-        "on an open pull request whose head branch starts with ai/ continues "
-        "the work of that pull request."
-    )
-    log.error("command word on a closed entity: %s", body)
-    post_comment(number, body)
-
-
 def handle_comment_delivery(payload: dict, sender: str, delivery: str) -> None:
-    """Route one comment delivery by its author: the agent login releases,
-    and a person continues the thread. A command word of a person on a
-    closed entity posts one comment that names the closed state as the
-    cause (issue 1002).
+    """Route one comment delivery by its author: the agent login holds the
+    record voice of the loop, and a person continues the thread. The words
+    of a comment name no command (issue 1042, landing 2), so the comment of
+    a closed entity needs no feedback: the drop of the closed entity stays,
+    no rule of the loop starts a leg there, and the person who wants work
+    reads the label state of the entity.
     """
     issue = payload.get("issue") or {}
     number = as_int(issue.get("number"))
@@ -522,12 +466,6 @@ def handle_comment_delivery(payload: dict, sender: str, delivery: str) -> None:
     if number is None:
         return
     if issue.get("state") != "open":
-        # the drop of the closed entity stays: no rule of the loop starts
-        # a leg there. A command word of a person gets one answer on the
-        # entity, the feedback shape of the no-target wake (issue 1002),
-        # so the person who wrote the word learns the cause
-        if is_loop_command(comment) or is_watch_command(comment):
-            report_closed_command(number, comment)
         return
     # a human comment on an entity is the human act that resets every
     # wake bound of a pair which names the entity (issue #525). The
@@ -548,14 +486,32 @@ def handle_label_delivery(
     object carrying the label state after the change, and the sender naming
     the author. The rule keys on the payload shape, not the event header,
     because no delivery of this forge was readable while the rule was
-    written, the pattern of machine decision 17. The other actions of the
-    issues event match no shape here and route nothing.
+    written, the pattern of machine decision 17. A payload whose issue
+    object carries a pull request routes nothing, and a closed entity
+    answers one feedback comment on a start edge of a person (issue 1002).
+    The other actions of the issues event match no shape here and route
+    nothing.
     """
     number = as_int(issue_payload.get("number"))
-    if number is None or issue_payload.get("state") != "open":
+    if number is None:
+        return
+    if issue_payload.get("pull_request") is not None:
+        # a label change of a pull request routes nothing: the start labels
+        # of a person sit on the issue of the branch, because the branch of
+        # a pull request derives from no pull request number. The drop keeps
+        # the state record out of a shape that no rule of the loop reads
         return
     labels_now = label_names(issue_payload.get("labels"))
     edges, ask_cleared = label_diff(number, labels_now, trusted=True)
+    if issue_payload.get("state") != "open":
+        # the closed-entity drop keeps its feedback (issue 1002, the label
+        # shape): a person who sets a start label on a closed entity gets
+        # one comment that names the closed state, so the person learns why
+        # no leg started. The diff ran first, so the state record of the
+        # closed entity sits, and the prune of the poll removes it
+        if sender != AGENT_LOGIN and edges:
+            report_closed_start(number, edges[0])
+        return
     if sender == AGENT_LOGIN:
         # the self-trigger rule (issue 631): a label change of the agent
         # login starts no leg, because the human-only names of the key
@@ -575,7 +531,27 @@ def handle_label_delivery(
         number,
         edges,
         NEEDS_OWNER_LABEL in labels_now,
+        labels_now,
     )
+
+
+def report_closed_start(number: int, label: str) -> None:
+    """Report one start label of a person on a closed entity (issue 1002,
+    the label shape of issue 1042, landing 2). The router drops the label
+    delivery of a closed entity, so the person who set a start label learned
+    no cause on the entity. One comment names the closed state, and no leg
+    starts.
+    """
+    body = (
+        f"dispatcher: a person set the label {label} on entity {number}, but "
+        "the entity is closed, and no rule of the loop starts a leg on a "
+        "closed entity. No leg started. The start labels belong on the open "
+        f"issue of the work: {label} on an open issue starts its leg, and the "
+        "issue of an open pull request continues the work of that pull "
+        "request."
+    )
+    log.error("start label on a closed entity: %s", body)
+    post_comment(number, body)
 
 
 def handle_pull_delivery(payload: dict, sender: str, delivery: str) -> None:
@@ -970,7 +946,7 @@ def set_needs_owner(entity: int) -> None:
     stop that the board could not carry. A failed write creates the label
     and tries the write once more. A second failure posts one trace
     comment on the entity, so the stop stays visible beside the escalation
-    comment, which names the restart command that needs no mark.
+    comment, which names the plain comment that continues a stopped thread.
     """
     if label_write(entity, "--add-labels", NEEDS_OWNER_LABEL):
         return
@@ -980,8 +956,9 @@ def set_needs_owner(entity: int) -> None:
     body = (
         f"dispatcher: the mark {NEEDS_OWNER_LABEL} did not land on entity "
         f"{entity}: the label write of the forge failed twice. The thread "
-        f"stays stopped. To start the next leg of this thread, write "
-        f"{COMMAND_PREFIX} as a comment on this entity."
+        "stays stopped. To start the next leg of this thread, write a plain "
+        "comment on this entity: the needs-owner mark names the thread that "
+        "the prose of a person continues."
     )
     log.error("the needs-owner mark did not land on entity %s", entity)
     post_comment(entity, body)
@@ -1066,24 +1043,29 @@ def readiness_gate(number: int) -> bool:
     return False
 
 
-def queue_gated_issue(delivery: str, number: int, comment: str = "") -> None:
-    """Queue the leg for one command comment on an issue, by the state of
-    the branch (issue #110). The watch command rules the watched variant of
-    the start (issues #470 and #525): the leg of this start waits at its
-    permission prompts, whatever its kind.
+def queue_gated_issue(
+    delivery: str, number: int, windowed: bool = False, started: str = ""
+) -> None:
+    """Queue the leg for one start on an issue, by the state of the branch
+    (issue #110). The ready status edge of a person is the start (issue
+    1042, landing 2), and the watched mode label of the issue rules the
+    windowed variant: the leg of the start waits at its permission prompts,
+    whatever its kind. started names the actor of the start for the cause of
+    a nudge, because the dispatcher itself writes the ready status of a
+    final refinement, and a cause that names a person there would read
+    wrong on the thread.
     """
-    windowed = is_watch_command(comment)
+    started = started or f"A person set the ready status on issue {number}."
 
     def cause(issue_number: int, linked: int) -> str:
         return (
-            f"A person asked for more work in a comment on issue {issue_number}, "
-            f"and the branch of that issue already holds pull request {linked}."
+            f"{started} The branch of that issue already holds pull request {linked}."
         )
 
     queue_issue_leg(
         delivery,
         number,
-        "gated issue comment",
+        "ready status edge on the issue",
         cause,
         windowed,
     )
@@ -1204,13 +1186,22 @@ def label_diff(
     return edges, ask_cleared
 
 
-def route_label_edges(delivery: str, number: int, edges: list[str], held: bool) -> None:
+def route_label_edges(
+    delivery: str,
+    number: int,
+    edges: list[str],
+    held: bool,
+    labels_now: list[str] | None = None,
+) -> None:
     """Queue the leg that each new status edge of a person names (issue 631).
     The rough status starts the refinement leg on any issue content, and no
-    readiness check runs for that spawn. The ready status takes the same
-    path as a loop command, whose gate parks an issue whose brief answers no
-    class. The report label and the human-only confirmation label trigger
-    nothing, so they name no edge here. The person-set change is the human
+    readiness check runs for that spawn. The ready status starts the gated
+    path, whose gate parks an issue whose brief answers no class. The report
+    label and the human-only confirmation label trigger nothing, so they name
+    no edge here. The watched mode label of the issue rides the ready start
+    as its windowed variant, and labels_now carries the label state of the
+    delivery that holds the edge, so the mode read costs no forge call. The
+    person-set change is the human
     act that resets the bounds of the entity (stage 2, the design default
     that the owner let stand): the wake bounds and the breed bound of every
     pair that names the issue clear beside the routing, the same reset that
@@ -1219,11 +1210,12 @@ def route_label_edges(delivery: str, number: int, edges: list[str], held: bool) 
     (issue #582).
     """
     wake_reset(number, held)
+    windowed = WATCHED_LABEL in (labels_now or [])
     for label in edges:
         if label == ROUGH_LABEL:
             queue_refinement_issue(delivery, number)
         elif label == READY_LABEL:
-            queue_gated_issue(delivery, number, "")
+            queue_gated_issue(delivery, number, windowed)
 
 
 def queue_refinement_issue(delivery: str, number: int) -> None:
@@ -1288,8 +1280,34 @@ def final_refinement(delivery: str, number: int) -> None:
         return
     advance_ready(number)
     queue_research_issue(delivery, number)
-    queue_gated_issue(delivery, number, "")
+    queue_gated_issue(
+        delivery,
+        number,
+        watched_recorded(number),
+        f"The cleared ask status of a final refinement on issue {number} "
+        "advanced the board to the ready status.",
+    )
     breed_count(number)
+
+
+def watched_recorded(number: int) -> bool:
+    """True when the recorded label state of one issue holds the watched mode
+    (issue 1042, landing 2). The ruled chain of a final refinement writes the
+    ready status itself, and the chain runs from the label delivery of the
+    ask clear, whose state the diff records before the chain fires: the
+    record is the one read that names the mode of the issue at the moment of
+    the chained start, and it costs no forge call. An issue that the record
+    never names answers False, the answer of an empty record.
+    """
+    with state_lock:
+        state: LabelsState = load_json(state_path("labels.json"), {})
+        entry: LabelRecord | None = state.get(str(number))
+        labels = (
+            [str(name) for name in entry.get("labels") or []]
+            if isinstance(entry, dict)
+            else []
+        )
+    return WATCHED_LABEL in labels
 
 
 def advance_ready(number: int) -> None:
@@ -1401,9 +1419,10 @@ def report_breed_bound(entity: int) -> None:
     body = (
         f"dispatcher: the agent-chained starts of entity {entity} passed their "
         f"bound of {BREED_LIMIT} transitions without a human act, so no further "
-        f"leg starts on its own. jracon: this needs your decision. To start "
-        f"the next leg of this thread, write {COMMAND_PREFIX} as a comment on "
-        "this entity."
+        "leg starts on its own. jracon: this needs your decision. To start "
+        "the next leg of this thread, write a plain comment on this entity: "
+        "the needs-owner mark names the thread that the prose of a person "
+        "continues."
     )
     log.error("agent-chained starts past the bound: %s", body)
     post_comment(entity, body)
