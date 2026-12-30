@@ -2712,7 +2712,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     and a failed payload fetch serves the plan knob of the role, the
     fail-open rule of the receiver. The plan knobs of the roles keep their
     place as the fallback (machine decision 4), and the label overrides them
-    per entity. The units set nothing: the code default `plan/` is the
+    per entity. The units set no entry for the knob of the family
+    (`DISPATCHER_PLAN_LABEL_PREFIX`): the code default `plan/` is the
     deployment value. The ruling accepts three risks: the automatic legs of
     a labeled entity burn the quota of the named plan, a leg that hits the
     rate limit of the named plan can cycle through the stall release and its
