@@ -891,9 +891,9 @@ def research_prompt(entity: int, branch: str, payload: dict, cause: str = "") ->
     status of a final refinement started the leg inside the breed bound, and
     the leg writes no code: it outlines the implementation and its
     feasibility of the refined brief as one record comment on its issue.
-    The record begins with the research mark, the word that tells the
-    dispatcher that the record sits: the marked comment frees the research
-    entry of the branch and starts one adversarial review of the approaches,
+    The record is a plain comment (issue 1042, landing 2): the end act of
+    the leg is the wake label on its own issue, whose consume frees the
+    research entry and starts one adversarial review of the approaches,
     inside the same bound. The leg resumes no session, so a repeated
     research run reads the issue fresh, and it runs never windowed, because
     a chained start names no permission mode.
@@ -916,12 +916,17 @@ def research_prompt(entity: int, branch: str, payload: dict, cause: str = "") ->
         + source
         + "Follow the factory skill, role worker, with the deltas of the research role: "
         "no code, one record. "
-        "Post one record comment on the issue that holds your approaches. Begin the comment "
-        f"with the research mark {RESEARCH_MARK} as its first word, so the dispatcher starts "
-        "the adversarial review of your approaches and a person reads record and verdict. "
+        "Post one record comment on the issue that holds your approaches, then end the leg "
+        f"with its wake label: set the label wake on issue {entity} with: tea issues edit "
+        f"{entity} --add-labels wake. A label name that the label set of the repository "
+        f"holds not fails its write, so create the label first with: tea labels create "
+        f"--name wake --color 70c24a. The hook allows the write on this issue alone, and "
+        "the dispatcher frees the research entry of this branch, starts the adversarial "
+        "review of your approaches, and removes the label, so a person reads record and "
+        "verdict. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
-        "Stop after the record comment. "
+        "Stop after the record comment and the wake label. "
         + prompt_stop(False, "issue")
         + payload_tail(payload)
     )
@@ -931,15 +936,15 @@ def research_review_prompt(
     entity: int, branch: str, payload: dict, cause: str = ""
 ) -> str:
     """The brief of the adversarial review of a research record (issue 631,
-    stage 2). The marked record comment of the research leg started this
-    leg inside the breed bound. The review attacks each approach of the
-    record and posts one verdict comment that begins with the same mark: a
-    marked verdict frees the review entry of the branch and chains nothing,
-    so the person reads record and verdict as the last words of the thread.
-    The review writes no code and fixes nothing: it names what breaks each
-    approach, what it costs, and what it misses. The leg resumes no session,
-    because an adversarial review reads independently of the author it
-    attacks.
+    stage 2). The wake label of the research leg started this leg inside the
+    breed bound. The review attacks each approach of the record and posts
+    one verdict comment as a plain comment (issue 1042, landing 2): the
+    review sets no wake label, its session ends on its own, and the sweep
+    frees the entry of the branch, so the person reads record and verdict as
+    the last words of the thread. The review writes no code and fixes
+    nothing: it names what breaks each approach, what it costs, and what it
+    misses. The leg resumes no session, because an adversarial review reads
+    independently of the author it attacks.
     """
     source = issue_source(entity, payload, "")
     started = (
@@ -954,16 +959,16 @@ def research_review_prompt(
         + started
         + "This leg writes no code and fixes nothing. Do not commit, do not push, and do not "
         "open a pull request. "
-        "Read the research record comment of the issue, the comment that begins with the "
-        f"research mark {RESEARCH_MARK}, then attack each approach it outlines: name what "
+        "Read the research record comment of the issue, the comment that outlines the "
+        "approaches of the brief, then attack each approach it outlines: name what "
         "breaks it, what it costs, and what it misses. Weigh the approaches against each "
         "other, and name the one you would implement and why. "
         + source
         + "Follow the factory skill, role worker, with the deltas of the review of research: "
         "no code, one verdict. "
-        "Post one verdict comment on the issue that holds your findings. Begin the comment "
-        f"with the research mark {RESEARCH_MARK} as its first word, so the dispatcher reads "
-        "the end of this review thread and chains nothing. "
+        "Post one verdict comment on the issue that holds your findings, and set no wake "
+        "label: this review chains nothing, its session ends on its own, and the sweep "
+        "frees the entry of this branch. "
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         "Stop after the verdict comment. "
@@ -1965,7 +1970,6 @@ def report_event_exception(event: EventRecord, exc: BaseException) -> None:
 from events import (  # noqa: E402
     INPUT_LABEL,
     RESEARCH_BRANCH,
-    RESEARCH_MARK,
     REPORT_LABEL,
     REVIEWER_BRANCH,
     WORKER_BRANCH,

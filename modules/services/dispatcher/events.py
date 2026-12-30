@@ -49,9 +49,9 @@ REVIEWER_BRANCH = REVIEWER_PREFIX + "{n}"
 # its adversarial review work it beside the worker branch of the same issue,
 # because the owner ruled no hard gate sits before the worker, so the record
 # and the implementation run in parallel. The branch also isolates the
-# release: a comment of the agent login frees the entries of the research
-# branches of an entity only when it carries the research mark, so the record
-# of the research never stops the worker mid-run
+# release: the research wake frees the entries of the research branches of
+# an entity alone, so the record of the research never stops the worker
+# mid-run
 RESEARCH_PREFIX = "ai/research-"
 RESEARCH_BRANCH = RESEARCH_PREFIX + "{n}"
 
@@ -95,20 +95,6 @@ WATCHED_LABEL = os.environ.get("DISPATCHER_WATCHED_LABEL", "mode/watched")
 # that a human comment carries. The units set nothing: the code default is
 # the deployment value
 BREED_LIMIT = int(os.environ.get("DISPATCHER_BREED_LIMIT", "2"))
-# the research mark (issue 631, stage 2): the first word of the record
-# comment of a research leg and of the verdict comment of its adversarial
-# review, the grammar of the wake command. The marked comment of the agent
-# login frees the research entries of its entity and nothing else, and a
-# freed entry of the research kind starts one adversarial review inside the
-# breed bound. The mark rides the login of the agent, so the sender check of
-# the comment rule comes first and a person writing the word starts nothing
-RESEARCH_MARK = os.environ.get("DISPATCHER_RESEARCH_MARK", "/research")
-# the verdict words of a reviewer verdict comment (issue 662): the word
-# alone on its own line closes the verdict, the form that the reviewer role
-# of the factory skill rules. The requeue of a stopped reviewer reads the
-# grammar, so the verdict comment of the reviewer itself requeues nothing,
-# whatever entries of the entity the release of that comment frees
-VERDICT_WORDS = ("approved", "changes")
 # the conclusion words of a gate delivery. A status delivery of the forge
 # family (api.CommitStatusPayload: sha, state, context, repository, sender)
 # carries them in state, with the words pending, success, error, failure. A
@@ -124,16 +110,12 @@ RUN_COMPLETED = "run_completed"
 # names the issue that a pull request solves, and Refs names the issue of a
 # composition flow, whose pull request must not close it (the merge policy of
 # the factory skill). The link reader accepts both, because links.json and
-# the entity payload resolve the linked issue either way
+# the entity payload resolve the linked issue either way. The routing reads
+# no body text of a pull request (issue 1042, landing 2): the wake target
+# rides the wake label, and the link serves the payload and the record
 LINK_KEYWORD = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd]?)?|resolve[sd]?|refs?)\s+#(\d+)", re.IGNORECASE
 )
-
-# the Refs keyword alone (issue #525): the wake target of a released worker
-# or nudge branch is the issue that a Refs keyword names, never the issue of
-# a closing keyword. A closing keyword names the work of the same branch,
-# while Refs names the next stage of a composition flow
-REFS_KEYWORD = re.compile(r"\brefs?\s+#(\d+)", re.IGNORECASE)
 
 # the readiness gate (issue #356, L2): a worker leg starts only on an issue
 # whose brief answers each ambiguity class of the readiness protocol of the
@@ -183,101 +165,6 @@ def linked_issue(body: str):
     if not body:
         return None
     match = LINK_KEYWORD.search(body)
-    return int(match.group(1)) if match else None
-
-
-def is_wake_command(body: str) -> bool:
-    """True when the first word of the body is the wake command (issue #525).
-    The word rides the final comment of a leg, the comment that releases the
-    in-flight entries of its entity, and the prose of the comment may sit on
-    the same line or on later lines, the same grammar as the loop command.
-    A word that only starts with it, for example /wakeup, is prose, and no
-    wake fires.
-    """
-    words = body.split()
-    return bool(words) and words[0].lower() == WAKE_COMMAND.lower()
-
-
-def is_research_record(body: str) -> bool:
-    """True when the first word of the body is the research mark (issue 631,
-    stage 2). The research leg begins its record comment with the word, and
-    the adversarial review begins its verdict the same way, so the marked
-    comment names the class of the entry it frees: the research branches of
-    the entity alone. The prose of the record may sit on the same line or
-    on later lines, the same grammar as the commands. A word that only
-    starts with it, for example /researching, is prose.
-    """
-    words = body.split()
-    return bool(words) and words[0].lower() == RESEARCH_MARK.lower()
-
-
-def is_verdict_comment(body: str) -> bool:
-    """True when one line of the body is a verdict word alone (issue 662):
-    APPROVED or CHANGES on a line of its own, whatever its case, the
-    closing word of the verdict comment that the reviewer role of the
-    factory skill rules. The findings sit above the word, so a word that
-    shares its line with other text is prose and names no verdict. The
-    wake command in front of a CHANGES verdict sits above the word too:
-    the word still closes the body.
-    """
-    return any(
-        line.strip().lower() in VERDICT_WORDS for line in (body or "").splitlines()
-    )
-
-
-def is_stall_report(body: str) -> bool:
-    """True when the body is the stall report of the dispatcher (issue
-    #665), the comment that the release of a stalled leg posts on its
-    entity. The report rides the login of the agent, so the self-trigger
-    rule must skip it: the report names the block of the predecessor, and
-    the same pass spawns the replacement leg of the entity, whose entry a
-    release would stop together with its session.
-    """
-    return body.startswith(STALL_MARK)
-
-
-def is_stopfail_report(body: str) -> bool:
-    """True when the body is a stop-failure report of the dispatcher (issue
-    #696): the mark that the release of a leg session posts on its entity
-    when the stop of the session fails, or the exception that a comment of
-    the agent login names when it releases in-flight entries of the same
-    entity under such a record. Both name a session that the dispatcher
-    released and could not stop, so the self-trigger rule must skip them: a
-    release on either report would stop the successor leg of that session
-    together with its session.
-    """
-    return body.startswith(STOPFAIL_MARK)
-
-
-def is_dead_report(body: str) -> bool:
-    """True when the body is the dead report of the dispatcher (issue 831):
-    the comment that the dead-session walk of the sweep posts on the entity
-    of a windowed leg whose session ended with no final comment. The report
-    rides the login of the agent, so the self-trigger rule must skip it: the
-    report names a leg that the dispatcher released, and a release on the
-    report would stop the successor leg of the entity together with its
-    session.
-    """
-    return body.startswith(DEAD_MARK)
-
-
-def is_dispatcher_note(body: str) -> bool:
-    """True when the body is a report of the dispatcher itself, so no comment
-    of the agent login declares the end of a leg on it: the stall report of
-    issue #665, the stop-failure report of issue #696, and the dead report
-    of issue #831.
-    """
-    return is_stall_report(body) or is_stopfail_report(body) or is_dead_report(body)
-
-
-def refs_issue(body: str):
-    """Return the issue number that a Refs keyword names, or None. The wake
-    of a released worker or nudge branch reads the Refs keyword of the open
-    pull request of its branch (issue #525), never a closing keyword.
-    """
-    if not body:
-        return None
-    match = REFS_KEYWORD.search(body)
     return int(match.group(1)) if match else None
 
 
@@ -372,36 +259,6 @@ def run_named_ref(run: dict):
     return (number, "") if number is not None else (None, "")
 
 
-def handle_agent_comment(number, comment: str, delivery: str) -> None:
-    """Route one comment of the agent login. The self-trigger rule narrows
-    here (issue #525): every comment of the agent login still starts
-    nothing, but the one comment that releases the in-flight entries of
-    its entity is the final comment of a leg, and its first word may be
-    the wake command. The stall report of a stalled leg rides the same
-    login (issue #665): it names the block of the predecessor, and the
-    same pass spawns the replacement leg of the entity, so the report
-    releases nothing. A stop-failure report releases nothing for the same
-    cause (issue #696): it names a session that a release could not stop,
-    and the successor leg of that session may hold the slot when the
-    delivery arrives. The dead report of the dead-session walk releases
-    nothing for the same cause (issue 831): it names a windowed leg that
-    the dispatcher released, and a release on the report would stop the
-    successor leg of the entity together with its session.
-    """
-    if number is None or is_dispatcher_note(comment):
-        return
-    if is_research_record(comment):
-        # the research mark (issue 631, stage 2): the comment is the record
-        # of a research leg or the verdict of its adversarial review, and it
-        # frees the research entries of the entity alone, so a parallel
-        # worker leg of the same issue keeps its slot and its session
-        research_record_comment(number, delivery)
-        return
-    freed = release_entity(number, comment, delivery)
-    if freed and is_wake_command(comment):
-        wake_released(number, freed, delivery)
-
-
 def handle_pull_comment(number: int, comment: str, issue: dict, delivery: str) -> None:
     """Route one comment of a person on a pull request. A comment holds no
     command (issue 1042, landing 2): the words of a comment route nothing,
@@ -451,22 +308,23 @@ def handle_issue_comment(number: int, comment: str, issue: dict, delivery: str) 
 
 def handle_comment_delivery(payload: dict, sender: str, delivery: str) -> None:
     """Route one comment delivery by its author: the agent login holds the
-    record voice of the loop, and a person continues the thread. The words
-    of a comment name no command (issue 1042, landing 2), so the comment of
-    a closed entity needs no feedback: the drop of the closed entity stays,
-    no rule of the loop starts a leg there, and the person who wants work
-    reads the label state of the entity.
+    record voice of the loop and releases nothing (issue 1042, landing 2,
+    the ruling of the windowed run: a comment is a message and a record,
+    never a signal), and a person continues the thread. The words of a
+    comment name no command, so the comment of a closed entity needs no
+    feedback: the drop of the closed entity stays, no rule of the loop
+    starts a leg there, and the person who wants work reads the label state
+    of the entity.
     """
     issue = payload.get("issue") or {}
     number = as_int(issue.get("number"))
-    comment = (payload.get("comment") or {}).get("body") or ""
     if sender == AGENT_LOGIN:
-        handle_agent_comment(number, comment, delivery)
         return
     if number is None:
         return
     if issue.get("state") != "open":
         return
+    comment = (payload.get("comment") or {}).get("body") or ""
     # a human comment on an entity is the human act that resets every
     # wake bound of a pair which names the entity (issue #525). The
     # delivery carries the label state of the entity, so the reset
@@ -486,14 +344,32 @@ def handle_label_delivery(
     object carrying the label state after the change, and the sender naming
     the author. The rule keys on the payload shape, not the event header,
     because no delivery of this forge was readable while the rule was
-    written, the pattern of machine decision 17. A payload whose issue
-    object carries a pull request routes nothing, and a closed entity
-    answers one feedback comment on a start edge of a person (issue 1002).
-    The other actions of the issues event match no shape here and route
-    nothing.
+    written, the pattern of machine decision 17. A wake label of the family
+    routes through its consume before the entity shape rules (issue 1042,
+    landing 2): a pull request carries the wake of a verdict and of a
+    handoff. A payload whose issue object carries a pull request routes
+    nothing after that, and a closed entity answers one feedback comment on
+    a start edge of a person (issue 1002). The other actions of the issues
+    event match no shape here and route nothing.
     """
     number = as_int(issue_payload.get("number"))
     if number is None:
+        return
+    labels_now = label_names(issue_payload.get("labels"))
+    wakes = [name for name in labels_now if wake_family(name)]
+    if wakes:
+        # the wake label family (issue 1042, landing 2): a trigger, not a
+        # status. The agent login set it as the end act of a leg, and the
+        # consume routes the wake, records the delivery, and removes the
+        # label. A person set it by hand, and no start of a person rides
+        # it: one comment names the removal. A closed entity carries no
+        # wake, the drop of every closed entity
+        if issue_payload.get("state") == "open":
+            for label in wakes:
+                if sender == AGENT_LOGIN:
+                    consume_wake(number, label, delivery)
+                else:
+                    person_wake(number, label)
         return
     if issue_payload.get("pull_request") is not None:
         # a label change of a pull request routes nothing: the start labels
@@ -501,7 +377,6 @@ def handle_label_delivery(
         # a pull request derives from no pull request number. The drop keeps
         # the state record out of a shape that no rule of the loop reads
         return
-    labels_now = label_names(issue_payload.get("labels"))
     edges, ask_cleared = label_diff(number, labels_now, trusted=True)
     if issue_payload.get("state") != "open":
         # the closed-entity drop keeps its feedback (issue 1002, the label
@@ -1435,18 +1310,14 @@ def report_breed_bound(entity: int) -> None:
 from campaigns import campaign_gate, merged_pull  # noqa: E402
 from gates import gate_delivery, gate_green  # noqa: E402
 from inflight import (  # noqa: E402
-    DEAD_MARK,
-    STALL_MARK,
     inflight,
     record_link,
-    release_entity,
     release_inflight,
-    research_record_comment,
 )
 from spawning import tea_read  # noqa: E402
 from wake import (  # noqa: E402
-    STOPFAIL_MARK,
-    WAKE_COMMAND,
-    wake_released,
+    consume_wake,
+    person_wake,
+    wake_family,
     wake_reset,
 )

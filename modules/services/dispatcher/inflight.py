@@ -33,28 +33,28 @@ INFLIGHT_TTL = int(os.environ.get("DISPATCHER_INFLIGHT_TTL", str(2 * 3600)))
 STALL_GRACE = int(os.environ.get("DISPATCHER_STALL_GRACE", str(30 * 60)))
 # the first words of the stall report (issue #665): the comment that the
 # release of a stalled leg posts on its entity. The report rides the login
-# of the agent, so the self-trigger rule must skip it: the report names the
-# block of the predecessor, and the same pass spawns the replacement leg of
-# the entity, whose entry a release would stop
+# of the agent, and a comment of the agent login frees nothing (issue 1042,
+# landing 2), so the report needs no skip rule of its own
 STALL_MARK = "dispatcher: the leg session "
-# the quiet bound of the dead-session walk (issue 831): the seconds that a
-# windowed entry or a parked windowed record must sit past its spawn or its
-# last slide before the walk of the sweep may read its session and release
-# it. The bound covers the two races of a fresh death: the listing of the
-# harness can lag the envelope of a spawn that just started, and the final
-# comment of a leg can sit in the delivery window of the forge while its
-# session ended already. The knob is read at import time, like every knob
-# of this module
+# the quiet bound of the dead-session walk (issue 831): the seconds that an
+# entry must sit past its spawn before the walk of the sweep may read its
+# session and release it. The bound covers the race of a fresh death: the
+# listing of the harness can lag the envelope of a spawn that just started.
+# The knob is read at import time, like every knob of this module
 DEAD_GRACE = int(os.environ.get("DISPATCHER_DEAD_GRACE", str(10 * 60)))
 # the first words of the dead report (issue 831): the comment that the
 # dead-session walk of the sweep posts on the entity of a windowed leg whose
-# session ended with no final comment. The owner ruled the forge signal, so
-# the board and the thread name a death that no comment of the leg carries.
-# The report rides the login of the agent, so the self-trigger rule must
-# skip it: the report names a leg that the dispatcher released, and a
-# release on the report would stop the successor leg of the entity together
-# with its session
+# session ended with no wake label. The owner ruled the forge signal, so the
+# board and the thread name a death that no label of the leg carries. The
+# report rides the login of the agent, and a comment of the agent login
+# frees nothing (issue 1042, landing 2), so the report needs no skip rule of
+# its own
 DEAD_MARK = "dispatcher: the windowed leg session "
+# the first words of a stop-failure report (issue #696): the comment that the
+# release of a leg session posts on its entity when the stop of the session
+# fails, so a person reading the entity sees the exposure of a session that
+# stays live
+STOPFAIL_MARK = "dispatcher: the stop of a leg session "
 
 
 def inflight() -> InflightState:
@@ -90,12 +90,9 @@ def claim_slot(branch: str) -> bool:
     state = session_state(session_id, entry) if session_id else ""
     if leg_is_dead(entry, state):
         log.info(
-            "the session of branch %s ended with no comment, release it",
+            "the session of branch %s ended with no wake label, release it",
             branch,
         )
-        entity = as_int(entry.get("entity"))
-        if entity:
-            hold_wake(entity, branch, entry)
         release_inflight(branch)
         return True
     if leg_is_stalled(entry, branch, state):
@@ -202,57 +199,54 @@ def report_dead_windowed(
 ) -> None:
     """One comment on the entity of a windowed leg whose session ended (issue
     831): the ruling of the owner names the forge signal, so a death that no
-    comment of the leg carries still shows on the thread and the board. The
+    wake label of the leg carries still shows on the thread and the board. The
     comment names the session, the branch, the state evidence of the listing,
-    and the act of the dispatcher, and it names the command comment as the
-    restart route, because the release alone starts no leg. The caller runs
-    the comment after the state change, and the entry or the record is off
-    the state when it lands, so the self-trigger rule of an agent comment
-    releases nothing, the same shape as the stall report. The mark opens the
-    body, so is_dispatcher_note skips the delivery of the comment itself. An
-    entry that names no entity comments nothing: the journal alone holds the
-    death, the same shape as the stall report.
+    and the act of the dispatcher, and it names the start labels of a person
+    as the restart route, because the release alone starts no leg. The caller
+    runs the comment after the state change, and a comment of the agent login
+    frees nothing (issue 1042, landing 2), so the report needs no skip rule
+    of its own. An entry that names no entity comments nothing: the journal
+    alone holds the death, the same shape as the stall report.
     """
     entity = as_int(entry.get("entity"))
     session_id = str(entry.get("session_id") or "")
     word = state or "no state word, and the listing names no session of the entry"
     body = (
-        DEAD_MARK + f"{session_id} of branch {branch} ended with no final comment: the "
+        DEAD_MARK + f"{session_id} of branch {branch} ended with no wake label: the "
         f"listing of the harness answers {word}. {act} The park rule of a "
         "windowed leg waits on a live session, so the branch serves the next "
-        "event and the board names no dead wait. Restart the thread with a "
-        "command comment when the work must continue."
+        "event and the board names no dead wait. Restart the thread with the "
+        "ready status of its issue when the work must continue."
     )
     log.error("windowed leg died: %s", body)
     if entity is not None:
         post_comment(entity, body)
 
 
-def release_dead_windowed() -> None:
-    """One pass of the dead-session walk over the in-flight map (issue 831):
-    each windowed entry past the quiet bound whose session ended leaves the
-    map with one comment on its entity, so a held entry whose session is gone
-    holds no branch and no board wait. The walk holds an entry on every state
-    word that names no end, the same read as leg_is_dead: `done` is the park
-    wait of issue #505, and `working` and `blocked` name a leg at its turn. A
-    listing that fails holds the entry, the same rule as the claim-time read,
-    so the TTL stays the backstop. The quiet bound (DEAD_GRACE) keeps a fresh
-    entry out of the walk, so a listing that lags the envelope of a spawn
-    releases nothing. The walk reads an entry that carries the windowed mark
-    alone: a plain entry keeps the claim-time rules and the TTL, and an entry
-    with no mark names no kind, so the TTL stays its backstop too. An entry
-    with no session id names no session to read, and the claim-time shape
-    holds it. The release stops no session, the windowed rule of issue #897:
-    the session ended on its own, and a stop of an id that no listing names
-    would fail and post the stop-fail comment on the entity. The teardown
-    still ends the sandbox half of the leg, and the release parks the freed
-    entry in the wake hold with the delivery cause, the same park as the
-    claim-time dead release, so a final comment that sits in the delivery
-    window of the forge still wakes its target (issue #612).
+def release_dead_sessions() -> None:
+    """One pass of the dead-session walk over the in-flight map (issue 831,
+    generalized by issue 1042, landing 2): each entry past the quiet bound
+    whose session ended leaves the map, so a held entry whose session is gone
+    holds no branch and no board wait. A windowed entry leaves with one
+    comment on its entity, the forge signal that the owner ruled: the park
+    wait of a windowed leg reads `done`, so the walk holds it on that word
+    and frees on `failed` and `stopped`. A plain entry leaves in silence
+    through release_inflight, the same release the claim-time read applies
+    when the next event of its branch arrives: `done`, `failed`, and
+    `stopped` all name a plain leg that set no wake label, the leg-end rule
+    that issue 1012 named and issue 1042 moved here. The walk holds an entry
+    on every state word that names no end, the same read as leg_is_dead, and
+    a listing that fails holds the entry, so the TTL stays the backstop. The
+    quiet bound (DEAD_GRACE) keeps a fresh entry out of the walk, so a
+    listing that lags the envelope of a spawn releases nothing. An entry
+    with no session id names no session to read, and an entry with no
+    windowed mark names no kind, so the claim-time shape and the TTL hold
+    both. The release of a windowed entry stops no session: the session
+    ended on its own, and a stop of an id that no listing names would fail
+    and post the stop-fail comment on the entity. The teardown still ends
+    the sandbox half of the leg.
     """
     for branch, entry in list(inflight().items()):
-        if entry.get("windowed") is not True:
-            continue
         session_id = str(entry.get("session_id") or "")
         if not session_id:
             continue
@@ -268,29 +262,35 @@ def release_dead_windowed() -> None:
         state = words.get(session_id)
         if state is not None and not leg_is_dead(entry, state):
             continue
-        entity = as_int(entry.get("entity"))
-        log.info(
-            "the windowed session of branch %s ended with no comment, release "
-            "its entry and signal the entity",
-            branch,
-        )
-        with state_lock:
-            state_map = inflight()
-            freed = state_map.pop(branch, None)
-            if freed is not None:
-                store_json(state_path("inflight.json"), state_map)
-        if freed is None:
+        if entry.get("windowed") is True:
+            log.info(
+                "the windowed session of branch %s ended with no wake label, "
+                "release its entry and signal the entity",
+                branch,
+            )
+            with state_lock:
+                state_map = inflight()
+                freed = state_map.pop(branch, None)
+                if freed is not None:
+                    store_json(state_path("inflight.json"), state_map)
+            if freed is None:
+                continue
+            teardown_leg_runtime(entry, branch)
+            report_dead_windowed(
+                branch,
+                entry,
+                state or "",
+                "The dispatcher released the in-flight entry of the branch, ended "
+                "the sandbox of the leg, and stopped no session.",
+            )
             continue
-        teardown_leg_runtime(entry, branch)
-        if entity:
-            hold_wake(entity, branch, entry)
-        report_dead_windowed(
-            branch,
-            entry,
-            state or "",
-            "The dispatcher released the in-flight entry of the branch, ended "
-            "the sandbox of the leg, and stopped no session.",
-        )
+        if entry.get("windowed") is False:
+            log.info(
+                "the plain session of branch %s ended with no wake label, "
+                "release its entry",
+                branch,
+            )
+            release_inflight(branch)
 
 
 def take_slot(
@@ -331,261 +331,53 @@ def release_inflight(branch: str) -> None:
 
 
 def release_entity(
-    entity: int, comment: str = "", delivery: str = ""
+    entity: int, kinds: tuple[str, ...] = ("research", "reviewer", "plain")
 ) -> list[tuple[str, InflightEntry]]:
-    """Free every in-flight entry whose entity matches, and return the freed
-    entries as (branch, entry) pairs. A comment of the agent login on an
-    entity is the declared end of its leg, so the entry no longer blocks the
-    next event of that entity. A windowed entry is the one exception (issue
-    #897). The windowed route rules the interim comments of its leg, so a
-    comment of the agent login names no declared end of a windowed leg. The
-    interim comments are the provenance post of an owner answer, the
-    readiness answers, and the owner words. The release frees the entry and
-    stops no session of it, so the leg keeps its turn and posts its work
-    after the comment. The branch then serves the next event beside a live
-    session, the same shape as the ttl release of a windowed leg that waits
-    at its park question. The standing rules still end the leg: the
-    dead-session release on failed and stopped, and the ttl of a crashed
-    leg. An entry with no windowed mark names no kind, so it holds the
-    exception the same way, the same read as leg_is_dead and leg_is_stalled.
-    The comment and its delivery name the leg
-    that ended: a comment that frees a reviewer entry beside a plain entry
-    and holds no verdict word requeues the reviewer event (issue 662, see
-    requeue_stopped_reviewer). The research branches are no part of this
-    release (issue 631, stage 2): the research leg and the worker leg of one
-    issue run in parallel on their own branches, and the marked comment
-    alone frees a research entry, so the closing comment of the worker never
-    stops the research mid-run. A research entry whose leg posts no marked
-    comment frees through the dead-session release of the sweep. The TTL
-    stays the backstop for a leg that crashed without a comment. The caller
-    reads the freed entries for the wake rule (issue #525): only the comment
-    that releases an entry is the final comment of a leg, so only that
-    comment may wake the next leg. The windowed park keeps that grammar on
-    the leg that comments mid-run (issues #897 and #903): each interim
-    comment that frees the entry parks it again with the windowed cause, the
-    record survives every later interim comment of the leg, and the final
-    comment reads the parked pair and wakes its target. The dead-session
-    release of a sweep can
-    free the entry of a plain leg inside the delivery window of its final
-    comment (issue #612): the release parks the entry in the wake hold, and
-    this read answers the parked pairs when the map holds no live entry of
-    the entity, so the wake of that comment still lands. The read consumes
-    the parked records of the delivery cause in every case, and a record of
-    the windowed cause survives the interim comments of its leg (see
-    take_wake_hold). The read stops no session of a parked pair: the release
-    that parked a delivery record stopped it already, and a windowed record
-    names a session that keeps its turn.
-    The comment that frees a live entry may also come from a session that a
-    release freed and could not stop (issue #696): the comment is the
-    declared end of the successor legs of the entity as much as of the leg
-    that wrote it, and no rule tells the two apart, so the release keeps its
-    shape and the entity names the exception (name_stop_fail_release).
+    """Free the in-flight entries of one entity whose branch class sits in
+    kinds, stop the session of each freed entry, and return the freed
+    entries as (branch, entry) pairs. The branch class reads the prefix:
+    research branches, reviewer branches, and every other branch of a leg.
+    A comment of the agent login frees nothing (issue 1042, landing 2): the
+    comment is the record voice of the loop, and the declared end of a leg
+    is its wake label, whose consume calls this read with the class that
+    the wake names. A research wake frees the research entries alone, so
+    the worker leg of the same issue keeps its slot and its session
+    whatever the research side posts. A verdict wake frees the reviewer
+    entry alone, so a nudge that still works on the head branch keeps its
+    turn: no collateral stop exists any more, and the requeue of issue 662
+    lost its trigger with the comment-keyed release. A handoff wake frees
+    the plain entries. The dead-session walk, the stall rule, and the ttl
+    stay the ends of every leg that posts no wake label, and the closure of
+    a pull request releases both of its entries through release_inflight.
     """
     with state_lock:
         state = inflight()
         free = [
             (branch, entry)
             for branch, entry in state.items()
-            if as_int(entry.get("entity")) == entity
-            and not branch.startswith(RESEARCH_PREFIX)
-        ]
-        for branch, _ in free:
-            state.pop(branch)
-        if free:
-            store_json(state_path("inflight.json"), state)
-    held = take_wake_hold(entity, bool(free) or is_wake_command(comment))
-    for branch, entry in free:
-        if entry.get("windowed") is None or entry.get("windowed"):
-            # a windowed leg, or an entry with no mark: the comment rules
-            # no end of it, so the session keeps its turn, and the entry
-            # parks for the wake of the final comment of the leg
-            log.info(
-                "agent comment on entity %s released branch %s, its windowed "
-                "session keeps running",
-                entity,
-                branch,
-            )
-            hold_wake(entity, branch, entry, HOLD_WINDOWED)
-            continue
-        log.info("agent comment on entity %s released branch %s", entity, branch)
-        stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
-    if free:
-        requeue_stopped_reviewer(entity, free, comment, delivery)
-        name_stop_fail_release(entity, free)
-        return free
-    return held
-
-
-def requeue_stopped_reviewer(
-    entity: int,
-    freed: list[tuple[str, InflightEntry]],
-    comment: str,
-    delivery: str,
-) -> None:
-    """Queue the reviewer event again when the release stopped a reviewer
-    that holds no verdict (issue 662). Two legs of one open pull request
-    run at the same time: a reviewer on the review branch and a nudge on
-    the head branch, two branches of one entity, so the in-flight map
-    blocks neither. The closing comment of the nudge releases both entries
-    and stops both sessions, a reviewer that dies mid-run posts no verdict,
-    and the poll fallback re-reviews nothing after a push, so the pull
-    request waits with no verdict until a person acts. The repair keys on
-    the freed pairs: a plain freed entry beside a freed reviewer entry
-    names a comment of another leg of the entity, so the stopped reviewer
-    is collateral damage and its event queues again for the next sweep
-    pass. A comment that frees the reviewer entry alone is the final
-    comment of the reviewer itself, a verdict or a blocked report, and it
-    requeues nothing: the eligibility needs the plain entry. The mirror case
-    is the accepted duplicate of issue 880. The blocked report of the
-    reviewer itself lands while a plain leg of the entity runs, and the
-    release frees both entries together. No rule of the release names the
-    commenter (issue #612), so the requeue fires on the final comment of
-    the reviewer itself. The rerun hits the same denial, and it ends the
-    strand: its own report frees the reviewer entry alone, so no
-    further requeue runs. One duplicate reviewer session per plain-leg
-    overlap is the bound, and the reference records the acceptance. A
-    comment that holds the verdict word is the verdict whatever it frees,
-    so a verdict that lands while a plain leg runs requeues nothing. The
-    requeue counts
-    toward no bound of its own: it queues the reviewer kind, which no
-    red-gate count and no wake count reads, and every plain leg that can
-    start the strand traces to a human act or to a bound, so the requeue
-    adds no cycle that runs on its own. The head branch of the requeued
-    event is the branch of the plain freed entry, the head branch of the
-    pull request that the nudge entry held, so the sweep prepares the
-    review branch on the tip it must read.
-    """
-    reviewers = [pair for pair in freed if pair[0].startswith(REVIEWER_PREFIX)]
-    plains = [branch for branch, _ in freed if not branch.startswith(REVIEWER_PREFIX)]
-    if not reviewers or not plains or is_verdict_comment(comment):
-        return
-    branch = reviewers[0][0]
-    head = plains[0]
-    log.info(
-        "the comment on entity %s stopped the reviewer of branch %s with no "
-        "verdict, requeue its event",
-        entity,
-        branch,
-    )
-    enqueue(
-        delivery + "-requeue" if delivery else f"review-requeue-{entity}",
-        "reviewer",
-        entity,
-        branch,
-        None,
-        "release stopped a reviewer that holds no verdict",
-        head,
-    )
-
-
-def release_research(entity: int) -> list[tuple[str, InflightEntry]]:
-    """Free the in-flight entries of the research branches of one entity
-    (issue 631, stage 2), and return the freed entries as (branch, entry)
-    pairs. The research mark routes here: a comment of the agent login that
-    begins with the mark is the record of a research leg or the verdict of
-    its adversarial review, and it declares the end of that leg alone. The
-    plain entries of the entity stay, so the worker leg of the same issue
-    keeps its slot and its session whatever the research side posts. The
-    wake hold answers nothing here: a parked pair of a dead research session
-    belongs to the wake rule, and the mark starts no wake. The marked comment
-    that frees an entry may also come from a session that a release freed and
-    could not stop (issues #696 and 709): no rule tells the late marked
-    comment of a released session from the genuine record or verdict of the
-    leg that holds the entry, so the release keeps its shape and the entity
-    names the exception (name_stop_fail_release).
-    """
-    with state_lock:
-        state = inflight()
-        free = [
-            (branch, entry)
-            for branch, entry in state.items()
-            if as_int(entry.get("entity")) == entity
-            and branch.startswith(RESEARCH_PREFIX)
+            if as_int(entry.get("entity")) == entity and branch_class(branch) in kinds
         ]
         for branch, _ in free:
             state.pop(branch)
         if free:
             store_json(state_path("inflight.json"), state)
     for branch, entry in free:
-        log.info("marked comment on entity %s released branch %s", entity, branch)
+        log.info("the wake consume on entity %s released branch %s", entity, branch)
         stop_session(entry.get("session"), entry.get("session_id"), branch, entry)
-    if free:
-        name_stop_fail_release(entity, free)
     return free
 
 
-def research_record_comment(number: int, delivery: str) -> None:
-    """Route the marked comment of the agent login on one entity (issue 631,
-    stage 2): the research leg posted its record, or the adversarial review
-    posted its verdict. The mark frees the research entries of the entity,
-    and each freed entry of the research kind starts one adversarial review
-    inside the breed bound. A freed entry of the review kind chains nothing,
-    so the verdict ends its own thread and the person reads record and
-    verdict as the last words. The eligibility rides the freed entry, the
-    same rule as the wake: a marked comment that frees no research entry
-    starts nothing, so a stray mark of a confused leg stays quiet.
+def branch_class(branch: str) -> str:
+    """The class of one branch of the loop: research, reviewer, or plain.
+    The wake consume frees by class, and the class reads the prefix of the
+    branch alone, so no entry carries a class field that can drift from the
+    branch it sits on.
     """
-    for branch, entry in release_research(number):
-        if str(entry.get("kind") or "") != "research":
-            continue
-        if not breed_allowed(number):
-            return
-        cause = (
-            f"The research record of issue {number} started this adversarial "
-            "review. Attack each approach of the record comment of this issue: "
-            "name what breaks it, what it costs, and what it misses, and post "
-            "one verdict comment that begins with the research mark."
-        )
-        if enqueue(
-            delivery + "-review",
-            "research-review",
-            number,
-            branch,
-            None,
-            "research record comment",
-            cause=cause,
-        ):
-            breed_count(number)
-
-
-def name_stop_fail_release(entity: int, freed: list) -> None:
-    """One comment on the entity of a release that ran under a recorded stop
-    failure (issue #696): a comment of the agent login released in-flight
-    entries of the entity, and the comment may come from a released session
-    whose stop failed, not from the legs that held the entries. The release
-    stopped the session of each freed branch, so a leg can have lost its turn
-    here, and the comment names that exception, so no successor stops
-    silently. The comment starts with the mark of the failed stop, so the
-    self-trigger rule of its own delivery releases nothing. The read skips a
-    record whose session sits among the freed entries: the release that wrote
-    that record freed the failed session itself, and the exception names a
-    successor of it, not the failed session. A record past the window answers
-    nothing, and the read prunes the expired records of every entity.
-    """
-    stopped = {str(entry.get("session_id") or "") for _, entry in freed}
-    records = [
-        record
-        for record in stop_fail_records(entity)
-        if str(record.get("session_id") or "") not in stopped
-    ]
-    if not records:
-        return
-    failed = "; ".join(
-        f"{record.get('session_id')} of branch {record.get('branch')}"
-        for record in records
-    )
-    branches = ", ".join(sorted(branch for branch, _ in freed))
-    body = (
-        STOPFAIL_MARK
-        + f"{failed} failed earlier. A comment of the agent login on entity "
-        f"{entity} released the in-flight entries of the branches {branches}, and "
-        "the comment may come from that released session, not from the legs that "
-        "held the entries. The release stopped the session of each freed branch, so "
-        "a leg can have lost its turn here. Check the released session before you "
-        "trust the work of the freed branches."
-    )
-    log.error("a release of entity %s ran under a failed stop: %s", entity, body)
-    post_comment(entity, body)
+    if branch.startswith(RESEARCH_PREFIX):
+        return "research"
+    if branch.startswith(REVIEWER_PREFIX):
+        return "reviewer"
+    return "plain"
 
 
 def background_sessions(entry: InflightEntry | None = None) -> list[tuple[str, str]]:
@@ -754,16 +546,14 @@ def report_stop_fail(
     reason: str = "",
 ) -> None:
     """Name one released session whose stop failed (issue #696): the journal
-    holds the failure, the entity of the leg holds the mark, and the state
-    holds the record. The mark names the session, the branch, and the entity,
-    so a person reading the entity sees the exposure before the session acts:
-    the session can finish its turn at the timeout of its hung call and post
-    its final comment, and that comment releases the in-flight entries of the
-    entity like every comment of the agent login. The mark starts with
-    STOPFAIL_MARK, so the self-trigger rule of its own delivery releases
-    nothing. An entry that names no entity comments nothing and records
-    nothing: the journal alone holds the failure, the same shape as the stall
-    report.
+    holds the failure, and the entity of the leg holds the mark. The mark
+    names the session, the branch, and the entity, so a person reading the
+    entity sees the exposure before the session acts: the session can finish
+    its turn at the timeout of its hung call and post its final comment, and
+    a comment of the agent login frees nothing (issue 1042, landing 2), so
+    the mark names the hand stop alone. An entry that names no entity
+    comments nothing: the journal alone holds the failure, the same shape as
+    the stall report.
     """
     entity = as_int((entry or {}).get("entity"))
     log.error(
@@ -774,15 +564,14 @@ def report_stop_fail(
     )
     if entity is None:
         return
-    record_stop_fail(entity, session_id, branch, reason)
     body = (
         STOPFAIL_MARK
         + f"{session_id} of branch {branch} failed: {reason}. The dispatcher "
         f"released the in-flight entry of entity {entity} and could not stop the "
-        "session, so it can still finish its turn and comment here. Such a comment "
-        "releases the in-flight entries of this entity like every comment of the "
-        "agent login, and the dispatcher names each release here while the record "
-        f"lives {STOPFAIL_HOLD // 60} minutes. Stop the session by hand with "
+        "session, so it can still finish its turn and comment here. A comment "
+        "of the agent login frees nothing (issue 1042, landing 2): the comment "
+        "is the record voice of the loop, and the sweep frees the entry of a "
+        "session that ended. Stop the session by hand with "
         f"claude stop {session_id}."
     )
     post_comment(entity, body)
@@ -835,19 +624,5 @@ def record_link(pr: int, issue) -> None:
 from events import (  # noqa: E402
     RESEARCH_PREFIX,
     REVIEWER_PREFIX,
-    breed_allowed,
-    breed_count,
-    enqueue,
-    is_verdict_comment,
-    is_wake_command,
     post_comment,
-)
-from wake import (  # noqa: E402
-    HOLD_WINDOWED,
-    STOPFAIL_MARK,
-    STOPFAIL_HOLD,
-    hold_wake,
-    record_stop_fail,
-    stop_fail_records,
-    take_wake_hold,
 )

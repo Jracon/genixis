@@ -93,26 +93,16 @@ class BreedgateEntry(TypedDict, total=False):
     starts: int
 
 
-class WakeholdRecord(TypedDict, total=False):
-    """One parked entry of wakehold.json: a freed entry kept for the comment
-    of its leg. The cause names the release that parked it: the delivery race
-    of a dead session, or the windowed leg whose final comment sits behind
-    its interim comments (issues #612 and #897).
+class WakeconsumedRecord(TypedDict, total=False):
+    """One entity of wake-consumed.json: the wake label that the dispatcher
+    routed and whose removal from the entity failed. The record serves the
+    repair of the poll (issue 1042, landing 2): a wake label that sits on an
+    entity beside a consume record of the same name is a label whose consume
+    did not finish, so the poll removes it and routes nothing. A removal
+    that succeeds drops the record, so no stale record eats a later wake.
     """
 
-    branch: str
-    cause: str
-    entity: int
-    entry: InflightEntry
-    since: int
-
-
-class StopfailRecord(TypedDict, total=False):
-    """One released session of stopfail.json whose stop failed."""
-
-    branch: str
-    reason: str
-    session_id: str
+    label: str
     since: int
 
 
@@ -225,7 +215,6 @@ LabelsState = dict[str, LabelRecord]
 RedgateState = dict[str, RedgateEntry]
 WakegateState = dict[str, WakegateEntry]
 BreedgateState = dict[str, BreedgateEntry]
-StopfailState = dict[str, list[StopfailRecord]]
-WakeholdState = list[WakeholdRecord]
+WakeconsumedState = dict[str, WakeconsumedRecord]
 LinkState = dict[str, int | None]
 MergeState = dict[str, MergeRecord]
