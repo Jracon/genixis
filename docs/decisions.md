@@ -74,6 +74,7 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-12-21 - plan-labels-route-legs: A forge label of the plan family routes the legs of its entity
 - 2026-12-22 - campaign-branch-as-store: A campaign branch holds the campaign store
 - 2026-12-24 - general-law-rules-live-in-skills: The general rules of the Documentation Law live in the global skills
+- 2026-12-29 - agent-wake-label: The agent wake label replaces the prose signals of the loop
 
 ## Rejected
 
