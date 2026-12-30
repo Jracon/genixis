@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from common import (
+    AGENT_LOGIN,
     FACTORY_REPO,
     GIT,
     PROJECT_BIN,
@@ -47,7 +48,7 @@ from runtime import (
     prepare_leg_runtime,
     teardown_leg_runtime,
 )
-from sessions import resume_uuid
+from sessions import branch_cursor, resume_uuid
 
 WORKER_PLAN = os.environ.get("DISPATCHER_WORKER_PLAN", "zai")
 REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
@@ -466,8 +467,7 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
     """Fetch the entity of a leg at spawn time, after the fetch of the clone
     and before the spawn command (issue #311). A worker, refinement,
     research, research-review, or planner leg reads its issue with its
-    comments. A nudge or reviewer leg reads the
-    pull request, its
+    comments. A nudge or reviewer leg reads the pull request with its
     comments, its review comments, and the linked issue with its comments
     when the number resolves: the event carries it, or the closing keyword
     of the pull request body names it. The stamp precedes the first read, so
@@ -483,25 +483,32 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
     already makes
     carry the labels and the plan read adds no tea call. A fetch that
     failed answers no label list, and the plan knob of the role serves.
+
+    The answer carries the structured comments of the thread beside the
+    rendered reads (issue 1042, landing 3): one entry per comment of the
+    issue reads and of the pull request read, with id, author, time,
+    entity, and body, and the served id, the highest comment id the reads
+    saw. The review comments of a pull request join no cursor and no wake
+    prompt: they are the surface of the reviewer alone. A cut answer keeps
+    the comments with the served id 0, because a fresh leg that reads the
+    cut note saw no comment, while the wake prompt slices the comments it
+    holds.
     """
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     reads = []
+    comments = []
     linked = None
     ruling: list[str] | None = None
     try:
         if kind in ("worker", "refinement", "research", "research-review", "planner"):
             data = tea_read("issues", str(entity), "--comments")
             reads.append((f"tea issues {entity} --comments", data))
+            comments += payload_comments(data, entity)
             ruling = label_names(data.get("labels") if isinstance(data, dict) else None)
         else:
-            pull = tea_read("pulls", str(entity))
-            reads.append((f"tea pulls {entity}", pull))
-            reads.append(
-                (
-                    f"tea comments list {entity}",
-                    tea_read("comments", "list", str(entity)),
-                )
-            )
+            pull = tea_read("pulls", str(entity), "--comments")
+            reads.append((f"tea pulls {entity} --comments", pull))
+            comments += payload_comments(pull, entity)
             reads.append(
                 (
                     f"tea pulls review-comments {entity}",
@@ -514,6 +521,7 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
             if linked:
                 issue_data = tea_read("issues", str(linked), "--comments")
                 reads.append((f"tea issues {linked} --comments", issue_data))
+                comments += payload_comments(issue_data, linked)
             # the pull request rules the plan of the reviewer leg, and the
             # linked issue rules the plan of the nudge leg, which resumes
             # the recorded session of its branch and never takes a plan
@@ -534,11 +542,14 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
             "issue": None,
             "cut": "unavailable",
             "plan_labels": None,
+            "comments": [],
+            "served": 0,
         }
     rendered = "\n".join(
         name + "\n" + json.dumps(data, sort_keys=True, ensure_ascii=False)
         for name, data in reads
     )
+    served = max((c["id"] for c in comments), default=0)
     if len(rendered.encode("utf-8")) > PAYLOAD_LIMIT:
         log.info("payload of entity %s passes the cap, cut it", entity)
         return {
@@ -547,6 +558,8 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
             "issue": None,
             "cut": "cap",
             "plan_labels": ruling,
+            "comments": comments,
+            "served": 0,
         }
     return {
         "time": stamp,
@@ -554,6 +567,8 @@ def entity_payload(kind: str, entity: int, issue) -> dict:
         "issue": linked,
         "cut": "",
         "plan_labels": ruling,
+        "comments": comments,
+        "served": served,
     }
 
 
@@ -580,6 +595,104 @@ def payload_tail(payload: dict) -> str:
         f"{payload['reads']}\n"
         "End of the entity payload.\n"
     )
+
+
+def payload_comments(data, entity: int) -> list[dict]:
+    """The structured comments of one payload read (issue 1042, landing 3):
+    one entry per comment of the answer, with id, author, time, entity, and
+    body. The entity is the entity the read targeted, because the comment
+    ids of the forge are one sequence of the repository and the wake prompt
+    names the entity of each message. An answer that holds no comment list
+    answers nothing, the shape of every list read beside the thread reads.
+    """
+    if not isinstance(data, dict) or not isinstance(data.get("comments"), list):
+        return []
+    entries = []
+    for entry in data["comments"]:
+        if not isinstance(entry, dict):
+            continue
+        cid = as_int(entry.get("id"))
+        if not cid:
+            continue
+        entries.append(
+            {
+                "id": cid,
+                "author": str(entry.get("author") or "").lstrip("@"),
+                "created": str(entry.get("created") or ""),
+                "entity": entity,
+                "body": str(entry.get("body") or ""),
+            }
+        )
+    return entries
+
+
+def wake_comments(payload: dict, cursor: int) -> list[dict]:
+    """The messages of one wake (issue 1042, landing 3): the comments of the
+    payload above the cursor of the branch, from every author other than the
+    agent login, in id order. The comment ids of the forge are one sequence,
+    so the comments of the issue and of the pull request of one thread slice
+    together. A comment of the agent login carries no message, the record
+    voice of the loop: the leg reads the entity itself when a wake cause
+    names one, a verdict above all.
+    """
+    return sorted(
+        (
+            comment
+            for comment in payload.get("comments") or []
+            if comment["id"] > cursor and comment["author"] != AGENT_LOGIN
+        ),
+        key=lambda comment: comment["id"],
+    )
+
+
+def wake_block(payload: dict, branch: str) -> str:
+    """The message block of one wake prompt (issue 1042, landing 3). The
+    dispatcher reads the comments from the forge at spawn time, so a
+    delivery that the forge superseded loses none: the read sees every
+    comment that arrived before the spawn. A wake that serves no comment
+    names the empty set, so the leg knows that no message waits and reads
+    the entity when its cause names text there. A wake whose forge read
+    failed names the failed read, because the dispatcher knows no comment
+    state in that case and the empty set would claim one. The head carries
+    the denial-history rule of the resume, because no prompt of a branch
+    holds it otherwise: the first leg read no resume note, and the rule
+    must reach every leg that continues a session.
+
+    The cursor of the branch (sessions.py, branch_cursor) rules the slice,
+    and the spawn that serves the block moves the cursor to the id of its
+    last message (spool.py, spawned_event_record), so a spawn that fails
+    serves the same comments again on the next wake.
+    """
+    messages = wake_comments(payload, branch_cursor(branch))
+    head = (
+        "This leg continues the recorded session of this branch. "
+        "The session keeps the denial history of the prior leg, and the "
+        "permission rules may have changed since it ran: a command that it "
+        "saw denied may be allowed now, so try such a command again before "
+        "you report it as blocked. "
+        "The messages below are the comments of the thread above the cursor "
+        "of this branch, from every author other than the agent login, in id "
+        f"order, read from the forge at {payload['time']}. A comment of the "
+        "agent login carries no message here: read the entity with the tea "
+        "commands of its part when the cause names a verdict or a record. "
+    )
+    if not messages:
+        if payload.get("cut") == "unavailable":
+            return (
+                head + "The forge read of this wake failed, so no message and no "
+                "comment state reached this prompt: read the entity with the "
+                "tea commands of its part. "
+            )
+        return (
+            head
+            + "No comment of another author sits above the cursor: the wake served no message. "
+        )
+    rendered = [
+        f"comment {message['id']} on entity {message['entity']}, "
+        f"{message['author']}, {message['created']}:\n{message['body']}"
+        for message in messages
+    ]
+    return head + "\n" + "\n\n".join(rendered) + "\n"
 
 
 def prompt_stop(windowed: bool, entity_word: str) -> str:
@@ -613,27 +726,6 @@ def prompt_stop(windowed: bool, entity_word: str) -> str:
         "When a command stops at a permission prompt, comment on the "
         + entity_word
         + " that you are blocked, and stop."
-    )
-
-
-def resume_note(resume: str, changed: str) -> str:
-    """The sentences of a resumed leg (issue #524). A resumed session keeps
-    its context, so the leg needs no fresh read of what the prior leg
-    already read, and it must know that its denial history came with it: a
-    command that the prior leg saw denied may be allowed now, because the
-    permission rules may have changed since it ran. changed names where the
-    delta since the prior leg sits.
-    """
-    if not resume:
-        return ""
-    return (
-        "This leg resumes the recorded session of the prior leg of this branch, so its context "
-        "holds the entity, the tree, and the work as the prior leg left them. "
-        + changed
-        + " Re-read the entity only when you need a state newer than the payload time. "
-        "The session keeps the denial history of the prior leg, and the permission rules may have "
-        "changed since it ran: a command that it saw denied may be allowed now, so try such a "
-        "command again before you report it as blocked. "
     )
 
 
@@ -707,27 +799,22 @@ def reviewer_gate_sentences() -> str:
     )
 
 
-def issue_source(entity: int, payload: dict, resume: str) -> str:
+def issue_source(entity: int, payload: dict) -> str:
     """The entity payload sentences of a leg that works an issue: the payload
-    read, or the cut fallback, and the sentences of a resumed leg (issue
-    #311, issue #524). The worker leg and the refinement leg share them.
+    read, or the cut fallback (issue #311). The worker leg and the
+    refinement leg share them. A resumed leg reads no payload source: the
+    wake prompt carries its messages (issue 1042, landing 3).
     """
     if payload.get("cut"):
-        source = (
+        return (
             payload_cut_note(payload)
             + f"Read the issue and every comment first, with: tea issues {entity} --comments. "
         )
-    else:
-        source = (
-            "The brief carries the entity payload at its end, read at "
-            f"{payload['time']}: the issue {entity} with its comments, the output of "
-            f"tea issues {entity} --comments. That payload is the first entity read of this leg. "
-            "Re-read the entity with the same command when you need a state newer than that time. "
-        )
-    return source + resume_note(
-        resume,
-        "What changed since that leg ended sits in the payload: read the comments of the issue "
-        "that the prior leg has not seen.",
+    return (
+        "The brief carries the entity payload at its end, read at "
+        f"{payload['time']}: the issue {entity} with its comments, the output of "
+        f"tea issues {entity} --comments. That payload is the first entity read of this leg. "
+        "Re-read the entity with the same command when you need a state newer than that time. "
     )
 
 
@@ -760,6 +847,7 @@ def worker_prompt(
     windowed: bool = False,
     resume: str = "",
     trunk: tuple[str, bool] = ("", False),
+    cause: str = "",
 ) -> str:
     """The brief of a worker leg: the entity source, the worker role rules, and the payload tail.
 
@@ -770,8 +858,27 @@ def worker_prompt(
     the answer into the body of the issue under the ownership rule of the
     refinement role. The wait and its fallback ride the windowed park rule
     of prompt_stop: an unanswered class is a class that always parks.
+
+    A resumed brief takes the wake shape (issue 1042, landing 3): the cause,
+    the message block of the comments above the cursor, and the operational
+    tail. The role rules, the commit rules, and the payload sit in the
+    transcript of the session that the spawn resumes, so the prompt holds
+    no second copy of them.
     """
-    source = issue_source(entity, payload, resume)
+    if resume:
+        started = f"{cause} " if cause else ""
+        return (
+            f"You are a worker leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
+            f"Work issue {entity} of this repository. {started}"
+            + wake_block(payload, branch)
+            + "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
+            "substitution, no shell variable. "
+            + f"Push the branch with: git push -u origin {branch}. "
+            + report_label_sentence(entity)
+            + "Stop after you comment on the issue with the pull request number and what you verified. "
+            + prompt_stop(windowed, "issue")
+        )
+    source = issue_source(entity, payload)
     name, _ = trunk
     pull_base = (
         f"Open the pull request against the serving trunk {name} with "
@@ -838,8 +945,13 @@ def refinement_prompt(
     itself (stage 2): the ruled chain of the dispatcher starts from it, so
     the prompt names what follows, and the leg knows that its clear is not
     the last word of the thread.
+
+    A resumed brief takes the wake shape (issue 1042, landing 3): the
+    cause, the message block of the answer comments above the cursor, and
+    the operational tail of the continuation. The refinement rules and the
+    payload sit in the transcript of the session that the spawn resumes.
     """
-    source = issue_source(entity, payload, resume)
+    source = issue_source(entity, payload)
     started = (
         f"{cause} "
         "This leg continues the refinement of the brief: apply the answers of the "
@@ -862,6 +974,24 @@ def refinement_prompt(
             "starts the worker leg, and starts one research leg on this issue. "
         )
     ask_rule += "The hook allows the ask status and the report label, and it denies every human-only label. "
+    if resume:
+        return (
+            f"You are a refinement leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
+            f"Work issue {entity} of this repository. {cause} "
+            "This leg continues the refinement of the brief: apply the answers of the "
+            "thread to the Readiness lines of the issue. "
+            + wake_block(payload, branch)
+            + f"Edit the body of the issue with: tea issues edit {entity} --description-file "
+            ".scratch/brief.md, when the login of this session wrote the issue. "
+            "A denial of that edit is no block: post the drafted lines in a comment on the issue instead, "
+            "and the owner applies them. "
+            + ask_rule
+            + "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
+            "substitution, no shell variable. "
+            "Stop after you post one comment on the issue that holds the classes you filled, one precise "
+            "question per class that waits for the owner, the blocked step, what you verified, and the "
+            "plain-words statement of the situation. " + prompt_stop(False, "issue")
+        )
     return (
         f"You are a refinement leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
         f"Work issue {entity} of this repository. "
@@ -899,7 +1029,7 @@ def research_prompt(entity: int, branch: str, payload: dict, cause: str = "") ->
     research run reads the issue fresh, and it runs never windowed, because
     a chained start names no permission mode.
     """
-    source = issue_source(entity, payload, "")
+    source = issue_source(entity, payload)
     started = (
         cause + " "
         if cause
@@ -947,7 +1077,7 @@ def research_review_prompt(
     misses. The leg resumes no session, because an adversarial review reads
     independently of the author it attacks.
     """
-    source = issue_source(entity, payload, "")
+    source = issue_source(entity, payload)
     started = (
         cause + " "
         if cause
@@ -997,7 +1127,7 @@ def planner_prompt(
     owner in one comment that names them. The leg resumes no session, so a
     repeated planner run reads the room fresh.
     """
-    source = issue_source(entity, payload, "")
+    source = issue_source(entity, payload)
     started = (
         cause + " "
         if cause
@@ -1058,13 +1188,35 @@ def nudge_prompt(
     resume: str = "",
     trunk: tuple[str, bool] = ("", False),
 ) -> str:
-    """The brief of a nudge leg: the cause, the entity source of the pull request, and the nudge rules."""
+    """The brief of a nudge leg: the cause, the entity source of the pull
+    request, and the nudge rules. A resumed brief takes the wake shape
+    (issue 1042, landing 3): the cause, the message block of the comments
+    above the cursor, and the operational tail of the nudge role. The role
+    rules, the commit rules, and the payload sit in the transcript of the
+    session that the spawn resumes, so the wake prompt holds no second copy
+    of the brief.
+    """
     cause = cause or f"A person asked for more work on pull request {entity}. "
+    if resume:
+        return (
+            f"You are a worker leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
+            f"{cause}"
+            + wake_block(payload, branch)
+            + "Address each blocking finding by name. "
+            "Land the fix of each absorbed finding as its own commit. "
+            "Name each absorbed finding in the final comment. "
+            "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
+            "substitution, no shell variable. "
+            + f"Push the branch with: git push -u origin {branch}. "
+            "A pull request for this branch already exists: do not open a second one. "
+            + report_label_sentence(payload.get("issue"))
+            + "Stop after you comment on the pull request with what you changed and what you verified. "
+            + prompt_stop(windowed, "pull request")
+        )
     if payload.get("cut"):
         source = (
             payload_cut_note(payload)
-            + f"Read the pull request with: tea pulls {entity}. "
-            f"Read its comments with: tea comments list {entity}. "
+            + f"Read the pull request with its comments with: tea pulls {entity} --comments. "
             f"Read its review comments with: tea pulls review-comments {entity}. "
             "Read the issue that its body names, with its comments. "
         )
@@ -1086,16 +1238,10 @@ def nudge_prompt(
                 "pull request names, with its comments. "
             )
         source += "Re-read an entity with its command when you need a state newer than that time. "
-    resumed = resume_note(
-        resume,
-        "What changed since that leg ended names the cause above and the comments of the "
-        "pull request in the payload.",
-    )
     return (
         f"You are a worker leg of the factory loop on branch {branch} of project {PROJECT_DIR}. "
         f"{cause}"
         + source
-        + resumed
         + "Follow the factory skill, role worker. Address the blocking findings by name. "
         "Land the fix of each absorbed finding as its own commit. "
         "Name each absorbed finding in the final comment. "
@@ -1122,8 +1268,8 @@ def reviewer_prompt(entity: int, branch: str, issue, payload: dict) -> str:
         )
         source = (
             payload_cut_note(payload)
-            + f"Read the pull request with: tea pulls {entity}. "
-            f"Read its comments with: tea comments list {entity}. Read {issue_part}. "
+            + f"Read the pull request with its comments with: tea pulls {entity} --comments. "
+            f"Read its review comments with: tea pulls review-comments {entity}. Read {issue_part}. "
         )
     else:
         payload_issue = (
@@ -1284,7 +1430,7 @@ def build_worker_prompt(
     trunk: tuple[str, bool],
 ) -> str:
     """The worker row of the prompt table: the worker brief."""
-    return worker_prompt(entity, branch, payload, windowed, resume, trunk)
+    return worker_prompt(entity, branch, payload, windowed, resume, trunk, cause)
 
 
 def build_nudge_prompt(
@@ -1777,26 +1923,31 @@ def spawn_leg(
     cause=None,
     windowed=False,
     trunks: list[str] | None = None,
-) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str, str]:
+) -> tuple[int, SpawnEnvelope | None, LegRuntime | None, str, str, int]:
     """Run project spawn --headless and parse the phase 3 envelope, and
-    answer (code, envelope, runtime, failure_cause, plan). Exit codes 11
-    and 12 are retried with a delay. Every other failure goes back to the
-    caller, which comments on the entity. The failure_cause is the empty
-    string when an envelope answered — the envelope phases report their own
-    error codes — and otherwise names the phase that failed and its error
-    line, so the comment of a pre-envelope failure carries them (issue
-    621). The plan is the plan the spawn resolved: the caller records it
-    on the session of the branch, so a later leg of the branch reads the
-    plan mark of its resume. The cause opens the prompt of a nudge leg: it
-    says what started the leg. The payload fetch (issue #311) runs once
-    here, before the retry loop, so every retry of one spawn speaks of the
-    same read. The plan read (issue 996) runs beside it, and its failure
-    cause answers before any spawn: a label that names no plan file, and a
-    label state that holds two labels of the family, fail the event with
-    code 1 and no envelope. A windowed event (issue #470) swaps the
-    permission mode: the session waits at its prompts, and the owner
-    answers them in the view window. The reviewer leg is never windowed,
-    because it edits nothing.
+    answer (code, envelope, runtime, failure_cause, plan, served). Exit
+    codes 11 and 12 are retried with a delay. Every other failure goes
+    back to the caller, which comments on the entity. The failure_cause is
+    the empty string when an envelope answered — the envelope phases
+    report their own error codes — and otherwise names the phase that
+    failed and its error line, so the comment of a pre-envelope failure
+    carries them (issue 621). The plan is the plan the spawn resolved: the
+    caller records it on the session of the branch, so a later leg of the
+    branch reads the plan mark of its resume. The served id is the highest
+    comment id the prompt carried (issue 1042, landing 3): the payload max
+    for a fresh brief, the last message of the wake slice for a resumed
+    one, and 0 for a spawn that served no comment. The caller writes it as
+    the cursor of the branch only when the spawn answered, so a failed
+    spawn leaves the cursor and the next wake serves the same comments.
+    The cause opens the prompt of a nudge leg: it says what started the
+    leg. The payload fetch (issue #311) runs once here, before the retry
+    loop, so every retry of one spawn speaks of the same read. The plan
+    read (issue 996) runs beside it, and its failure cause answers before
+    any spawn: a label that names no plan file, and a label state that
+    holds two labels of the family, fail the event with code 1 and no
+    envelope. A windowed event (issue #470) swaps the permission mode: the
+    session waits at its prompts, and the owner answers them in the view
+    window. The reviewer leg is never windowed, because it edits nothing.
 
     A worker, nudge, or refinement leg of a branch with a recorded session
     resumes it (issue #524): the prompt carries the sentences of a resumed
@@ -1829,10 +1980,23 @@ def spawn_leg(
     payload = entity_payload(kind, entity, issue)
     plan, plan_failure = spawn_plan(kind, payload)
     if plan_failure:
-        return 1, None, None, plan_failure, ""
+        return 1, None, None, plan_failure, "", 0
     resume = ""
     if kind in ("worker", "nudge", "refinement") and not windowed:
         resume = resume_uuid(branch, plan)
+    # the served id of the spawn (issue 1042, landing 3): a fresh brief
+    # carries the whole thread of the payload, a resumed one carries the
+    # wake slice alone, so the cursor of the branch records what the prompt
+    # truly served
+    served = payload.get("served") or 0
+    if resume:
+        served = max(
+            (
+                comment["id"]
+                for comment in wake_comments(payload, branch_cursor(branch))
+            ),
+            default=0,
+        )
     # the selection of the leg (issue 640): the prompts name it through
     # named_trunk, and the base flag below names it directly, because the
     # flag also carries the default branch of a project that names no
@@ -1862,9 +2026,9 @@ def spawn_leg(
     runtime = prepare_leg_runtime(branch)
     if runtime is None:
         code, envelope, _, failure_cause = spawn_plain_scope(spawn_args, branch)
-        return code, envelope, None, failure_cause, plan
+        return code, envelope, None, failure_cause, plan, served
     code, envelope, runtime, failure_cause = spawn_tier_leg(spawn_args, runtime, branch)
-    return code, envelope, runtime, failure_cause, plan
+    return code, envelope, runtime, failure_cause, plan, served
 
 
 def clear_spawn_envelopes(runtime: LegRuntime, branch: str) -> None:

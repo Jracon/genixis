@@ -139,14 +139,18 @@ def spawned_event_record(
     envelope: SpawnEnvelope | None,
     runtime: LegRuntime | None,
     plan: str,
+    served: int = 0,
 ) -> None:
     """Record the spawn that answered: the in-flight entry of the branch,
-    the session record, and the move of the event to processed/. The
-    session record of the branch (issue #524) survives the release of the
-    in-flight entry, so it lands before the event leaves the spool. The
-    plan names the plan the spawn resolved (issue 996), and the record
-    carries it, so the resume read of the next leg of the branch compares
-    it with its own plan.
+    the session record, the cursor of the branch, and the move of the event
+    to processed/. The session record of the branch (issue #524) survives
+    the release of the in-flight entry, so it lands before the event leaves
+    the spool. The plan names the plan the spawn resolved (issue 996), and
+    the record carries it, so the resume read of the next leg of the branch
+    compares it with its own plan. The served id names the highest comment
+    id the prompt carried (issue 1042, landing 3), and the cursor write
+    takes it, so the next wake of the branch serves the comments above it;
+    a spawn that fails never reaches this record, so its cursor stays.
     """
     data = (envelope or {}).get("data") or {}
     take_slot(
@@ -171,6 +175,7 @@ def spawned_event_record(
         runtime,
         plan,
     )
+    record_cursor(str(event.get("branch") or ""), served)
     move_event(path, "processed")
 
 
@@ -225,7 +230,7 @@ def process_event(event: EventRecord, path: Path) -> bool:
         return True
     if kind == "reviewer":
         prepare_review_branch(branch, str(event.get("head_branch") or ""))
-    code, envelope, runtime, failure_cause, plan = spawn_leg(
+    code, envelope, runtime, failure_cause, plan, served = spawn_leg(
         kind,
         entity,
         branch,
@@ -235,7 +240,7 @@ def process_event(event: EventRecord, path: Path) -> bool:
         trunks,
     )
     if code == 0:
-        spawned_event_record(event, path, envelope, runtime, plan)
+        spawned_event_record(event, path, envelope, runtime, plan, served)
         return True
     move_event(path, "failed")
     report_failure(kind, entity, branch, code, envelope, failure_cause)
@@ -250,7 +255,7 @@ from inflight import (  # noqa: E402
     release_dead_sessions,
     take_slot,
 )
-from sessions import record_session  # noqa: E402
+from sessions import record_cursor, record_session  # noqa: E402
 from spawning import (  # noqa: E402
     prepare_review_branch,
     refresh_clone,

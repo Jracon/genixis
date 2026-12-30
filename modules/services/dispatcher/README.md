@@ -86,7 +86,7 @@ resolves at call time.
 | `spool.py` | The spool: the sweep lock, the pace floor, the dead-session walk that opens each pass, and the event processing that turns one queued event into at most one spawn. |
 | `receiver.py` | The webhook receiver: the HTTP server, the signature check, the request deadline, and the journal line of each accepted delivery. |
 | `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
-| `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
+| `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes, and the cursor of the branch that its next wake slices. |
 | `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, the overlay layer and the shared-tree reconcile, and the teardown. |
 | `records.py` | The record types of the state directory: one TypedDict per JSON record, beside the spawn envelope and the two dicts of the leg runtime. The modules import the names and write them into the annotations of each load and store site. |
 | `dispatcher-test.py` | The stub harness of the program: stub `project`, `tea`, `git`, `systemd-run`, `systemctl`, and `claude` binaries in a temporary state directory. The CI of a pull request runs it. |
@@ -114,6 +114,7 @@ issue #74 adds the state directory of the first instance to the backup set.
 | `links.json` | The pull request to issue links, read from the closing keyword or the `Refs` keyword of each pull request body. |
 | `merges.json` | The merged pull requests that the loop observed (issue 1006, stage 2): one record per pull request, keyed by its number, naming the linked issue and the head branch. The record is the closed condition of every after-merge edge and every stacked-on edge that the campaign gate reads (The campaign gate and the merge edge). |
 | `sessions.json` | The session record of the branches: branch to the latest transcript UUID of its leg, the worktree it runs in, whether a windowed leg holds it, under the sandbox tier the config directory that holds the transcript, whether the background isolation switch reached the session (issue 823), and the plan the session ran under (issue 996). The record survives the release of the in-flight entry, so a later worker, nudge, or refinement leg of the branch resumes the session (issue #524). |
+| `cursors.json` | The cursor of the branches (issue 1042, landing 3): branch to the highest comment id that a spawn of the branch served. The wake prompt of the next leg of the branch slices the comments of the thread above it. The record of a successful spawn moves it — a fresh spawn to the newest comment of the payload, a resumed one to the id of its last message — and a spawn that fails writes nothing, so the next wake serves the same comments again. |
 | `poll-cursor.json` | The cursor of the poll fallback: the newest comment id of each issue and of each open `ai/` pull request, the pull requests it already queued, the open `ai/` pull requests of the last pass with their head branches, and, per pull request, the last CI status with its head commit that it saw. |
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
@@ -133,7 +134,7 @@ Each event source reaches the loop through one entry mode, passes its gate, and 
 | Event source | Entry mode | Gate | State transitions |
 | --- | --- | --- | --- |
 | The forge webhook | `serve`, the receiver service. The unit runs always, with `WantedBy=default.target` and `Restart=on-failure` (dispatcher.nix). | The signature check, HMAC-SHA256 in constant time (receiver.py, `signature`). The body limit of one MiB, the read deadline of 10 seconds, and the request deadline of 30 seconds (receiver.py, `do_POST`). The repository filter (events.py, `handle_payload`). The event rules (Event rules). | The reply lands before the work, so the forge records the delivery at once and a duplicate delivery skips by name (receiver.py, `do_POST`). `handle_payload` turns the delivery into zero or one event file of `events/` (events.py, `enqueue`). A delivery for a branch with a pending event lands in `processed/` as superseded, and its record names the pending delivery in `superseded_by` (events.py, `enqueue`). A gated worker start that a campaign blocks writes no event file, and one park comment names the blockers (campaigns.py, `campaign_gate`). A gated start on the room issue of a campaign takes the planner route, and a finding of the mutation history writes no event file, posts one escalation comment, and sets `needs-owner` (campaigns.py, `queue_planner_issue`). A merged pull request of an `ai/` head runs the merge edge beside the release (campaigns.py, `merged_pull`). The receiver thread then runs one sweep pass itself (receiver.py, `do_POST`). |
-| `dispatcher-sweep.timer` | `run`, the oneshot run service. The timer fires it every minute from boot, with `OnBootSec=2min` and `OnUnitActiveSec=1min` (dispatcher.nix). | The sweep lock, one sweep at a time over all processes (spool.py, `SweepLock`). The pace floor, one spawn attempt per pass and a spacing of 60 seconds between attempts (spool.py, `pace_ok`). The in-flight claim, with the release rules of a dead or stalled entry (inflight.py, `claim_slot`). The stale-base guard (spawning.py, `refresh_clone`) and the trunk check (spawning.py, `verify_trunks`). | One event leaves `events/` per pass. A successful spawn moves the event to `processed/`, writes the in-flight entry, and records the session of the branch (spool.py, `spawned_event_record`). A failed spawn moves the event to `failed/` (spool.py, `process_event`) and comments on the entity (spawning.py, `report_failure`). An event of a busy branch stays queued for a later pass (spool.py, `process_event`). |
+| `dispatcher-sweep.timer` | `run`, the oneshot run service. The timer fires it every minute from boot, with `OnBootSec=2min` and `OnUnitActiveSec=1min` (dispatcher.nix). | The sweep lock, one sweep at a time over all processes (spool.py, `SweepLock`). The pace floor, one spawn attempt per pass and a spacing of 60 seconds between attempts (spool.py, `pace_ok`). The in-flight claim, with the release rules of a dead or stalled entry (inflight.py, `claim_slot`). The stale-base guard (spawning.py, `refresh_clone`) and the trunk check (spawning.py, `verify_trunks`). | One event leaves `events/` per pass. A successful spawn moves the event to `processed/`, writes the in-flight entry, and records the session and the cursor of the branch (spool.py, `spawned_event_record`). A failed spawn moves the event to `failed/` (spool.py, `process_event`) and comments on the entity (spawning.py, `report_failure`). An event of a busy branch stays queued for a later pass (spool.py, `process_event`). |
 | `dispatcher-poll.timer` | `poll`, the oneshot poll service. The timer fires it every two minutes while the owner keeps it on. The timer carries no `Install` entry, so it stays off until the owner starts it (dispatcher.nix). | The cursor `poll-cursor.json`. The first poll records the baseline and queues nothing, so the fallback replays no history of the repository (fallback.py, `poll`). Each later pass diffs the comments, the label state, and the CI status of each open entity against the cursor (fallback.py, `poll_issues`, `poll_pulls`). | The poll queues the same event files of `events/` through the shared rules (fallback.py, `poll_issues`, `poll_pulls`). A comment of the agent login frees nothing (issue 1042, landing 2). The level read of the wake labels repairs a consume and routes a lost delivery (wake.py, `poll_wake`). A red CI head of an open pull request queues one bounded nudge (gates.py, `gate_red`). A gated start on the room issue of a campaign takes the planner route, mutation gate included (issue 1006, campaigns.py, `queue_planner_issue`). An open pull request that the last pass held and the listing lost gets one detail read, and a merged one records its merge and runs the merge edge (issue 1006, fallback.py, `poll_pulls`). The pass ends with one sweep (fallback.py, `poll`). |
 | A manual run | The owner at a terminal. `prompt` prints one brief and starts no leg. `release` frees one in-flight entry at once. A hand `project spawn` starts a leg outside the queue (The owner can run every step by hand). | None. The owner types each step. The readiness gate runs inside the looped path alone (events.py, `queue_issue_leg`). | `prompt` writes no state of the loop and comments on nothing. With `--file`, it writes the brief under `.scratch/` (spawning.py, `print_prompt`). `release` removes the in-flight entry, stops the session of the leg, and wakes nothing (fallback.py, `release_branch`). A queued event of the branch runs on the next sweep pass. |
 
@@ -2132,12 +2133,13 @@ The phase text leaves these open. The brief of the pull request repeats them.
     its claude call, a windowed spawn carries none, and the dispatcher code
     and the project binary build from one flake generation, so a dispatcher
     that writes the mark spawns through a binary that writes the switch. The
-    brief of a resumed leg names
-    where the delta since the prior leg sits and says that the permission
-    rules may have changed: the session keeps its denial history, so it may
-    skip a command that a fresh leg would retry — the permission-half kin
-    of machine decision 19, which seated a permission fact of the harness
-    the same way. The harness build on the host must be 2.1.257 or newer
+    head of the wake prompt of a resumed leg says that the permission
+    rules may have changed: the session keeps its denial history, so the
+    leg retries a command that the prior leg saw denied — the
+    permission-half kin of machine decision 19, which seated a permission
+    fact of the harness the same way. No other prompt of a branch holds
+    that rule, so the head carries it on every wake (issue 1042, landing
+    3). The harness build on the host must be 2.1.257 or newer
     for the same-id resume, and the work of the issue verified the build
     before it relied on the flag. The `prompt` entry point prints the fresh
     brief of a hand spawn: a hand spawner that wants a resumed leg passes
@@ -2734,3 +2736,34 @@ The phase text leaves these open. The brief of the pull request repeats them.
     the room issue holds a thread, not a brief, and the mutation gate is its
     gate. The lost alternative: the readiness gate before the planner, a
     gate that would park a discussion thread on its Readiness lines.
+48. The wake prompt of a resumed leg is the messages that the leg has not
+    served (issue 1042, landing 3). The cursor of a branch is the highest
+    comment id that a spawn of the branch served; it sits in cursors.json
+    beside the session record, the record of a successful spawn moves it,
+    and a spawn that fails writes no cursor, so the next wake serves the
+    same comments again. The comment ids of the forge are one sequence of
+    the repository, so one id per branch covers the issue and the pull
+    request of the thread. The wake prompt holds the comments above the
+    cursor from every author other than the agent login, in id order,
+    each with its id, its author, its time, and its entity, beside the
+    denial-history rule and the operational tail of the role. The role
+    rules and the commit rules sit in the transcript of the first leg of
+    the branch, the prompt repeats no payload, and the denial-history
+    rule rides the head of every wake prompt, because no other prompt of
+    a branch holds it.
+    The dispatcher reads the comments from the forge at spawn time, so a
+    delivery that the forge superseded loses none, and the payload of a
+    nudge or reviewer leg reads the pull request with its comments in one
+    tea call, `tea pulls N --comments`, because the message of a wake is
+    the body of a comment and the list read cuts it to one row. A comment
+    of the agent login carries no message, the record voice of the loop:
+    a wake whose cause sits in one, a verdict above all, names the read
+    route and the leg reads the entity itself. The lost alternatives: no
+    author filter, because a verdict of a reviewer leg runs under the
+    agent login and the wake of a verdict would serve no message at all;
+    the journal of the receiver as the message source, because the
+    journal carries delivery events, not comment bodies; and the cursor
+    on the in-flight entry, because the entry dies with the leg and the
+    wake outlives it. The review comments of a pull request join no
+    cursor and no wake prompt: they are the surface of the reviewer
+    alone.

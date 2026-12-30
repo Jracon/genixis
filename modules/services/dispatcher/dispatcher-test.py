@@ -2301,16 +2301,14 @@ def entity_payload_rows() -> None:
                     "head": {"ref": "ai/issue-82"},
                     "body": "Closes #82",
                     "title": "fix(frobnicator): the repair",
+                    "comments": [
+                        {
+                            "id": 11,
+                            "author": "jracon",
+                            "body": "a comment on the pull request",
+                        }
+                    ],
                 }
-            },
-            "comments": {
-                "400": [
-                    {
-                        "id": 11,
-                        "author": "jracon",
-                        "body": "a comment on the pull request",
-                    }
-                ]
             },
             "review_comments": {
                 "400": [{"id": 12, "author": "jracon", "body": "a review comment"}]
@@ -2430,7 +2428,7 @@ def entity_payload_rows() -> None:
         spawns()[-1]["argv"][2] == "ai/review-402"
         and "Entity payload, read at 2" in prompt
         and "the comment-free repair" in prompt
-        and "tea comments list 402\n[]" in prompt
+        and "tea pulls 402 --comments" in prompt
         and "carries no entity payload" not in prompt,
     )
 
@@ -2534,12 +2532,10 @@ def prompt_command_rows() -> None:
                     "index": 410,
                     "head": {"ref": "ai/issue-86"},
                     "body": "Closes #86",
+                    "comments": [
+                        {"id": 22, "author": "jracon", "body": "a pull request comment"}
+                    ],
                 },
-            },
-            "comments": {
-                "410": [
-                    {"id": 22, "author": "jracon", "body": "a pull request comment"}
-                ]
             },
             "review_comments": {
                 "410": [{"id": 23, "author": "jracon", "body": "a review comment"}]
@@ -4279,19 +4275,41 @@ def session_resume_rows() -> None:
     inflight_mod.release_entity(150)
 
     # with the transcript on disk, the next worker leg of the branch resumes
+    # (issue 1042, landing 3): the resumed prompt takes the wake shape, the
+    # comments that arrived after the last spawn reach it as messages, and
+    # no second copy of the brief rides the prompt
     write_transcript("uuid-ai-issue-150")
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["150"]["comments"] = [
+        {
+            "id": 9001,
+            "author": "jracon",
+            "created": "2026-12-30T10:00:00-07:00",
+            "body": "the owner answer of the thread",
+        },
+        {
+            "id": 9002,
+            "author": "claude-bot",
+            "created": "2026-12-30T10:01:00-07:00",
+            "body": "the record voice of the loop",
+        },
+    ]
+    write_scenario(scenario)
     loop_comment(150, "the second leg", delivery="res-3")
     spool_mod.sweep()
     resumed = spawns()[-1]
     check(
-        "a worker leg of a branch with a live transcript resumes the session",
+        "a resumed worker leg serves the person comments above the cursor and no brief",
         resumed["argv"][2] == "ai/issue-150"
         and resumed["argv"][resumed["argv"].index("--resume") + 1]
         == "uuid-ai-issue-150"
-        and "resumes the recorded session" in resumed["argv"][-1]
-        and "comments of the issue" in resumed["argv"][-1]
-        and "denial history" in resumed["argv"][-1]
-        and "permission rules may have changed" in resumed["argv"][-1],
+        and "continues the recorded session" in resumed["argv"][-1]
+        and "comment 9001 on entity 150, jracon" in resumed["argv"][-1]
+        and "the owner answer of the thread" in resumed["argv"][-1]
+        and "the record voice of the loop" not in resumed["argv"][-1]
+        and "Follow the factory skill" not in resumed["argv"][-1]
+        and "Entity payload" not in resumed["argv"][-1]
+        and sessions.branch_cursor("ai/issue-150") == 9001,
     )
     stops_before = [call for call in claude_calls() if call[:1] == ["stop"]]
     inflight_mod.release_entity(150)
@@ -4344,7 +4362,8 @@ def session_resume_rows() -> None:
             marked["argv"][2] == "ai/issue-150"
             and marked["argv"][marked["argv"].index("--resume") + 1]
             == "uuid-ai-issue-150"
-            and "resumes the recorded session" in marked["argv"][-1],
+            and "continues the recorded session" in marked["argv"][-1]
+            and "served no message" in marked["argv"][-1],
         )
         inflight_mod.release_entity(150)
 
@@ -4368,7 +4387,8 @@ def session_resume_rows() -> None:
         "a nudge leg of the branch resumes the session and names the cause",
         nudge["argv"][2] == "ai/issue-150"
         and nudge["argv"][nudge["argv"].index("--resume") + 1] == "uuid-ai-issue-150"
-        and "cause above" in nudge["argv"][-1]
+        and "Address each blocking finding" in nudge["argv"][-1]
+        and "served no message" in nudge["argv"][-1]
         and "do not open a second one" in nudge["argv"][-1],
     )
     inflight_mod.release_entity(160)
@@ -4388,7 +4408,8 @@ def session_resume_rows() -> None:
         and refinement["argv"][refinement["argv"].index("--resume") + 1]
         == "uuid-ai-issue-150"
         and "refinement leg of the factory loop" in refinement["argv"][-1]
-        and "resumes the recorded session" in refinement["argv"][-1],
+        and "continues the recorded session" in refinement["argv"][-1]
+        and "apply the answers of the thread" in refinement["argv"][-1],
     )
     inflight_mod.release_entity(150)
 
@@ -4452,6 +4473,256 @@ def session_resume_rows() -> None:
 
 
 session_resume_rows()
+
+
+# ------------------------------------- the wake prompt and its cursor
+
+
+# the wake prompt of a resumed leg (issue 1042, landing 3): the prompt is
+# the comments above the cursor of the branch, from every author other
+# than the agent login, in id order, with author, time, and entity, and it
+# holds no other text of the brief. The cursor of the branch is the
+# highest comment id that a spawn of the branch served: a fresh spawn
+# serves the whole thread of the payload, a resumed one serves its
+# messages, and a spawn that fails writes no cursor, so the next wake
+# serves the same comments again
+def wake_prompt_rows() -> None:
+    """The rows of the wake prompt and of the cursor of a branch."""
+    global scenario
+
+    clear_spool()
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["192"] = {"index": 192, "body": ready_body(), "comments": []}
+    scenario["issues"]["193"] = {
+        "index": 193,
+        "body": ready_body(),
+        "comments": [
+            {
+                "id": 9201,
+                "author": "jracon",
+                "created": "2026-12-30T11:00:00-07:00",
+                "body": "the first person message of 193",
+            },
+            {
+                "id": 9202,
+                "author": "claude-bot",
+                "created": "2026-12-30T11:01:00-07:00",
+                "body": "the record of a leg of 193",
+            },
+        ],
+    }
+    scenario["issues_list"] = []
+    scenario["pulls_list"] = []
+    scenario["pulls"] = {}
+    write_scenario(scenario)
+    # the session record of branch ai/issue-192 with a live transcript, the
+    # shape the envelope of a spawn writes, so the rows below resume; the
+    # stub envelope re-records the same uuid after each successful spawn,
+    # so the transcript stays live for every row of the section
+    transcript_dir = home / ".claude" / "projects" / "-nowhere"
+    transcript_dir.mkdir(parents=True, exist_ok=True)
+    (transcript_dir / "uuid-ai-issue-192.jsonl").write_text("{}\n", encoding="utf-8")
+    sessions_state = json.loads((state / "sessions.json").read_text(encoding="utf-8"))
+    sessions_state["ai/issue-192"] = {
+        "uuid": "uuid-ai-issue-192",
+        "windowed": False,
+        "worktree": "/nowhere",
+        "isolation_switch": True,
+        "plan": "zai",
+    }
+    (state / "sessions.json").write_text(json.dumps(sessions_state), encoding="utf-8")
+
+    def add_comments(number, entries):
+        """Append comments to one scenario issue."""
+        current = json.loads(scenario_file.read_text(encoding="utf-8"))
+        current["issues"][str(number)]["comments"] = (
+            current["issues"][str(number)].get("comments", []) + entries
+        )
+        write_scenario(current)
+
+    def person(cid, body):
+        """One person comment of the thread."""
+        return {
+            "id": cid,
+            "author": "jracon",
+            "created": "2026-12-30T12:00:00-07:00",
+            "body": body,
+        }
+
+    # two comments arrive before the spawn: the wake prompt holds both, in
+    # id order, and the record voice of the agent login stays out
+    add_comments(
+        192,
+        [
+            person(9101, "the first unseen message"),
+            {
+                "id": 9102,
+                "author": "claude-bot",
+                "created": "2026-12-30T12:01:00-07:00",
+                "body": "the verdict of a reviewer leg",
+            },
+            person(9103, "the second unseen message"),
+        ],
+    )
+    loop_comment(192, "the wake of two comments", delivery="wp-1")
+    spool_mod.sweep()
+    wake = spawns()[-1]
+    wake_text = wake["argv"][-1]
+    check(
+        "the wake prompt holds the person comments above the cursor in id order",
+        wake["argv"][2] == "ai/issue-192"
+        and "--resume" in wake["argv"]
+        and "Work issue 192 of this repository" in wake_text
+        and "comment 9101 on entity 192, jracon" in wake_text
+        and "comment 9103 on entity 192, jracon" in wake_text
+        and wake_text.index("the first unseen message")
+        < wake_text.index("the second unseen message")
+        and "the verdict of a reviewer leg" not in wake_text
+        and "read the entity with the tea commands" in wake_text,
+    )
+    check(
+        "the wake prompt holds no other text of the brief",
+        "Follow the factory skill" not in wake_text
+        and "Make one topic per commit" not in wake_text
+        and "Entity payload" not in wake_text
+        and "resumes the recorded session" not in wake_text,
+    )
+    check(
+        "the wake prompt carries the denial-history rule of the resumed session",
+        "denial history" in wake_text
+        and "permission rules may have changed" in wake_text
+        and "try such a command again before you report it as blocked" in wake_text,
+    )
+    check(
+        "the cursor of the branch records the last served message",
+        sessions.branch_cursor("ai/issue-192") == 9103,
+    )
+    inflight_mod.release_entity(192)
+
+    # a comment above the cursor reaches the next wake alone
+    add_comments(192, [person(9104, "the late message")])
+    loop_comment(192, "the wake of one late comment", delivery="wp-2")
+    spool_mod.sweep()
+    late = spawns()[-1]
+    check(
+        "the next wake serves the comments above the cursor alone",
+        late["argv"][2] == "ai/issue-192"
+        and "the late message" in late["argv"][-1]
+        and "the first unseen message" not in late["argv"][-1]
+        and "the second unseen message" not in late["argv"][-1]
+        and sessions.branch_cursor("ai/issue-192") == 9104,
+    )
+    inflight_mod.release_entity(192)
+
+    # a spawn that fails writes no cursor: the next wake serves the same
+    # comments again
+    add_comments(192, [person(9105, "the message of the failed spawn")])
+    failed_before = len(spawns())
+    codes_file.write_text("7\n", encoding="utf-8")
+    loop_comment(192, "the wake of the failed spawn", delivery="wp-3")
+    spool_mod.sweep()
+    check(
+        "a failed spawn writes no cursor",
+        len(spawns()) == failed_before + 1
+        and sessions.branch_cursor("ai/issue-192") == 9104,
+    )
+    inflight_mod.release_entity(192)
+    codes_file.write_text("", encoding="utf-8")
+    loop_comment(192, "the wake after the failure", delivery="wp-4")
+    spool_mod.sweep()
+    retry = spawns()[-1]
+    check(
+        "the next wake serves the same comments after a failed spawn",
+        retry["argv"][2] == "ai/issue-192"
+        and "the message of the failed spawn" in retry["argv"][-1]
+        and sessions.branch_cursor("ai/issue-192") == 9105,
+    )
+    inflight_mod.release_entity(192)
+
+    # a fresh spawn serves the whole thread of the payload: its cursor is
+    # the newest comment the reads saw, the record voice included
+    loop_comment(193, "the first leg of 193", delivery="wp-5")
+    spool_mod.sweep()
+    fresh = spawns()[-1]
+    check(
+        "a fresh spawn sets the cursor to the newest comment of the thread",
+        fresh["argv"][2] == "ai/issue-193"
+        and "--resume" not in fresh["argv"]
+        and "first entity read of this leg" in fresh["argv"][-1]
+        and "the record of a leg of 193" in fresh["argv"][-1]
+        and sessions.branch_cursor("ai/issue-193") == 9202,
+    )
+    inflight_mod.release_entity(193)
+
+    # the nudge wake of an open pull request slices the comments of the
+    # pull request and of its issue together, in id order, each message
+    # with its entity
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["pulls_list"] = [{"index": 196, "head": {"ref": "ai/issue-192"}}]
+    scenario["pulls"]["196"] = {
+        "index": 196,
+        "head": {"ref": "ai/issue-192"},
+        "headSha": "abc123",
+        "body": "Closes #192",
+        "comments": [
+            {
+                "id": 9302,
+                "author": "jracon",
+                "created": "2026-12-30T13:00:00-07:00",
+                "body": "the pull request message",
+            }
+        ],
+    }
+    scenario["issues"]["192"]["comments"] = scenario["issues"]["192"].get(
+        "comments", []
+    ) + [person(9301, "the issue message of the nudge")]
+    write_scenario(scenario)
+    loop_comment(192, "the nudge wake", delivery="wp-6")
+    spool_mod.sweep()
+    nudge_wake = spawns()[-1]
+    nudge_text = nudge_wake["argv"][-1]
+    check(
+        "the nudge wake slices the pull request and its issue together in id order",
+        nudge_wake["argv"][2] == "ai/issue-192"
+        and nudge_text.index("comment 9301 on entity 192")
+        < nudge_text.index("comment 9302 on entity 196")
+        and "the issue message of the nudge" in nudge_text
+        and "the pull request message" in nudge_text
+        and "Address each blocking finding" in nudge_text
+        and sessions.branch_cursor("ai/issue-192") == 9302,
+    )
+    inflight_mod.release_entity(196)
+
+    # a wake whose forge read failed names the failed read, because the
+    # dispatcher knows no comment state in that case and the empty set
+    # would claim one: the scenario holds no entry for the issue, so the
+    # payload fetch fails and the wake block says so
+    (transcript_dir / "uuid-ai-issue-194.jsonl").write_text("{}\n", encoding="utf-8")
+    sessions_state = json.loads((state / "sessions.json").read_text(encoding="utf-8"))
+    sessions_state["ai/issue-194"] = {
+        "uuid": "uuid-ai-issue-194",
+        "windowed": False,
+        "worktree": "/nowhere",
+        "isolation_switch": True,
+        "plan": "zai",
+    }
+    (state / "sessions.json").write_text(json.dumps(sessions_state), encoding="utf-8")
+    loop_comment(194, "the wake of the failed read", delivery="wp-7")
+    spool_mod.sweep()
+    failed_read = spawns()[-1]
+    check(
+        "a wake whose forge read failed names the failed read",
+        failed_read["argv"][2] == "ai/issue-194"
+        and "--resume" in failed_read["argv"]
+        and "The forge read of this wake failed" in failed_read["argv"][-1]
+        and "No comment of another author" not in failed_read["argv"][-1]
+        and "denial history" in failed_read["argv"][-1]
+        and sessions.branch_cursor("ai/issue-194") == 0,
+    )
+    inflight_mod.release_entity(194)
+
+
+wake_prompt_rows()
 
 
 # ------------------------------------------------------------- the wake

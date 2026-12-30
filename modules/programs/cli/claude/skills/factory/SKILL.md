@@ -285,6 +285,13 @@ named time. A prompt that carries no payload names no read time. Read the entity
 the `tea` commands of your role. The reads of a reviewer immediately before its
 verdict are re-reads in every case, whatever the payload holds.
 
+The prompt of a resumed leg carries no payload (issue 1042, landing 3). It holds the
+comments of the thread above the cursor of the branch, from every author other than
+the agent login, in id order, each with its id, its author, its time, and its entity.
+The messages are the first entity read of the leg. A comment of the agent login
+carries no message there. Read the entity with the `tea` commands of your role when
+the cause of the wake names a verdict or a record of another leg.
+
 A hand-spawned leg receives the same payload. The spawner prints the prompt with
 `dispatcher.py prompt <role> <entity>`, the prompt command of the dispatcher in
 the repository of the factory (issue #388). The
@@ -523,9 +530,8 @@ you do not fix it.
    from the project allowlist. The host gains the moved rule only at its next home
    switch, so a pull inside that window can stop at a denial (issue #515).
 2. Read the entity: the payload of your prompt when it carries one, else the pull
-   request with `tea pulls N`, its comments with `tea comments list N`, its review
-   comments with `tea pulls review-comments N`, and the issue that its body names,
-   with its comments.
+   request with its comments with `tea pulls N --comments`, its review comments with
+   `tea pulls review-comments N`, and the issue that its body names, with its comments.
 3. Verify that the body names its issue with a closing keyword, for example
    `Closes #N`. A pull request of a composition flow names its issue with `Refs #N`
    instead, and its body holds no closing keyword for that issue. State the result in
