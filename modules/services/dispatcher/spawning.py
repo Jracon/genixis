@@ -59,8 +59,8 @@ REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
 # forge.humanLabels, so no leg writes it. The name behind the prefix must
 # name a plan file of the config tree, the rule the loader of the project
 # tool resolves, so a label that names no plan file fails the event before
-# a spawn burns the quota of the wrong plan. The units set nothing: the
-# code default is the deployment value
+# a spawn burns the quota of the wrong plan. The units set no entry for
+# this knob: the code default is the deployment value
 PLAN_LABEL_PREFIX = os.environ.get("DISPATCHER_PLAN_LABEL_PREFIX", "plan/")
 # dontAsk turns a command that no rule allows into a denial the leg sees, so
 # it comments that it is blocked and stops. acceptEdits would hang the leg at

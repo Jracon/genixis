@@ -589,8 +589,8 @@ of every tea read of the receiver. A label that names no plan file, and a
 label state that holds two labels of the family, fail the event before the
 spawn: the standing failure comment of a failed spawn carries the cause, so no
 spawn burns the quota of a plan that no session could start by hand. The knob
-of the family is `DISPATCHER_PLAN_LABEL_PREFIX`, and the units set nothing:
-the code default is the deployment value.
+of the family is `DISPATCHER_PLAN_LABEL_PREFIX`, and the units set no entry
+for it: the code default is the deployment value.
 
 The session record of the branch names the plan of the recorded transcript
 (`sessions.json`), and the resume read answers nothing when the plan of the new
@@ -1828,8 +1828,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
    widening it. The machine decision that lost: a shorter TTL, because it
    would cut legs that legitimately run long and windowed legs that
    legitimately wait.
-4. Both legs run under the plan `zai`. A second plan for the reviewer, when one
-   exists, is one environment change in the unit (`DISPATCHER_REVIEWER_PLAN`).
+4. Both legs run under the plan `claude` (issue 1033): the units set
+   `DISPATCHER_WORKER_PLAN` and `DISPATCHER_REVIEWER_PLAN` to it. The code
+   default of `spawning.py` stays `zai`. A plan label of an entity overrides
+   the knobs (see The plan labels). A unit change back moves every leg.
 5. The `/loop` and `/watch` command prefixes are fixed. A command comment of a
    person starts a leg on an open issue; a plain comment starts nothing, on an
    issue and on a pull request, unless the `needs-owner` label marks the thread
