@@ -6252,7 +6252,7 @@ def plan_label_rows() -> None:
     (transcript_dir / "uuid-old-session.jsonl").write_text("{}\n", encoding="utf-8")
     (transcript_dir / "uuid-ai-issue-170.jsonl").write_text("{}\n", encoding="utf-8")
     sessions.record_session(
-        "ai/issue-170", "uuid-old-session", "/nowhere", False, "zai"
+        "ai/issue-170", "uuid-old-session", "/nowhere", False, plan="zai"
     )
     loop_comment(170, "the plan switched under the label", delivery="pl-3")
     spool_mod.sweep()
@@ -6468,7 +6468,9 @@ def stall_release_rows() -> None:
         ),
     )
 
-    sessions.record_session("ai/issue-71", "uuid-ai-issue-71", "/nowhere", False, "zai")
+    sessions.record_session(
+        "ai/issue-71", "uuid-ai-issue-71", "/nowhere", False, plan="zai"
+    )
     stall_transcript(71, 2000)
     spawns_before = len(spawns())
     comments_before = len(posted_comments())
@@ -6554,7 +6556,9 @@ def stall_release_rows() -> None:
     inflight_mod.release_inflight("ai/issue-72")
 
     inflight_mod.take_slot("ai/issue-73", "s-73", "sid-73", 73)
-    sessions.record_session("ai/issue-73", "uuid-ai-issue-73", "/nowhere", False, "zai")
+    sessions.record_session(
+        "ai/issue-73", "uuid-ai-issue-73", "/nowhere", False, plan="zai"
+    )
     check(
         "a plain entry whose transcript the read cannot find holds",
         holds_stall(
