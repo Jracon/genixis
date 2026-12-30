@@ -651,10 +651,12 @@ def wake_block(payload: dict, branch: str) -> str:
     delivery that the forge superseded loses none: the read sees every
     comment that arrived before the spawn. A wake that serves no comment
     names the empty set, so the leg knows that no message waits and reads
-    the entity when its cause names text there. The head carries the
-    denial-history rule of the resume, because no prompt of a branch holds
-    it otherwise: the first leg read no resume note, and the rule must
-    reach every leg that continues a session.
+    the entity when its cause names text there. A wake whose forge read
+    failed names the failed read, because the dispatcher knows no comment
+    state in that case and the empty set would claim one. The head carries
+    the denial-history rule of the resume, because no prompt of a branch
+    holds it otherwise: the first leg read no resume note, and the rule
+    must reach every leg that continues a session.
 
     The cursor of the branch (sessions.py, branch_cursor) rules the slice,
     and the spawn that serves the block moves the cursor to the id of its
@@ -675,6 +677,12 @@ def wake_block(payload: dict, branch: str) -> str:
         "commands of its part when the cause names a verdict or a record. "
     )
     if not messages:
+        if payload.get("cut") == "unavailable":
+            return (
+                head + "The forge read of this wake failed, so no message and no "
+                "comment state reached this prompt: read the entity with the "
+                "tea commands of its part. "
+            )
         return (
             head
             + "No comment of another author sits above the cursor: the wake served no message. "

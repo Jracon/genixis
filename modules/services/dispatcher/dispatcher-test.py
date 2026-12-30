@@ -4693,6 +4693,34 @@ def wake_prompt_rows() -> None:
     )
     inflight_mod.release_entity(196)
 
+    # a wake whose forge read failed names the failed read, because the
+    # dispatcher knows no comment state in that case and the empty set
+    # would claim one: the scenario holds no entry for the issue, so the
+    # payload fetch fails and the wake block says so
+    (transcript_dir / "uuid-ai-issue-194.jsonl").write_text("{}\n", encoding="utf-8")
+    sessions_state = json.loads((state / "sessions.json").read_text(encoding="utf-8"))
+    sessions_state["ai/issue-194"] = {
+        "uuid": "uuid-ai-issue-194",
+        "windowed": False,
+        "worktree": "/nowhere",
+        "isolation_switch": True,
+        "plan": "zai",
+    }
+    (state / "sessions.json").write_text(json.dumps(sessions_state), encoding="utf-8")
+    loop_comment(194, "the wake of the failed read", delivery="wp-7")
+    spool_mod.sweep()
+    failed_read = spawns()[-1]
+    check(
+        "a wake whose forge read failed names the failed read",
+        failed_read["argv"][2] == "ai/issue-194"
+        and "--resume" in failed_read["argv"]
+        and "The forge read of this wake failed" in failed_read["argv"][-1]
+        and "No comment of another author" not in failed_read["argv"][-1]
+        and "denial history" in failed_read["argv"][-1]
+        and sessions.branch_cursor("ai/issue-194") == 0,
+    )
+    inflight_mod.release_entity(194)
+
 
 wake_prompt_rows()
 
