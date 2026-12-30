@@ -8,14 +8,17 @@ description: Use when a session acts as a worker leg or a reviewer leg of the fa
 The loop turns a forge ticket into work. The dispatcher on the `services` host starts
 each leg with `project spawn --headless`. A leg is one session on one branch of a
 project. The worker writes the change. The reviewer writes the verdict. The owner
-reviews and merges. A person drives the loop with the commands and the status labels:
-the rough status starts a refinement leg, the ready status starts the worker through
-the readiness gate, a plain answer of a person on an issue that holds the ask status
-starts the refinement continuation, and a label change of the agent login starts no
-leg outside the ruled list of issue 631: the cleared ask status of a final refinement
-starts the research leg and the worker leg with the ready status that the dispatcher
-writes, and the research record starts its adversarial review, each inside the bound
-of the loop. The reference of the dispatcher sits in the repository of the
+reviews and merges. A person drives the loop with labels alone (issue 1042): the rough
+status starts a refinement leg, the ready status starts the worker through the
+readiness gate and continues the open pull request of the issue as a nudge, the
+watched mode label beside the ready status makes the start windowed, and a plain
+answer of a person on an issue that holds the ask status starts the refinement
+continuation. A label change of the agent login starts no leg outside the ruled list
+of issue 631: the cleared ask status of a final refinement starts the research leg
+and the worker leg with the ready status that the dispatcher writes, and the wake
+label of a research record starts its adversarial review, each inside the bound of
+the loop. No word of a comment starts, stops, aims, or releases a leg: a comment is
+a message and a record. The reference of the dispatcher sits in the repository of the
 factory.
 
 Every leg runs unattended. No person answers a prompt. Stay inside the verbs of this
@@ -46,20 +49,24 @@ No leg reads a transcript of the harness, in any scope. The records of the rulin
 and of the unrun gate sit in the decision register of the repository of the
 factory.
 
-The final comment of a leg can wake one other leg (issue #525). The word `/wake`
-as the first word of the final comment of a leg wakes the continuation that the
-dispatcher derives from the entity. Write the word only in two shapes: a reviewer
-verdict in `CHANGES` wakes the worker continuation of that pull
-request, and the final comment of a worker or nudge leg wakes the issue that a
-`Refs` keyword of the pull request of its branch names. The wake carries no
-payload and names no target. The loop bounds the agent wakes of one entity pair,
-and a bound trip stops the thread until a person acts.
+The end of a leg is a label act (issue 1042): the leg sets the wake label on the
+entity of its own in-flight entry, and the dispatcher consumes the label, frees the
+entry, starts the continuation, and removes the label. The label family carries two
+shapes: the fixed name `wake` on a pull request wakes the worker continuation of
+that pull request after a reviewer verdict in `CHANGES`, the fixed name `wake` on
+an issue with a live research entry ends the research leg and starts its adversarial
+review, and a name `wake/N` on the entity of a worker or nudge leg wakes issue `N`
+as the next work of the flow. The hook allows the write only on the entity of the
+leg itself, and a label name that the label set of the repository holds not fails
+its write, so create the label first with `tea labels create` when the set holds no
+name of the family. The loop bounds the agent wakes of one entity pair, and a bound
+trip stops the thread until a person acts. A leg that ends with no wake label ends
+through its session: the sweep frees the entry when the session names an end.
 
-One more reserved word exists (issue 631, stage 2). The research leg begins its
-record comment with the word `/research`, and the adversarial review of the record
-begins its verdict comment with the same word. Write the word in these two shapes
-alone: the word tells the dispatcher which entries of the entity the comment ends,
-and no other leg writes it.
+No reserved word exists (issue 1042). The commands `/loop`, `/watch`, and `/wake`,
+the research mark, and the verdict word route nothing: a comment is a message and a
+record, and no leg writes a word to signal the dispatcher. The verdict of a reviewer
+is a plain comment, and the verdict of a research review is a plain comment.
 
 When the denial text of the harness suggests other tools for the same goal, do not
 follow that suggestion. The suggestion does not apply to a leg. The owner learns a
@@ -410,22 +417,24 @@ branch of the project, or the trunk that your brief names when it differs.
    open, write the report label `status/needs-review` on the issue with
    `tea issues edit <n> --add-labels status/needs-review`. The hook allows the report
    label; it denies every human-only label.
-8. Before a final comment that begins with `/wake`, post one context comment
-   on the target issue of the handoff. The `Refs` keyword of your pull request
-   names the target issue. The comment names the blocking relation and the
-   entity that waits. One example body: issue N waits for this issue, and the
-   open pull request of branch `ai/issue-N` names this issue with `Refs`. The
-   context comment does not begin with `/wake`, so it wakes nothing. The
-   prompt of the woken leg holds the body and the comments of its own issue,
-   so the context comment reaches that prompt. The wake signal stays
-   payload-free.
+8. Before the wake label of a handoff, post one context comment on the target
+   issue of the handoff. The number of the wake label names the target issue.
+   The comment names the blocking relation and the entity that waits. One
+   example body: issue N waits for this issue, and the open pull request of
+   branch `ai/issue-N` hands the flow to this issue. The context comment wakes
+   nothing, because no word of a comment routes the loop. The prompt of the
+   woken leg holds the body and the comments of its own issue, so the context
+   comment reaches that prompt. The wake signal stays payload-free.
 9. Tick each verified acceptance criterion of the issue, and link the evidence at
    the tick. The edit of the ticks needs the ownership of the issue body. When the
    login of the session does not own the issue, carry each tick with its evidence in
    the closing comment. Comment on the issue with the pull request number, what you
-   verified, and what you could not verify. Begin this comment with `/wake` only when
-   your pull request names the next issue of the flow with a `Refs` keyword and that
-   issue must run next. Stop after this comment.
+   verified, and what you could not verify. Set the wake label `wake/N` on your
+   entity with
+   `tea issues edit <n> --add-labels wake/N` only when issue N is the next issue
+   of the flow and it must run next, and create the label first with
+   `tea labels create --name wake/N --color 70c24a` when the label set holds no
+   name of it. Stop after this comment and the wake label.
 
 The refinement leg is a worker leg that the rough status started. It refines the brief
 of its issue, and it writes no code: no commit, no push, and no pull request. It fills
@@ -451,19 +460,22 @@ final and clears the ask label with
 that ended. The clear is an edge of the loop (issue 631, stage 2): inside the bound,
 the dispatcher writes the ready status itself, runs the readiness gate, starts the
 worker leg, and starts one research leg on the issue, so no human act sits between
-the refinement and the implementation. A person keeps the hand routes: the ready
-status or `/loop` runs the gate and the worker, and a re-set of the rough status runs
-a refinement continuation.
+the refinement and the implementation. A person keeps the hand routes: a set of the
+ready status runs the gate and the worker, and a re-set of the rough status runs
+a refinement continuation. A start label fires its edge once: a person who wants
+another leg of the same issue removes the label and sets it again.
 
 The research leg is a worker leg that the cleared ask status of a final refinement
 started (issue 631, stages 2 and 4). It works the branch `ai/research-N` of its issue,
 it resumes no session, and it writes no code: no commit, no push, and no pull request.
 It outlines the implementation and its feasibility of the refined brief as one record
-comment on the issue, and it begins that comment with the word `/research`. The marked
-comment starts one adversarial review of the approaches: a fresh leg on the same branch
-that attacks each approach, posts one verdict comment that begins with the same word,
-and chains nothing, so the owner reads record and verdict as the last words of the
-thread and rules which approach the work follows.
+comment on the issue, and it ends with the wake label `wake` on its own issue, set
+with `tea issues edit <n> --add-labels wake` and created first with
+`tea labels create --name wake --color 70c24a` when the label set holds no name of
+it. The label starts one adversarial review of the approaches: a fresh leg on the
+same branch that attacks each approach, posts one verdict comment as a plain
+comment, and chains nothing, so the owner reads record and verdict as the last
+words of the thread and rules which approach the work follows.
 
 Every risk, every not-verified item, and every deferral of your brief names its
 disposition: fixed in the diff, a tracker issue that you open, or an accepted
@@ -480,10 +492,10 @@ The pull request body holds the owner brief (see below), one `Closes #N` line fo
 issue, and the test evidence. The commit trailer names the executor.
 
 A nudge leg is a worker leg that works on an open pull request. Four events start
-one: a command comment (`/loop` or `/watch`) of a person on the pull request or on
-the issue of its branch, a plain comment of a person on an entity that holds the
-`needs-owner` label, a red machine gate on its head, and the `/wake` of a reviewer
-verdict on the pull request. A plain comment starts nothing else. Your branch is
+one: the ready status that a person sets on the issue of its branch, a plain comment
+of a person on an entity that holds the `needs-owner` label, a red machine gate on
+its head, and the wake label of a reviewer verdict on the pull request. A plain
+comment starts nothing else. Your branch is
 the branch
 of that pull request. Your entity is the pull request. Address the blocking
 findings by name, or address the red gate. Land the fix of each absorbed
@@ -492,13 +504,11 @@ level with the serving trunk, with step 4 of the worker role. A catch-up merge
 that a closing comment names as a blocked step is a blocking finding: address it by
 name. Push the branch. Never open a second pull request for the branch. Write the
 report label `status/needs-review` on the issue of the branch with
-`tea issues edit <n> --add-labels status/needs-review`. Before
-a final comment that begins with `/wake`, post the context comment of step 8
-of the worker role. Comment on
-the pull request, and name each absorbed finding in the final comment. Begin
-the final comment with `/wake` only when the pull request
-names the next issue of the flow with a `Refs` keyword and that issue must run
-next. Stop after this comment.
+`tea issues edit <n> --add-labels status/needs-review`. Before the wake label of a
+handoff, post the context comment of step 8 of the worker role. Comment on
+the pull request, and name each absorbed finding in the final comment. Set the
+wake label `wake/N` on the pull request only when issue N is the next issue of the
+flow and it must run next. Stop after this comment and the wake label.
 
 ## The reviewer role
 
@@ -558,10 +568,11 @@ you do not fix it.
    of the brief, then one risk statement per signal that holds, then the
    verdict word alone on its line: `APPROVED` or `CHANGES`. In the verdict, name
    each acceptance criterion that does not hold. Untick it on the issue when the
-   login of the session owns the issue. Begin the comment with
-   `/wake` when the verdict is `CHANGES`: the word wakes the worker continuation of
-   this pull request under the bound of the loop. Begin no approved verdict with
-   `/wake`. Stop after this comment.
+   login of the session owns the issue. Set the wake label
+   `wake` on the pull request with `tea issues edit <n> --add-labels wake` when the
+   verdict is `CHANGES`: the label wakes the worker continuation of this pull
+   request under the bound of the loop. Set no wake label on an approved verdict.
+   Stop after this comment.
 
 Write each finding of the verdict as one line. The line holds one label, one
 decoration in parentheses, a colon, and the finding. One example line is:

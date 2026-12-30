@@ -79,6 +79,7 @@ def poll_issue_labels(number: int, detail_data: dict, baseline: bool) -> bool:
             number,
             edges,
             NEEDS_OWNER_LABEL in poll_labels,
+            poll_labels,
         )
     elif not baseline and ask_cleared:
         final_refinement(poll_name, number)
@@ -93,45 +94,28 @@ def poll_issue_comments(
     baseline: bool,
     seen: int,
 ) -> None:
-    """Route each new comment of one open issue: the agent comments release,
-    and the comments of a person take the same human surface as the webhook
-    path (issue #525): the comment resets the wake bounds, a command queues
-    the leg, and plain prose continues a thread that the loop stopped under
-    the needs-owner label. The listing entry carries the label state, so the
-    reset writes no label removal when the issue holds none (issue #582).
+    """Route each new comment of a person on one open issue, and advance the
+    cursor over the comments of the agent login: a comment of the agent
+    login frees nothing and starts nothing (issue 1042, landing 2), so its
+    body needs no read. The comments of a person take the same human surface
+    as the webhook path (issue #525): the comment resets the wake bounds,
+    and plain prose continues a thread that the loop stopped under the
+    needs-owner label or that the ask status holds open. The words of a
+    comment name no command: the start of a person sits on the label edges,
+    which the label pass of the poll reads. The listing entry carries the
+    label state, so the reset writes no label removal when the issue holds
+    none (issue #582).
     """
     for comment in comments:
         comment_id = as_int(comment.get("id")) or 0
         if comment_id <= seen:
             continue
-        body = str(comment.get("body") or "")
         if str(comment.get("author", "")).lower() == AGENT_LOGIN:
-            # the stall report of a stalled leg releases nothing
-            # (issue #665): it names the block of the predecessor,
-            # and the replacement leg of the same entity may already
-            # hold the slot when the poll reads the report. A
-            # stop-failure report releases nothing for the same cause
-            # (issue #696). A dead report of the dead-session walk
-            # releases nothing for the same cause (issue 831). The
-            # research mark (issue 631, stage 2)
-            # frees the research entries of the entity alone and
-            # starts the adversarial review, the same surface as the
-            # webhook path
-            if is_dispatcher_note(body):
-                continue
-            if is_research_record(body):
-                research_record_comment(number, f"poll-{comment_id}")
-                continue
-            freed = release_entity(number, body, f"poll-{comment_id}")
-            if freed and is_wake_command(body):
-                wake_released(number, freed, f"poll-{comment_id}")
             continue
         held = NEEDS_OWNER_LABEL in label_names(issue.get("labels"))
         wake_reset(number, held)
         if not baseline:
-            if is_loop_command(body) or is_watch_command(body):
-                queue_gated_issue(f"poll-{comment_id}", number, body)
-            elif held:
+            if held:
                 queue_held_issue(f"poll-{comment_id}", number)
             elif asks:
                 queue_answered_issue(f"poll-{comment_id}", number)
@@ -176,6 +160,11 @@ def poll_issues(
         detail_data = poll_issue_detail(number)
         comments = detail_data.get("comments") or []
         asks = poll_issue_labels(number, detail_data, baseline)
+        if not baseline:
+            # the level read of the wake labels (issue 1042, landing 2): the
+            # repair of a consume whose removal failed, and the route of a
+            # wake whose webhook delivery never arrived
+            poll_wake(number, label_names(detail_data.get("labels")))
         seen = as_int(cursor["issues"].get(str(number))) or 0
         poll_issue_comments(number, issue, comments, asks, baseline, seen)
         if comments:
@@ -214,10 +203,12 @@ def poll_pull_comments(
 ) -> None:
     """Route each new comment of one open pull request (issue #525): the
     poll reads them for the same surface as the webhook. The final comment
-    of a released leg wakes through the same rule, a command comment of a
-    person continues the work, and plain prose continues a thread that the
-    loop stopped under the needs-owner label. The prc map is the comment
-    cursor of the pull requests, filled by the caller before the pass.
+    of a released leg wakes through the same rule, and plain prose continues
+    a thread that the loop stopped under the needs-owner label. The words of
+    a comment name no command (issue 1042, landing 2): the start of a person
+    sits on the label edges of the issue of the branch. The prc map is the
+    comment cursor of the pull requests, filled by the caller before the
+    pass.
     """
     try:
         listed = tea_read("comments", "list", str(number))
@@ -230,23 +221,9 @@ def poll_pull_comments(
         comment_id = as_int(comment.get("id")) or 0
         if comment_id <= seen_prc:
             continue
-        body = str(comment.get("body") or "")
         if str(comment.get("author", "")).lower() == AGENT_LOGIN:
-            # the stall report of a stalled leg releases nothing
-            # (issue #665): it names the block of the predecessor,
-            # and the replacement nudge leg of the same pull request
-            # may already hold the slot when the poll reads the
-            # report. A stop-failure report releases nothing for the
-            # same cause (issue #696). A dead report of the
-            # dead-session walk releases nothing for the same cause
-            # (issue 831)
-            freed = (
-                None
-                if is_dispatcher_note(body)
-                else release_entity(number, body, f"poll-prc-{comment_id}")
-            )
-            if freed and is_wake_command(body):
-                wake_released(number, freed, f"poll-prc-{comment_id}")
+            # a comment of the agent login frees nothing and starts
+            # nothing (issue 1042, landing 2), so its body needs no read
             continue
         # the continuation decides on the label state before the
         # reset (issue #525), the state that the payload of a webhook
@@ -259,18 +236,7 @@ def poll_pull_comments(
         wake_reset(number, held)
         if baseline:
             continue
-        if is_loop_command(body) or is_watch_command(body):
-            enqueue(
-                f"poll-prc-{comment_id}",
-                "nudge",
-                number,
-                head,
-                None,
-                "poll: command comment on the pull request",
-                head,
-                windowed=is_watch_command(body),
-            )
-        elif held:
+        if held:
             cause = (
                 f"A person answered on pull request {number}, which a bound of "
                 "the loop had stopped. Address the cause that the bound comment "
@@ -375,6 +341,12 @@ def poll_pulls(
         open_numbers.append(str(number))
         open_heads[str(number)] = head
         poll_new_pull(cursor, number, head, pull, baseline)
+        # the level read of the wake labels (issue 1042, landing 2): the
+        # forge may deliver no label change of a pull request in the issue
+        # shape that the webhook reads, so the poll carries the wake of a
+        # verdict and of a handoff on this path alone when that holds
+        if not baseline:
+            poll_wake(number, pull_labels(number))
         poll_pull_comments(number, head, baseline, prc)
         poll_pull_ci(pull, number, head, baseline, ci)
     for gone in [key for key in ci if key not in open_numbers]:
@@ -493,27 +465,16 @@ from events import (  # noqa: E402
     REVIEWER_BRANCH,
     enqueue,
     final_refinement,
-    is_dispatcher_note,
-    is_loop_command,
-    is_research_record,
-    is_wake_command,
-    is_watch_command,
     label_diff,
     linked_issue,
     pull_head_sha,
     pull_labels,
     queue_answered_issue,
-    queue_gated_issue,
     queue_held_issue,
     route_label_edges,
 )
 from gates import GREEN_STATE, RED_STATE, gate_green, gate_red  # noqa: E402
-from inflight import (  # noqa: E402
-    inflight,
-    release_entity,
-    release_inflight,
-    research_record_comment,
-)
+from inflight import inflight, release_inflight  # noqa: E402
 from spawning import tea_read  # noqa: E402
 from spool import sweep  # noqa: E402
-from wake import wake_released, wake_reset  # noqa: E402
+from wake import poll_wake, wake_reset  # noqa: E402

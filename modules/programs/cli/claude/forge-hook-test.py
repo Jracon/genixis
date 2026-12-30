@@ -308,6 +308,16 @@ CASES = [
     ("tea pulls edit 45 --add-labels status/verified", "deny", "feat/x"),
     ("tea pulls edit 45 --remove-labels=needs/human", "deny", "feat/x"),
     ("tea pulls edit 45 --add-labels kind/bug", "ask", "feat/x"),
+    # the wake label family of the factory loop (issue 1042, landing 2): the
+    # branch of this fixture names no in-flight entry of a leg, so the hook
+    # denies the write on every entity, and the dispatcher alone removes the
+    # label. The allow case with a seeded in-flight entry sits in CASES_WAKE
+    ("tea issues edit 35 --add-labels wake", "deny", "feat/x"),
+    ("tea issues edit 35 --add-labels wake/1043", "deny", "feat/x"),
+    ("tea issues edit 35 --add-labels=wake,kind/bug", "deny", "feat/x"),
+    ("tea issues edit 35 --remove-labels wake", "deny", "feat/x"),
+    ("tea issues create --title t --labels wake", "deny", "feat/x"),
+    ("tea pulls edit 45 --add-labels wake", "deny", "feat/x"),
     # an entity of another repository, an entity that the hook cannot read, or a wrong writer: ask
     ("tea issues edit 42 --title t", "ask", "feat/x"),
     ("tea pulls edit 46 --title t", "ask", "feat/x"),
@@ -736,6 +746,18 @@ CASES_NO_KEY = [
     ("tea issues edit 35 --title t", "ask"),
 ]
 
+# the wake label writes of a leg with a live in-flight entry (issue 1042, landing 2): each case runs
+# with a fixture home whose dispatcher state holds the entry of the checked-out branch, feat/x, with
+# entity 35, so the hook allows the write on entity 35 alone and denies it on every other entity
+CASES_WAKE = [
+    ("tea issues edit 35 --add-labels wake", "allow"),
+    ("tea issues edit 35 --add-labels wake/1043", "allow"),
+    ("tea issues edit 35 --add-labels=wake --repo jracon/genixis", "allow"),
+    ("tea issues edit 36 --add-labels wake", "deny"),
+    ("tea issues edit 35 --remove-labels wake", "deny"),
+    ("tea pulls edit 45 --add-labels wake", "deny"),
+]
+
 # the edits of an owned entity also ask when tea whoami fails, so the hook cannot read the login; each case
 # runs with STUB_WHOAMI=broken, which makes the stub fail on `tea whoami`
 CASES_WHOAMI_FAIL = [
@@ -1047,6 +1069,23 @@ def main():
         git(tmp, "config", "--unset-all", "forge.humanLabels")
         for command, expected in CASES_NO_KEY:
             if not check(tmp, env, command, expected):
+                failures += 1
+        # the wake label cases (issue 1042, landing 2): a fixture home holds
+        # the in-flight entry of feat/x with entity 35, and the branch is
+        # feat/x again, because the groups above switched it
+        if current != "feat/x":
+            git(tmp, "switch", "-q", "feat/x")
+            current = "feat/x"
+        wake_home = os.path.join(os.path.dirname(tmp), "wake-home")
+        wake_state = os.path.join(wake_home, ".local", "state", "dispatcher-fixture")
+        os.makedirs(wake_state)
+        with open(
+            os.path.join(wake_state, "inflight.json"), "w", encoding="utf-8"
+        ) as handle:
+            json.dump({"feat/x": {"entity": 35}}, handle)
+        wake_env = dict(env, HOME=wake_home)
+        for command, expected in CASES_WAKE:
+            if not check(tmp, wake_env, command, expected, " (wake fixture)"):
                 failures += 1
         for mode, group in (
             ("broken", CASES_WHOAMI_FAIL),
