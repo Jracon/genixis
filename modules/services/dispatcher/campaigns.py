@@ -331,8 +331,8 @@ def park_blocked(number: int, parked: list) -> None:
     wait for a human answer, and no answer of a person closes a blocker,
     because the merge of the blocker closes it, so the board carries no wait
     that an answer could not end. The comment rides the login of the agent,
-    so the self-trigger rule treats it as a release of the entity, never as
-    a trigger, the same shape as the readiness park.
+    and a comment of the agent login frees nothing (issue 1042, landing 2),
+    so the park needs no skip rule of its own.
     """
     lines = []
     for ref, blockers in parked:
@@ -352,7 +352,8 @@ def park_blocked(number: int, parked: list) -> None:
         "because the campaign store blocks it: " + "; ".join(lines) + ". No leg "
         "started. The blocked step: the merge of the pull request of a blocker "
         "re-evaluates this issue and queues the worker leg when no other blocker "
-        "holds, and a new /loop comment on this issue runs the check again. A "
+        "holds, and a re-set of the ready status on this issue runs the check "
+        "again. A "
         "re-plan of the campaign lands as a push on the campaign branch."
     )
     log.error("issue %s parked by the campaign gate: %s", number, body)
@@ -655,9 +656,9 @@ def report_mutation(number: int, ref: str, findings: list) -> None:
     The cure of every finding sits in the audit log itself, because the
     window is the span since the newest commit of a person: the re-plan of
     the owner, or a commit that records a ruling, resets the bound and the
-    classes at once. The comment rides the login of the agent, so the
-    self-trigger rule treats it as a release of the entity, never as a
-    trigger, the same shape as the readiness park.
+    classes at once. The comment rides the login of the agent, and a comment
+    of the agent login frees nothing (issue 1042, landing 2), so the report
+    needs no skip rule of its own.
     """
     branch = campaign_branch(ref)
     body = (
@@ -666,7 +667,8 @@ def report_mutation(number: int, ref: str, findings: list) -> None:
         "commit of a person: " + "; ".join(findings) + ". No leg started. "
         "jracon: this needs your decision. The cure: make your own commit on the "
         "campaign branch that records your ruling, and the window of the bound "
-        "resets. To start the next planner leg, write /loop on this issue again."
+        "resets. To start the next planner leg, set the ready status on this "
+        "issue again."
     )
     log.error("issue %s parked by the mutation gate: %s", number, body)
     post_comment(number, body)

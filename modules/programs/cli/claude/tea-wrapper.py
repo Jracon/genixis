@@ -436,6 +436,97 @@ def labels_only(args):
     return labels and len(words) == 3 and words[2].isdigit()
 
 
+# the wake label family of the factory loop (issue 1042, landing 2): the end act of a leg, one fixed
+# name or one name with the number of the next issue of the flow behind a slash
+WAKE_LABEL_RE = re.compile(r"^wake(/\d+)?$", re.IGNORECASE)
+
+
+def wake_label_parts(args):
+    """The wake family labels of one tea command, as (added, removed, entity).
+
+    The entity is the number that the command names, or None. The walk reads the same label flags
+    as human_label, and the value of a flag may carry several names behind commas.
+    """
+    added, removed, entity = [], [], None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        name, eq, value = arg.partition("=")
+        if name in LABEL_FLAGS:
+            values = value.split(",") if eq else []
+            if not eq and i + 1 < len(args):
+                values = args[i + 1].split(",")
+            wakes = [v.strip() for v in values if WAKE_LABEL_RE.match(v.strip() or "-")]
+            if name == "--remove-labels":
+                removed += wakes
+            else:
+                added += wakes
+        elif not arg.startswith("-") and arg.isdigit() and entity is None:
+            entity = arg
+        i += 1
+    return added, removed, entity
+
+
+def inflight_entity(ctx):
+    """The entity number that the in-flight entry of the current branch names, or None.
+
+    The dispatcher of the factory loop holds one state directory per instance under the state home
+    of the user, and each inflight.json maps the branch of a running leg to its entity. A session
+    outside a leg, a branch with no entry, and an unreadable map all answer None, and the caller
+    denies the write: the rule fails closed.
+    """
+    branch = ctx.branch
+    if not branch:
+        return None
+    home = os.path.expanduser("~/.local/state")
+    try:
+        names = sorted(
+            name for name in os.listdir(home) if name.startswith("dispatcher")
+        )
+    except OSError:
+        return None
+    for name in names:
+        try:
+            with open(
+                os.path.join(home, name, "inflight.json"), encoding="utf-8"
+            ) as handle:
+                state = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        entry = state.get(branch) if isinstance(state, dict) else None
+        if isinstance(entry, dict):
+            number = entry.get("entity")
+            return number if isinstance(number, int) else None
+    return None
+
+
+def wake_label_rule(args, ctx):
+    """Judge the wake label writes of one tea command (issue 1042, landing 2).
+
+    A leg sets the wake label only on the entity of its own in-flight entry, so the allow reads the
+    in-flight map for the current branch and compares the entity. The dispatcher alone consumes the
+    label, so a removal by a session is a refusal. A create verb names no running leg, so a wake
+    label on a create is a refusal too. The rule runs before the plain label-edit allow, so the
+    wake family never rides that route.
+    """
+    added, removed, entity = wake_label_parts(args)
+    if not added and not removed:
+        return None
+    if removed:
+        return DENY, "the dispatcher alone consumes a wake label, no session removes it"
+    own = inflight_entity(ctx)
+    if own is None or entity is None or int(entity) != own:
+        return (
+            DENY,
+            "the wake label belongs on the entity of the in-flight entry of this branch, "
+            f"and the command names entity {entity or 'none'}",
+        )
+    return (
+        ALLOW,
+        f"the wake label of the leg of branch {ctx.branch} on entity {entity}",
+    )
+
+
 def outside_scratch(args):
     """Return a reason when a description file flag names a path outside the scratch directory.
 
@@ -698,6 +789,9 @@ def tea(args, ctx):
                     DENY,
                     f"tea issues create: only a person adds the label {label} (forge.humanLabels)",
                 )
+            wake = wake_label_rule(args, ctx)
+            if wake is not None:
+                return wake
             kind = "issue-create"
         elif verb in ("edit", "e"):
             label = human_label(args, ctx)
@@ -706,6 +800,9 @@ def tea(args, ctx):
                     DENY,
                     f"tea issues edit: only a person adds or removes the label {label} (forge.humanLabels)",
                 )
+            wake = wake_label_rule(args, ctx)
+            if wake is not None:
+                return wake
             kind = (
                 "label-edit"
                 if ctx.has_human_labels and labels_only(args)
@@ -726,6 +823,9 @@ def tea(args, ctx):
                     DENY,
                     f"tea pulls create: only a person adds the label {label} (forge.humanLabels)",
                 )
+            wake = wake_label_rule(args, ctx)
+            if wake is not None:
+                return wake
             kind = "write"
         elif verb in ("merge", "m"):
             return merge(args[2:], ctx)
@@ -736,6 +836,9 @@ def tea(args, ctx):
                     DENY,
                     f"tea pulls edit: only a person adds or removes the label {label} (forge.humanLabels)",
                 )
+            wake = wake_label_rule(args, ctx)
+            if wake is not None:
+                return wake
             kind = "own-edit"
         elif verb in ("close", "reopen", "open"):
             kind = "ask"

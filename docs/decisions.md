@@ -44,8 +44,6 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-11-18 - stale-tea-comment-rules-removed: The stale tea comment rules are removed
 - 2026-11-18 - remote-only-wezterm-window-layer: The remote-only WezTerm window layer
 - 2026-11-18 - file-tree-current-tab-only: The file tree shows in the current tab only
-- 2026-11-19 - agent-wake-command: The agent wake command narrows the self-trigger rule
-- 2026-11-19 - windowed-watch-command: The windowed start is its own command
 - 2026-11-19 - commands-only-triggers: Plain prose starts nothing on the loop
 - 2026-11-19 - no-rotation-cadence: No rotation cadence for tokens and keys
 - 2026-11-19 - no-flakes-entry-point-cut: The no-flakes entry point is cut
@@ -74,6 +72,7 @@ Register index of the repository: the law of the register, one index line for ea
 - 2026-12-21 - plan-labels-route-legs: A forge label of the plan family routes the legs of its entity
 - 2026-12-22 - campaign-branch-as-store: A campaign branch holds the campaign store
 - 2026-12-24 - general-law-rules-live-in-skills: The general rules of the Documentation Law live in the global skills
+- 2026-12-29 - agent-wake-label: The agent wake label replaces the prose signals of the loop
 
 ## Rejected
 

@@ -26,12 +26,10 @@ holds the full rule that each term serves:
     sweep           one pass of the run entry point over the event spool
     poll            the timed fallback that reads the forge with tea
     in-flight       the record that names the leg that holds a branch
-    release         the act that frees the in-flight entries of an entity
-    requeue         the reviewer event that a release queues again when the stopped reviewer holds no verdict
+    release         the act that frees the in-flight entries of an entity, by class
     supersede       the recording of a delivery that a pending event displaced
-    wake            the /wake first word of a final comment, with one target
+    wake            the wake label of a leg, the end act with one target
     wake bound      the per-pair limit of agent wakes before a human act
-    wake hold       the parked entry of a dead session, kept for its comment
     breed bound     the per-entity limit of agent-chained transitions
     red gate        a failed machine gate on the head of an open ai/ pull
     stall report    the comment that names a leg with no transcript write
@@ -41,6 +39,7 @@ holds the full rule that each term serves:
     ask status      the label that names a wait for a human answer
     needs-owner     the label that marks a thread that a person must act on
     plan label      the label of the plan/ family that names the plan of the legs of one entity
+    watched mode    the label that makes each start of its issue windowed
     readiness gate  the check of the six Readiness lines before a worker
     campaign        one work graph of one effort, one branch of the store that holds it
     campaign gate   the blocked check of the work graph before a worker event is queued
