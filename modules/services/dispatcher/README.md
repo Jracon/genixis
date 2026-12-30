@@ -2609,7 +2609,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     label diff that yields no status edge stays ignored. The nudge leg keeps
     the plan of its issue, not the label of its pull request, because the
     nudge resumes the recorded session of the branch (machine decision 29)
-    and the plan mark of the record bounds the fresh start. The label read
+    and a plan change rides the copy resume of the branch (decision 49).
+    The label read
     rides the entity payload fetch, so the plan resolution adds no tea call
     and a failed payload fetch serves the plan knob of the role, the
     fail-open rule of the receiver. The plan knobs of the roles keep their

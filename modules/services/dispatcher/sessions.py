@@ -81,8 +81,9 @@ def record_session(
     windowed spawn starts none. A record without the mark resumes nothing,
     so no resume writes the mark over a session that lacks it. The record
     names the plan of the session too (issue 996), the label plan or the
-    environment knob that the spawn resolved, and the resume read compares
-    it with the plan of the new spawn.
+    environment knob that the spawn resolved. No code compares the plan
+    any more (issue 1042, landing 4): the field names what the recorded
+    session runs under, a fact a person reads in the state file.
     """
     with state_lock:
         state = branch_sessions()

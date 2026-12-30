@@ -1932,11 +1932,12 @@ def spawn_leg(
     report their own error codes — and otherwise names the phase that
     failed and its error line, so the comment of a pre-envelope failure
     carries them (issue 621). The plan is the plan the spawn resolved: the
-    caller records it on the session of the branch, so a later leg of the
-    branch reads the plan mark of its resume. The served id is the highest
-    comment id the prompt carried (issue 1042, landing 3): the payload max
-    for a fresh brief, the last message of the wake slice for a resumed
-    one, and 0 for a spawn that served no comment. The caller writes it as
+    caller records it on the session of the branch as the plan the session
+    runs under, and no code compares it (issue 1042, landing 4). The
+    served id is the highest comment id the prompt carried (issue 1042,
+    landing 3): the payload max for a fresh brief, the last message of the
+    wake slice for a resumed one, and 0 for a spawn that served no
+    comment. The caller writes it as
     the cursor of the branch only when the spawn answered, so a failed
     spawn leaves the cursor and the next wake serves the same comments.
     The cause opens the prompt of a nudge leg: it says what started the
