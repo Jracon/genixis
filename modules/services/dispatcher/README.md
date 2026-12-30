@@ -2008,7 +2008,7 @@ The phase text leaves these open. The brief of the pull request repeats them.
       own board row instead of the row of its issue.
 26. The windowed route of allowlist work (issue #470, option C of the owner)
     rode its own command, `/watch`, since the split of issue #525, and the
-    register record `docs/adr/windowed-watch-command.md` carried the ruling.
+    windowed watch command record of the register carried the ruling.
     Issue 1042 moved the route to the watched mode label beside the ready
     start: the ruling of that issue holds that no word of a comment names a
     start, so the mode is a label, and a label marks the issue instead of the
@@ -2713,8 +2713,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     delivery event of this forge names a dependency change, so the poll alone
     would carry it; the git config of the clone, because the dispatcher reads
     the forge, not the clones. The record of the ruling is
-    `docs/adr/agent-wake-label.md`, and it supersedes
-    `docs/adr/agent-wake-command.md` and `docs/adr/windowed-watch-command.md`.
+    `docs/adr/agent-wake-label.md`, and it supersedes the agent wake command
+    record and the windowed watch command record, whose files it removed.
 47. The planner route of stage 3 of issue 1006 rides the standing start
     surface: a gated start on the room issue of a campaign routes to the
     planner leg, and an issue that a campaign names as a node keeps the
