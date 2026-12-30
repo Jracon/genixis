@@ -895,7 +895,7 @@ def park_readiness(number: int, missing: list[str], anonymous: list[str]) -> Non
         "starts when every class A to F holds an answer or a named not-applicable. The park set the "
         f"ask status {INPUT_LABEL}: a plain answer of a person on this issue starts the refinement "
         "continuation, which folds the answers into the body of this issue. A re-set of "
-        f"{READY_LABEL} or a new /loop comment on this issue requeues the leg through the gate."
+        f"{READY_LABEL} on this issue requeues the leg through the gate."
     )
     log.error("issue %s parked, unanswered classes: %s", number, " ".join(findings))
     post_comment(number, body)
