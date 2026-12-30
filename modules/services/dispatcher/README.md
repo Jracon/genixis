@@ -1025,14 +1025,12 @@ a labeled entity as on any other.
    delivery, and a leg past the TTL posted its final comment long before the
    release or posted none. A stop of a release that fails leaves its session
    live (issue #696): the release posts one comment on the entity of the leg
-   that names the session, the branch, and the entity, and records the session
-   in `stopfail.json` for `DISPATCHER_STOPFAIL_HOLD` (default 2 hours, the TTL
-   of a crashed leg). The session can finish its turn at the timeout of its
-   hung call and post its final comment. A comment of the agent login frees
-   nothing (issue 1042, landing 2), so no successor stops silently and the
-   mark names the hand stop alone. An entry that names no
-   entity comments nothing: the journal alone holds the failure, the same
-   shape as the stall report. The requeue of a stopped reviewer and its
+   that names the session, the branch, and the entity. The session can finish
+   its turn at the timeout of its hung call and post its final comment. A
+   comment of the agent login frees nothing (issue 1042, landing 2), so no
+   successor stops silently and the mark names the hand stop alone. An entry
+   that names no entity comments nothing: the journal alone holds the failure,
+   the same shape as the stall report. The requeue of a stopped reviewer and its
    verdict grammar left the loop with the comment-keyed release (issue 662,
    superseded by decision 46): no comment of the loop stops a reviewer
    beside its nudge, because the consume of a wake label frees the entries
@@ -2491,16 +2489,6 @@ The phase text leaves these open. The brief of the pull request repeats them.
     entity, so their sessions stopped mid-turn. The failed
     stop posts one comment that names the session, the branch, and the
     entity, and the mark names the hand stop alone.
-    entries of the entity inside the window posts one comment that names the
-    record, in the words of the mark, so no leg of the loop reads it as the
-    declared end of a leg. The window equals the in-flight TTL
-    (`DISPATCHER_STOPFAIL_HOLD`, default 2 hours): the TTL is the standing
-    bound of the loop for a leg past its end. The read skips the record of a
-    session that sits among the freed entries themselves, because the release
-    that wrote the record freed that session, and the exception names a
-    successor of it. One accepted risk rides the window: a genuine final
-    comment of a successor inside the window names an exception that did not
-    happen, one comment of noise beside the record the owner reads.
 40. The self-trigger rule gains its ruled relaxation (issue 631, stage 2),
     and the human-approved action list of the owner carries it: the
     refinement final starts the research leg, the dispatcher writes the
