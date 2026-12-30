@@ -1,7 +1,13 @@
 ---
 name: Issue
-about: State the problem, the goal, the scope, the test steps, the size, the alternatives considered, the acceptance criteria, and the relations
+about: State the summary, the problem, the goal, the scope, the test steps, the size, the alternatives considered, the acceptance criteria, and the relations
 ---
+
+<!-- Define each term that is not common knowledge where it first appears in this issue. An owner answers this issue from its text alone. -->
+
+## Summary
+
+<!-- Write this issue, and each comment on it, in the form that the `forgejo` skill states: its section The form of forge content. -->
 
 ## Problem
 

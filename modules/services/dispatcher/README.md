@@ -85,7 +85,7 @@ resolves at call time.
 | `wake.py` | The wake: the wake command and its bound, the wake hold, the dead-session walk of the parked windowed records, the stop-failure records, and the reset that a human act carries. |
 | `spawning.py` | The spawn machinery: the spawn plans, the trunk selection, the entity payload, the prompt builders, the plain and the sandboxed spawn, and the failure reports. |
 | `spool.py` | The spool: the sweep lock, the pace floor, the dead-session walk that opens each pass, and the event processing that turns one queued event into at most one spawn. |
-| `receiver.py` | The webhook receiver: the HTTP server, the signature check, and the request deadline. |
+| `receiver.py` | The webhook receiver: the HTTP server, the signature check, the request deadline, and the journal line of each accepted delivery. |
 | `fallback.py` | The poll fallback and the release verb: the issue pass and the pull request pass over the open listings, and the owner step that frees one in-flight entry. |
 | `sessions.py` | The session record of the branches: the transcript UUID that a later leg of a branch resumes. |
 | `runtime.py` | The sandbox tier of the legs: the per-leg state, the socket placement, the ssh transport of the push, the overlay layer and the shared-tree reconcile, and the teardown. |
@@ -143,6 +143,8 @@ Each event source reaches the loop through one entry mode, passes its gate, and 
 
 The path of one webhook delivery, from the forge to the event file, with the sweep pass that the receiver thread itself runs at the end (receiver.py, `do_POST`).
 
+The receiver writes one journal line per accepted delivery, with the event type and the delivery id (issue 1042, landing 1). The order of the deliveries can be read from the journal. The line sits after the signature check, so a rejected request writes no header data to the journal. It sits after the reply and before the payload work, so it lands whatever the work does. A delivery that no rule routes still holds its line.
+
 ```mermaid
 sequenceDiagram
     participant F as the forge
@@ -152,6 +154,7 @@ sequenceDiagram
     F->>R: POST one delivery, with its event and delivery headers
     R->>R: check the length, read the secret, compare the signature (do_POST, signature)
     R-->>F: answer 200 accepted, or 403 on a wrong signature
+    R->>R: log the event type and the delivery id of the accepted delivery (do_POST)
     R->>E: route the payload, after the reply (handle_payload)
     E->>E: filter the repository, dispatch the delivery kind (handle_payload)
     E->>D: write zero or one event file of events/ (enqueue)
@@ -270,15 +273,17 @@ of the leg asks each unanswered class in the session (see The windowed route of
 allowlist work).
 
 1. An issue that answers every class queues the worker leg.
-2. An issue with a missing class, or with a not-applicable that names no answerer, is
-   parked. The park comment names each unanswered class with its reason, asks one
-   question, and names the blocked step. No event is queued, and the delivery is
-   answered. The park sets the ask status `status/needs-input`, so the board names the
-   wait. A plain answer of a person on the parked issue starts the refinement
-   continuation, which folds the answers into the body of the issue (see The status
-   labels and the refinement role). A re-set of the ready status, or a new `/loop`
-   comment on the issue, requeues the leg, so the gate runs again after the owner edits
-   the body.
+2. An issue with a missing class, or with a not-applicable that names no
+   answerer, is parked. The park comment names each unanswered class with its
+   reason, asks one question, and names the blocked step. The comment also
+   states the situation in plain words for an owner who has read no session
+   (issue 1038). No event is queued, and the delivery is answered. The park
+   sets the ask status `status/needs-input`, so the board names the wait. A
+   plain answer of a person on the parked issue starts the refinement
+   continuation, which folds the answers into the body of the issue (see The
+   status labels and the refinement role). A re-set of the ready status, or a
+   new `/loop` comment on the issue, requeues the leg, so the gate runs again
+   after the owner edits the body.
 3. A read that fails fails open, like every `tea` read of the receiver. The gate logs a
    warning, the leg starts, and the gate runs again on the next trigger. A payload
    fetch that fails too sends the leg to read the issue itself.
@@ -537,8 +542,9 @@ The refinement leg works the brief of the issue on branch `ai/issue-N`. It draft
 Readiness line per class, fills each class that the content answers, edits the body of
 the issue when the login of the session owns it, and posts one comment that holds the
 filled classes, one precise question per class that waits for the owner, the blocked
-step, and what it verified. When that comment asks at least one question, the leg
-writes the ask status `status/needs-input` on the issue with
+step, what it verified, and the plain-words statement of the situation. When that
+comment asks at least one question, the leg writes the ask status
+`status/needs-input` on the issue with
 `tea issues edit <n> --add-labels status/needs-input`. It writes no code: no commit, no
 push, and no pull
 request. The owner answers on the thread: a plain answer on an issue that holds the ask
@@ -654,7 +660,7 @@ shape has these properties:
    session. The leg waits for the typed answer of the owner and posts no park
    comment while it waits. The answer continues the leg on the same branch, with no
    new loop start. When the owner ends the session with no answer, the park comment
-   lands. The comment holds the three parts of the park discipline of the factory
+   lands. The comment holds the four parts of the park discipline of the factory
    skill. The rule binds the windowed leg alone. A plain leg parks on its entity,
    and the readiness gate parks a plain start before any session exists.
 6. Each answer of the owner to a question of the leg follows the route of the
@@ -2013,10 +2019,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
     brief, and the amendment flow versions the body. A failed read fails
     open, because the receiver fails open on every tea read and a park on a
     broken read would eat the trigger with no comment able to leave. The
-    park comment names the classes and the blocked step. The issue template
-    seeds the answer lines of the web form, and the filing rule of the
-    factory skill seeds them on the tea path. The gate thus parses the
-    shape that both paths seed.
+    park comment names the classes, the blocked step, and the situation in
+    plain words. The issue template seeds the answer lines of the web form,
+    and the filing rule of the factory skill seeds them on the tea path.
+    The gate thus parses the shape that both paths seed.
 25. The two open items of stage 6 of issue #166, seated by the produced
     project rule of issue #356, L7:
 

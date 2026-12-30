@@ -12,6 +12,7 @@ The standards register of the repository: one row per surface. Each row names th
 - The Caddyfile: the caddy row (lib/checks.nix).
 - The spelling of the tree: the typos row (lib/checks.nix).
 - The commit subjects: the commit rules (AGENTS.md) and the commit subject script (.forgejo/scripts/check-commit-subjects.sh).
+- The forge content, each body and comment of the forge: the forge-content form (the `forgejo` skill, its section The form of forge content).
 - The docs tree: the Documentation Law (docs/design.md), the drift-free prose standard (the `drift-free-prose` skill), the two gate writing rules (docs/adr/gate-writing-rules.md), and the docs row (lib/checks.nix).
 - The comments of the code: the drift-free prose standard (the `drift-free-prose` skill).
 - AGENTS.md: the writing rules (AGENTS.md) and the drift-free prose standard (the `drift-free-prose` skill).

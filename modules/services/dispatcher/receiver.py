@@ -148,6 +148,13 @@ class Receiver(BaseHTTPRequestHandler):
         # answer first, then work: forgejo records the delivery as soon as
         # it has the response, and a duplicate delivery is skipped by name
         self._reply(200, "accepted\n")
+        # one journal line per accepted delivery, with the event type and
+        # the delivery id (issue 1042, landing 1): the order of the
+        # deliveries can be read from the journal. The line sits after the
+        # signature check, so a rejected request writes no header data to
+        # the journal. It sits before the payload work, so it lands also
+        # when the work below raises
+        log.info("delivery %s arrived, event type %s", delivery, event_type)
         try:
             if event_type == "ping":
                 log.info("ping delivery, ignore")

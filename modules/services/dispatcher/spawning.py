@@ -605,7 +605,7 @@ def prompt_stop(windowed: bool, entity_word: str) -> str:
             "Post no park comment on the " + entity_word + " while you wait. "
             "The typed answer continues this leg on the same branch, with no new "
             "loop start. "
-            "The park comment holds the three parts of the park discipline. "
+            "The park comment holds the four parts of the park discipline. "
             "When the person ends the session with no answer, post the park comment "
             "on the " + entity_word + ", and stop."
         )
@@ -880,7 +880,8 @@ def refinement_prompt(
         + "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         "Stop after you post one comment on the issue that holds the classes you filled, one precise "
-        "question per class that waits for the owner, the blocked step, and what you verified. "
+        "question per class that waits for the owner, the blocked step, what you verified, and the "
+        "plain-words statement of the situation. "
         + prompt_stop(False, "issue")
         + payload_tail(payload)
     )
@@ -1145,7 +1146,7 @@ def reviewer_prompt(entity: int, branch: str, issue, payload: dict) -> str:
         "Run one plain command in each shell call: no pipe, no chain, no loop, no command "
         "substitution, no shell variable. "
         + reviewer_gate_sentences()
-        + "Score the five risk signals of the skill. "
+        + "Walk the five risk signals of the skill as the checklist of the review. "
         "Read the pull request, its comments, and its issue again immediately before the verdict "
         "comment: the worker leg can write its closing comment after your first read, so name no "
         "comment as missing that the entity holds at that moment. "

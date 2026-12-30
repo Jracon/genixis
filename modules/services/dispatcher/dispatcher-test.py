@@ -1602,6 +1602,30 @@ def receiver_rows() -> None:
         "a ping delivery is accepted and ignored", status == 200 and len(events()) == 0
     )
 
+    # the journal line of each delivery (issue 1042, landing 1): the
+    # receiver writes one line per accepted delivery, with the event type
+    # and the delivery id. The order of the deliveries can be read from
+    # the journal. The line lands after the reply, so the check waits for
+    # the line of the last request. A delivery with a wrong signature
+    # writes no line: the headers of a rejected request are unverified
+    # data, so they reach no journal record
+    check(
+        "each accepted delivery logs one line with event type and id",
+        any(
+            "recv-2" in message and "issue_comment" in message
+            for message in log_messages
+        )
+        and wait_for(
+            lambda: any(
+                "recv-3" in message and "ping" in message for message in log_messages
+            )
+        ),
+    )
+    check(
+        "a rejected delivery logs no line with its delivery id",
+        not any("recv-1" in message for message in log_messages),
+    )
+
     # every spawn attempt, retried or failed, went through the scope wrapper:
     # the machinery of no leg can land in the cgroup of the receiver unit
     check(
@@ -2812,12 +2836,15 @@ def readiness_gate_rows() -> None:
         len(events()) == 0 and len(park_comments()) == 4,
     )
     check(
-        "the park comment names the missing classes and the blocked step",
+        "the park comment names the missing classes, the blocked step, and the plain words",
         "110" in park_comments()[-1]
         and "A (reference and product)" in park_comments()[-1]
         and "F (loop contract)" in park_comments()[-1]
         and "Question" in park_comments()[-1]
-        and "blocked step" in park_comments()[-1],
+        and "blocked step" in park_comments()[-1]
+        and "The situation in plain words" in park_comments()[-1]
+        and "One Readiness answer is one line" in park_comments()[-1]
+        and "A not-applicable line is a Readiness answer" in park_comments()[-1],
     )
 
     loop_comment(111, "work it", delivery="rdy-2")
@@ -3844,7 +3871,7 @@ def windowed_route_rows() -> None:
         and "Post no park comment on the issue while you wait" in spawned["argv"][-1]
         and "The typed answer continues this leg on the same branch"
         in spawned["argv"][-1]
-        and "The park comment holds the three parts of the park discipline"
+        and "The park comment holds the four parts of the park discipline"
         in spawned["argv"][-1]
         and "post the park comment on the issue" in spawned["argv"][-1],
     )
