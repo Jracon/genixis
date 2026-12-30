@@ -4,7 +4,9 @@ One record per branch in sessions.json. It holds the latest transcript
 UUID of the leg of the branch, the worktree it runs in, and under the
 sandbox tier the config directory that holds the transcript. The record
 survives the release of the in-flight entry, so a later leg of the branch
-can resume the session.
+can resume the session. The cursor record of the branch (issue 1042,
+landing 3) sits in cursors.json beside it: the highest comment id that a
+spawn of the branch served, the read line of the wake prompt.
 """
 
 from __future__ import annotations
@@ -13,13 +15,46 @@ import re
 from pathlib import Path
 
 from common import load_json, state_lock, state_path, store_json
-from records import SessionsState
+from records import CursorsState, SessionsState
 
 
 def branch_sessions() -> SessionsState:
     """The session records of the branches, one record per branch."""
     state: SessionsState = load_json(state_path("sessions.json"), {})
     return state
+
+
+def branch_cursor(branch: str) -> int:
+    """The highest comment id that a spawn of this branch has served (issue
+    1042, landing 3), or 0 when no spawn of the branch served a comment. The
+    comment ids of the forge are one sequence of the repository, so one id
+    per branch covers the issue and the pull request of the thread alike.
+    The record survives the release of the in-flight entry and the end of
+    the session, like the session record beside it, so the wake prompt of
+    the next leg of the branch reads it whatever ended the prior leg.
+    """
+    state: CursorsState = load_json(state_path("cursors.json"), {})
+    value = state.get(branch)
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def record_cursor(branch: str, served: int) -> None:
+    """Write the cursor of one branch after a spawn that served comments
+    (issue 1042, landing 3). The caller runs this only for a spawn that
+    answered, so a spawn that fails writes nothing and the next wake serves
+    the same comments again. An id that names no growth, 0 and every id at
+    or below the record, writes nothing: a wake that served no message
+    leaves the cursor where it was.
+    """
+    if served <= 0:
+        return
+    with state_lock:
+        state: CursorsState = load_json(state_path("cursors.json"), {})
+        record = state.get(branch)
+        if isinstance(record, int) and record >= served:
+            return
+        state[branch] = served
+        store_json(state_path("cursors.json"), state)
 
 
 def record_session(
