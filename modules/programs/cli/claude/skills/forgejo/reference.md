@@ -73,10 +73,10 @@ that the session can read, so the hook keeps the upload inside the scratch direc
 8. A command with a `$` in any argument. This includes the text of a title or a body.
 9. A command with a backtick or a command substitution anywhere in it. This includes the text of a title or a body.
 10. A command with a here document or a subshell.
-11. A `tea` command with a flag before the verb, when the hook does not know the flag. The hook knows the flags
-    that `tea --help` and the `--help` of the entity list. A verb behind a known flag gets the answer that the same
-    verb gets in sight. For example, `tea issues --state all close 35` stops at a prompt, because `close` stops at
-    a prompt.
+11. A `tea` command with a flag before the verb, when the hook does not know the flag. The hook knows each flag
+    that `tea <entity> --help` lists. The hook does not know `--version` and `-v`, which only `tea --help` lists. A
+    verb behind a known flag gets the answer that the same verb gets in sight. For example,
+    `tea issues --state all close 35` stops at a prompt, because `close` stops at a prompt.
 12. A command inside another command that can run commands, for example `bash -c`, `env`, `sudo`, `nix`, `xargs`,
     `timeout`, or `tea-wrapper`.
 13. `tea pulls merge` in each case that the hook does not allow or deny. See "Merges into a composition branch"
