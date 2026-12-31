@@ -209,6 +209,31 @@ CASES = [
     ("tea pulls close 34", "ask", "feat/x"),
     ("tea comments edit 5 hi", "ask", "feat/x"),
     ("tea issues --state all close 35", "ask", "feat/x"),
+    # a flag before the verb (issue 1092): a value is never a verb, and the verb behind a flag
+    # gets the answer that it gets in sight
+    ("tea issues --state open --keyword damage", "allow", "feat/x"),
+    ("tea issues --state=open --comments 35", "allow", "feat/x"),
+    ("tea --debug issues list", "allow", "feat/x"),
+    ("tea issues -h", "allow", "feat/x"),
+    ("tea --debug issues close 35", "ask", "feat/x"),
+    ("tea issues --comments close 35", "ask", "feat/x"),
+    ("tea pulls --comments lgtm 5", None, "feat/x"),
+    ("tea pulls --comments co 5", None, "feat/x"),
+    ("tea comments --repo jracon/genixis add 35 'close'", "allow", "feat/x"),
+    ("tea comments --output json delete 5", "deny", "feat/x"),
+    ("tea pulls --state all merge 34", "ask", "feat/x"),
+    ("tea issues --state all edit 35 --add-labels status/verified", "deny", "feat/x"),
+    ("tea issues --repo other/repo list", "ask", "feat/x"),
+    # the value of a moved flag stays joined to it, so the filing check reads no body from it
+    (
+        "tea issues --keyword --description-file=.scratch/body.md create --title t",
+        "ask",
+        "feat/x",
+    ),
+    # a flag that the wrapper does not know before the verb: ask, also with no verb
+    ("tea issues --bogus close 35", "ask", "feat/x"),
+    ("tea issues --bogus lgtm", "ask", "feat/x"),
+    ("tea --bogus pulls list", "ask", "feat/x"),
     # labels: list and create in the working repository; update and delete ask
     ("tea labels list", "allow", "feat/x"),
     ("tea labels ls --output json", "allow", "feat/x"),
@@ -367,7 +392,7 @@ CASES = [
     ("tea pulls merge --style squash", "ask", "feat/x"),
     ("tea pulls merge $PR --style squash", "ask", "feat/x"),
     ("tea pulls merge 61 --style", "ask", "feat/x"),
-    ("tea pulls --repo jracon/genixis merge 61 --style squash", "ask", "feat/x"),
+    ("tea pulls --repo jracon/genixis merge 61 --style squash", "allow", "feat/x"),
     # gh pr merge and comment deletion: deny
     ("gh pr merge 34", "deny", "feat/x"),
     ("gh pr merge 34 --repo other/repo", "deny", "feat/x"),
@@ -535,9 +560,10 @@ PRODUCED_CASES = [
     ("tea comments add 777 'report' --repo other/repo", "ask"),
     ("tea comments list 777 --repo jracon/genixis", "ask"),
     ("tea issues 777 --comments --repo jracon/genixis", "ask"),
-    # a repository flag between the entity and the verb hides the verb, so the route
-    # gives no allow for that form
-    ("tea comment --repo jracon/genixis 777 'report'", "ask"),
+    # a repository flag between the entity and the verb: the answer of the same
+    # command with the flag after the verb (issue 1092)
+    ("tea comment --repo jracon/genixis 777 'report'", "allow"),
+    ("tea comment --repo other/repo 777 'report'", "ask"),
     # the fixed verdicts keep their shape on the route repository
     ("tea comments delete 5 --repo jracon/genixis", "deny"),
 ]
