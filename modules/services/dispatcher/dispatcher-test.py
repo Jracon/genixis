@@ -5184,6 +5184,25 @@ def wake_rows() -> None:
         ),
     )
 
+    # the composition handoff from a pull request delivery: the plain entry
+    # of a nudge leg holds the pull request number
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["396"] = {"index": 396, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+    clear_spool()
+    inflight_mod.take_slot("ai/issue-96", "s-299", "sid-299", 299)
+    event_rules.handle_payload(
+        "pull_request",
+        pull_label_event(299, [wake_mod.WAKE_LABEL + "/396"], sender=AGENT),
+        "wk-18",
+    )
+    check(
+        "a numbered wake label on a pull request delivery wakes the target issue",
+        events().get("wk-18.json", {}).get("branch") == "ai/issue-396"
+        and "ai/issue-96" not in inflight_mod.inflight(),
+    )
+    clear_spool()
+
     # no start label and no label state rides a pull request delivery,
     # whatever the author
     for sender, name in (("jracon", "wk-16"), (common.DISPATCHER_LOGIN, "wk-17")):
