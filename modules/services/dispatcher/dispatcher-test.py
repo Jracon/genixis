@@ -3926,7 +3926,7 @@ def chained_starts_rows() -> None:
         ]
         == [3],
     )
-    common.TEA_WRITE_LOGIN = DISPATCHER
+    setattr(common, "TEA_WRITE_LOGIN", DISPATCHER)
     try:
         write_calls = delivery_calls(
             lambda: (
@@ -3935,7 +3935,7 @@ def chained_starts_rows() -> None:
             )
         )
     finally:
-        common.TEA_WRITE_LOGIN = ""
+        setattr(common, "TEA_WRITE_LOGIN", "")
     check(
         "the comment and label writes of the dispatcher carry its tea login",
         len(write_calls) == 2
