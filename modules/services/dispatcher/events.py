@@ -366,7 +366,7 @@ def handle_label_delivery(
         # dispatcher writes no wake label, only the removal of one
         label_diff(number, labels_now, trusted=True)
         return
-    wakes =[name for name in labels_now if wake_family(name)]
+    wakes = [name for name in labels_now if wake_family(name)]
     if wakes:
         # the wake label family (issue 1042, landing 2): a trigger, not a
         # status. The agent login set it as the end act of a leg, and the
@@ -744,7 +744,16 @@ def post_comment(entity: int, body: str) -> None:
     log.info("comment on entity %s: %s", entity, body[:200])
     try:
         subprocess.run(
-            [TEA, "comments", "add", str(entity), body, "--repo", REPO, *write_login_args()],
+            [
+                TEA,
+                "comments",
+                "add",
+                str(entity),
+                body,
+                "--repo",
+                REPO,
+                *write_login_args(),
+            ],
             capture_output=True,
             text=True,
             timeout=60,

@@ -3885,7 +3885,9 @@ def chained_starts_rows() -> None:
     scenario["issues"]["152"] = {"index": 152, "body": ready_body(), "comments": []}
     write_scenario(scenario)
     event_rules.handle_payload(
-        "issues", label_event(151, [event_rules.READY_LABEL], sender=DISPATCHER), "dsp-1"
+        "issues",
+        label_event(151, [event_rules.READY_LABEL], sender=DISPATCHER),
+        "dsp-1",
     )
     event_rules.handle_payload(
         "issues", label_event(152, [event_rules.READY_LABEL]), "dsp-2"
@@ -6827,9 +6829,7 @@ def dead_windowed_rows() -> None:
     # landing 2): a plain leg that posts no wake label frees through the walk
     # in silence when its session names an end, the same release the
     # claim-time read applies, and no comment of the loop names the end
-    record_body = (
-        "The windowed leg session sid-103 of branch ai/issue-103 ended."
-    )
+    record_body = "The windowed leg session sid-103 of branch ai/issue-103 ended."
 
     # the dead report rides the login of the agent: a comment of the agent
     # login frees nothing, so no skip rule of its own serves the report
