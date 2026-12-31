@@ -188,6 +188,7 @@ sequenceDiagram
     I-->>W: the branch is free, or the event stays queued
     W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)
     W->>G: point the review branch at the tip of the head branch, for a reviewer event (prepare_review_branch)
+    G->>G: refuse a tea login other than the agent login (agent_login_failure)
     G->>G: fetch the entity, resolve the plan, build the prompt, arm the trunk envrc (entity_payload, spawn_plan, PROMPT_BUILDERS, allow_main_envrc)
     G->>L: start the leg-unit instance, with the request file of the leg state (spawn_tier_leg, modules/services/sandbox-tier.nix)
     L-->>G: answer the envelope of the spawn, from the leg state files (run_spawn)
@@ -1207,6 +1208,15 @@ a labeled entity as on any other.
    get, or that passes the cap, is cut whole. The prompt then falls back to the
    read commands, with one sentence that names the cut, and the leg runs (machine
    decision 23).
+9. Before every spawn, the dispatcher reads the forge login of the leg with `tea whoami`
+   in `main/` of the project clone (issue 1085, spawning.py, `agent_login_failure`).
+   A leg names no login: it reads the live tea config of `dev`
+   (modules/services/sandbox-tier.nix, `legBinds`). The spawn needs the agent login,
+   `claude-bot` (`DISPATCHER_AGENT_LOGIN`). Another login refuses the spawn, and the
+   failure comment names the login. A read that fails follows the retry schedule of the
+   spawn, and it refuses the spawn after the last attempt. The check has two limits. It
+   reads the config at the spawn, so a change of the default login while a leg runs
+   reaches that leg. A hand-run `project spawn` runs no check.
 
 ## The environment of a leg
 
