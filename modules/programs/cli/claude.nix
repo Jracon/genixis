@@ -411,6 +411,7 @@ in
         # a session reads this file only when a command needs the depth
         ".claude/skills/forgejo/reference.md".source = ./claude/skills/forgejo/reference.md;
         ".claude/skills/project/SKILL.md".source = ./claude/skills/project/SKILL.md;
+        ".claude/skills/reader-first-docs/SKILL.md".source = ./claude/skills/reader-first-docs/SKILL.md;
         ".claude/skills/search/SKILL.md".source = ./claude/skills/search/SKILL.md;
         ".claude/skills/semantic-diff/SKILL.md".source = ./claude/skills/semantic-diff/SKILL.md;
         ".claude/skills/technical-english/SKILL.md".source = ./claude/skills/technical-english/SKILL.md;
