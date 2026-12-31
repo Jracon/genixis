@@ -2068,8 +2068,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     comment changed nothing. The payload of an `issue_comment` delivery and
     the entry of the poll listing carry the state, so the reset of a comment
     reads nothing new. The closure of a pull request reads the state with
-    one `tea` call, because the receiver reads no label field of a
-    `pull_request` delivery. The removal of each waker of a cleared pair
+    one `tea` call, because the handler of the `closed` action reads no label
+    field of its delivery. The removal of each waker of a cleared pair
     stays unconditional: the wakegate state cannot see a label that a
     red-gate trip set on a waker, and a pair names an entity only after a
     wake spent it, so no comment of an unpaired entity writes a waker
