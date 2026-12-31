@@ -6562,9 +6562,10 @@ def stall_release_rows() -> None:
         ),
     )
 
-    # the stall report rides the login of the agent: the self-trigger rule of
-    # both paths must skip it, because the replacement leg of the entity holds
-    # the slot after the same pass, and a release would stop its session
+    # the stall report rides the login of the dispatcher: the self-trigger
+    # rule of both paths must skip it, because the replacement leg of the
+    # entity holds the slot after the same pass, and a release would stop its
+    # session
     inflight_mod.take_slot("ai/issue-71", "s-71", "sid-71", 71)
     claude_before = len(claude_calls())
     event_rules.handle_payload(
@@ -6831,8 +6832,9 @@ def dead_windowed_rows() -> None:
     # claim-time read applies, and no comment of the loop names the end
     record_body = "The windowed leg session sid-103 of branch ai/issue-103 ended."
 
-    # the dead report rides the login of the agent: a comment of the agent
-    # login frees nothing, so no skip rule of its own serves the report
+    # the dead report rides the login of the dispatcher: this case feeds it
+    # as a comment of the agent login, which frees nothing, so no skip rule
+    # of its own serves the report
     inflight_mod.take_slot("ai/issue-104", "s-104", "sid-104", 104)
     claude_before = len(claude_calls())
     event_rules.handle_payload(
@@ -6964,8 +6966,9 @@ def stop_failure_rows() -> None:
         ),
     )
 
-    # the report of the dispatcher rides the login of the agent: a comment of
-    # the agent login frees nothing, so no skip rule of its own serves it
+    # the report of the dispatcher rides its own login: this case feeds it as
+    # a comment of the agent login, which frees nothing, so no skip rule of
+    # its own serves it
     inflight_mod.take_slot("ai/issue-89", "s-89c", "sid-89c", 89)
     claude_before = len(claude_calls())
     event_rules.handle_payload(
