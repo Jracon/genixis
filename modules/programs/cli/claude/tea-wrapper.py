@@ -51,8 +51,10 @@ TEA_ENTITIES = {
 
 # the flags that tea takes before the verb, from `tea <entity> --help` of tea 0.16.0. The walk of
 # verb_first needs to know which flag takes a value: a value is never a verb, and the word after a
-# switch can be one. A flag that these sets do not hold asks, so a flag of a new tea release fails
-# closed until a set names it.
+# switch can be one. A flag that these sets do not hold asks, so a new flag of a tea release fails
+# closed until a set names it. A known flag that changes its kind in a release fails open. When a
+# switch starts to take a value, the walk reads that value as the verb. When a value flag becomes a
+# switch, the walk joins the verb to the flag. No gate check compares the sets with tea (#1095).
 GLOBAL_SWITCHES = {"--debug", "--help", "--vvv", "-h"}
 TARGET_FLAGS = {
     "--login",
