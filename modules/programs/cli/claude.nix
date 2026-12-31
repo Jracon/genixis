@@ -337,8 +337,8 @@ in
           };
           models = {
             haiku = "glm-5.3-flash[1m]";
-            opus = "glm-5.3[1m]";
-            sonnet = "glm-5.3[1m]";
+            opus = "glm-5.4[1m]";
+            sonnet = "glm-5.4[1m]";
           };
           tokenFile = config.age.secrets.zai_token.path;
         };
