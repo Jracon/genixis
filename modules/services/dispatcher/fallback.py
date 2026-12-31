@@ -342,9 +342,8 @@ def poll_pulls(
         open_heads[str(number)] = head
         poll_new_pull(cursor, number, head, pull, baseline)
         # the level read of the wake labels (issue 1042, landing 2): the
-        # forge may deliver no label change of a pull request in the issue
-        # shape that the webhook reads, so the poll carries the wake of a
-        # verdict and of a handoff on this path alone when that holds
+        # webhook delivery of a label change can be lost, and the poll then
+        # carries the wake of a verdict and of a handoff
         if not baseline:
             poll_wake(number, pull_labels(number))
         poll_pull_comments(number, head, baseline, prc)

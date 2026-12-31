@@ -350,8 +350,8 @@ def handle_label_delivery(
     pattern of machine decision 17. A wake label of the family
     routes through its consume before the entity shape rules (issue 1042,
     landing 2): a pull request carries the wake of a verdict and of a
-    handoff. A payload whose issue object carries a pull request routes
-    nothing after that, and a closed entity answers one feedback comment on
+    handoff. With no wake label in the state, a payload whose entity object
+    carries a pull request routes nothing, and a closed entity answers one feedback comment on
     a start edge of a person (issue 1002). The other actions of the issues
     event match no shape here and route nothing.
     """
@@ -383,8 +383,8 @@ def handle_label_delivery(
                     person_wake(number, label)
         return
     if issue_payload.get("pull_request") is not None:
-        # a label change of a pull request routes nothing: the start labels
-        # of a person sit on the issue of the branch, because the branch of
+        # a label change of a pull request with no wake label in the state
+        # routes nothing: the start labels of a person sit on the issue of the branch, because the branch of
         # a pull request derives from no pull request number. The drop keeps
         # the state record out of a shape that no rule of the loop reads
         return
