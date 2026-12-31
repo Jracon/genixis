@@ -758,6 +758,13 @@ CASES_WAKE = [
     ("tea pulls edit 45 --add-labels wake", "deny"),
 ]
 
+# the same writes under a home that holds no state tree, the view of a leg unit that binds no
+# dispatcher state (issue 1069): the rule cannot read the map, so it denies the own entity too
+CASES_WAKE_HIDDEN = [
+    ("tea issues edit 35 --add-labels wake", "deny"),
+    ("tea issues edit 35 --add-labels wake/1043", "deny"),
+]
+
 # the edits of an owned entity also ask when tea whoami fails, so the hook cannot read the login; each case
 # runs with STUB_WHOAMI=broken, which makes the stub fail on `tea whoami`
 CASES_WHOAMI_FAIL = [
@@ -1076,8 +1083,10 @@ def main():
         if current != "feat/x":
             git(tmp, "switch", "-q", "feat/x")
             current = "feat/x"
+        # the home holds one state directory alone, the view of a leg unit, which binds the
+        # directory of its own instance (modules/services/sandbox-tier.nix, issue 1069)
         wake_home = os.path.join(os.path.dirname(tmp), "wake-home")
-        wake_state = os.path.join(wake_home, ".local", "state", "dispatcher-fixture")
+        wake_state = os.path.join(wake_home, ".local", "state", "dispatcher-genixis")
         os.makedirs(wake_state)
         with open(
             os.path.join(wake_state, "inflight.json"), "w", encoding="utf-8"
@@ -1086,6 +1095,10 @@ def main():
         wake_env = dict(env, HOME=wake_home)
         for command, expected in CASES_WAKE:
             if not check(tmp, wake_env, command, expected, " (wake fixture)"):
+                failures += 1
+        hidden_env = dict(env, HOME=os.path.join(os.path.dirname(tmp), "hidden-home"))
+        for command, expected in CASES_WAKE_HIDDEN:
+            if not check(tmp, hidden_env, command, expected, " (hidden state)"):
                 failures += 1
         for mode, group in (
             ("broken", CASES_WHOAMI_FAIL),

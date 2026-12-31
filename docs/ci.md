@@ -236,6 +236,8 @@ Each check derivation lives in lib/checks.nix, so the `Check flake` step builds 
 
     The guards also name the read-only known-hosts pin of the forge transport (issue 805). `DISPATCHER_KNOWN_HOSTS` names the pin in the evaluated environment of the dispatcher units, expanded from `%h`. The pin must equal one read-only bind of the leg unit and one `home.file` entry of the home of dev. `ProtectHome=tmpfs` hides every home path that no bind names. `StrictHostKeyChecking=yes` ends every fetch of a leg whose unit carries no pin. A change of either side thus reddens the gate.
 
+    The guards also name the read-only bind of the dispatcher state directory (issue 1069). `DISPATCHER_STATE_DIR` names the directory in the evaluated environment of the poll unit of the instance, expanded from `%h`. The read-only set of the leg unit must name that directory and no other path of the state home. No writable set names a path of the state home. The wake label rule of the tea wrapper reads `inflight.json` there, and it denies the write of every leg when the read fails.
+
     The guards also name the request executor of the spawn and the append output paths of the spawn streams. The guards also name the start sitter of issue 893. The first `ExecStartPre` line must background one bounded sleep before the mount lines. The empty-cgroup handling of systemd 262 fires the stop path inside the control handoff of a unit with the cgroup exit type. A start job then answers done over a unit that ran nothing.
 
     The guards also name the overlay mounts of issue 827. They name the capability bound and the `@mount` filter entry that the privileged mount lines need. They name the `ExecStartPre` line that mounts the copy-on-write layer over the project root. The upperdir of that layer sits in the layer tree of its own root, beside the cache carve-out. They name the bind that rebinds the leg state over the overlay. The shared state of the dispatcher and the leg stays writable through the view.
@@ -283,6 +285,10 @@ Each check derivation lives in lib/checks.nix, so the `Check flake` step builds 
     o. a leg unit that carries the Service-section X- lines back after the bisection of issue 886
 
     p. a leg unit without its start sitter (issue 893)
+
+    q. a leg unit that binds no dispatcher state directory (issue 1069)
+
+    r. a leg unit that binds the whole state home (issue 1069)
 31. The dispatcher-sources check holds no step of its own. It gates through the `Check flake` step alone, the pattern of item 17. The check binds the dispatcher package to its copy block (issue 811, the reviewer finding of pull request 810).
 
     The package ships through one runCommand that copies each python module of `modules/services/dispatcher/` by name into its store path. The file list of that block is maintained by hand. A module that lacks its cp line thus reaches no store path. The other checks read the source tree, and the deployed units alone break, at import time, on the host that rebuilds.
