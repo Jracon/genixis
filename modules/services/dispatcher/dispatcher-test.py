@@ -9597,6 +9597,19 @@ def write_login_rows() -> None:
             "each sweep pass that writes reports a dead write login once",
             [lines.count(login_error) for lines in passes] == [1, 1],
         )
+        # each label write alone, so no earlier report hides its own check
+        for name, write in (
+            (
+                "label change",
+                lambda: event_rules.label_write(1087, "--add-labels", "kind/bug"),
+            ),
+            ("label create", lambda: event_rules.label_create("kind/bug")),
+        ):
+            event_rules.login_reported.clear()
+            check(
+                f"a refused {name} alone reports a dead write login",
+                logged(write).count(login_error) == 1,
+            )
         del scenario["dead_login"]
         write_scenario(scenario)
         healthy = logged(start_receiver) + logged(spool_mod.sweep)
