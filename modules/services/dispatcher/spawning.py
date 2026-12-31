@@ -20,12 +20,12 @@ import time
 from pathlib import Path
 
 from common import (
-    AGENT_LOGIN,
     FACTORY_REPO,
     GIT,
     PROJECT_BIN,
     PROJECT_DIR,
     REPO,
+    SERVICE_LOGINS,
     SYSTEMD_RUN,
     TEA,
     as_int,
@@ -639,7 +639,7 @@ def wake_comments(payload: dict, cursor: int) -> list[dict]:
         (
             comment
             for comment in payload.get("comments") or []
-            if comment["id"] > cursor and comment["author"] != AGENT_LOGIN
+            if comment["id"] > cursor and comment["author"] not in SERVICE_LOGINS
         ),
         key=lambda comment: comment["id"],
     )
