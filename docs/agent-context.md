@@ -251,9 +251,10 @@ The table maps each command form that this repository names for agent work to th
     c. The interpreter and the PATH. Every home this flake builds puts `git` and `tea` on PATH. The
        store `python3` pins the interpreter against the host. A missing binary degrades to an ask where
        the hook needs it. Review trigger: a host that runs the hook without `git` or `tea` on PATH.
-    d. The stray-verb check. No allow rule covers a `tea` command with flags before the entity word, so
-       the shape still stops at a prompt or a headless refuse. The taught forms put the entity first.
-       Review trigger: an allow rule that covers flag-first shapes.
+    d. The stray-verb check, solved by issue 1092, so it is no accepted limit. The check read a flag
+       value as a write verb, and it missed two verbs behind a flag. The hook now reads the verb behind
+       each flag that the wrapper knows, and it asks on each other flag before the verb. The flag sets of
+       the wrapper copy the help of `tea`. Review trigger: a `tea` release that changes the flags.
     e. No answer on a crash or a timeout. The allow rules and the deny rules of the settings layers stay
        in force under no answer. A crashed or timed-out hook degrades to the pre-hook permission state,
        never to an open gate. The comment delete has a settings backing: the deny list of the user layer
