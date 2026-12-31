@@ -212,6 +212,19 @@ let
   # keeps a leg from writing its own pin over the trust anchor
   forgeKnownHosts = "${devHome}/.ssh/forge_known_hosts";
 
+  # the state directory of one dispatcher instance
+  # (modules/services/dispatcher/dispatcher.nix, instanceStateDir). The tea
+  # wrapper of a leg reads inflight.json there before it allows a wake label
+  # write (modules/programs/cli/claude/tea-wrapper.py, inflight_entity), and
+  # it denies the write when the read fails (issue 1069). The leg template
+  # binds the directory of its own instance alone, so no leg reads the state
+  # of another project. The bind names the directory, because the dispatcher
+  # replaces the file by a rename, and a file bind would keep the old file.
+  # The bind is read-only, so no leg writes the map. The entry carries no
+  # minus prefix, because the dispatcher creates the directory before it
+  # starts a unit
+  dispatcherStateOf = inst: "${devHome}/.local/state/dispatcher-${inst.name}";
+
   # the environment entries that the templates carry, and so the dispatcher
   # never passes: the proxy variables, because the model endpoints of a leg
   # answer through the proxy only (the raw egress is closed by the IP
@@ -408,6 +421,7 @@ let
         "-${oauthPlanToken}"
         "${devHome}/.config/tea"
         forgeKnownHosts
+        (dispatcherStateOf inst)
       ]
       ++ legCacheReadBind;
     };

@@ -9,7 +9,8 @@
 #   entry on the podman interface.
 # - modules/services/sandbox-tier.nix generates one leg-unit-<project>@ and
 #   one leg-agent-<project>@ template pair per entry, bound to the project
-#   root and the leg state root of the entry.
+#   root and the leg state root of the entry. The leg template also binds
+#   the state directory of the entry read-only (issue 1069).
 # - modules/services/backup/default.nix derives the dispatcher-state and
 #   leg-state members of the backup set from each entry, the state
 #   directory and the leg state root of the entry (issue 761).

@@ -1173,7 +1173,11 @@ in
   # DISPATCHER_KNOWN_HOSTS entry of the dispatcher units and a home.file
   # entry of the home of dev, because ProtectHome=tmpfs hides the home and
   # StrictHostKeyChecking=yes ends every fetch of a leg whose unit carries
-  # no pin (issue 805), the request executor in
+  # no pin (issue 805), the read-only bind of the state directory of the
+  # dispatcher instance of the pair, which must name the DISPATCHER_STATE_DIR
+  # entry of its poll unit, because the wake label rule of the tea wrapper
+  # reads inflight.json there and denies the write of every leg when the
+  # read fails (issue 1069), the request executor in
   # ExecStart, the append output paths of the spawn streams, the start
   # sitter of issue 893 (the first ExecStartPre line must background one
   # bounded sleep before the mount lines, because the empty-cgroup
@@ -1223,7 +1227,8 @@ in
   # one named cache of the carve-out, a leg unit that binds no model
   # cache of qmd, a leg unit that drops one named cache from ReadWritePaths
   # alone (issue 938), a leg unit that binds no known-hosts pin, a leg unit
-  # that carries
+  # that binds no dispatcher state directory, a leg unit that binds the
+  # whole state home (issue 1069), a leg unit that carries
   # the Service-section X- lines back after the bisection of issue 886,
   # and a leg unit without its start sitter (issue 893)
   leg-units =
@@ -1278,6 +1283,24 @@ in
           ? "${builtins.substring (builtins.stringLength prefix) (
             builtins.stringLength knownHostsPin - builtins.stringLength prefix
           ) knownHostsPin}";
+      # the state directory of one instance (issue 1069), from the evaluated
+      # environment of its poll unit, so the bind of the tier and the
+      # directory that the dispatcher writes cannot drift apart
+      stateDirOf =
+        inst:
+        let
+          devHome = servicesHost.home-manager.users.dev.home.homeDirectory;
+          unitEnv =
+            servicesHost.home-manager.users.dev.systemd.user.services."dispatcher-poll-${inst.name}".Service.Environment;
+          prefix = "DISPATCHER_STATE_DIR=";
+          entries = builtins.filter (lib.strings.hasPrefix prefix) unitEnv;
+        in
+        if entries == [ ] then
+          throw "the dispatcher units of the instance ${inst.name} name no DISPATCHER_STATE_DIR"
+        else
+          builtins.replaceStrings [ "%h" ] [ devHome ] (
+            lib.strings.removePrefix prefix (builtins.head entries)
+          );
       # the unit files of the template pair of one instance: the attribute
       # lookup fails the evaluation when the tier drops a pair of the list,
       # so the gate covers every generated pair by construction
@@ -1300,6 +1323,8 @@ in
           units = pairUnits inst;
         in
         ''
+          # the state directory of the instance of this pair, for the probe
+          export state_dir='${stateDirOf inst}'
           sed -e 's/IPAddressAllow=127/IPAddressAllow=localhost/' ${units.legUnit} >"$TMPDIR/${inst.name}-symbolic.service"
           if probe "$TMPDIR/${inst.name}-symbolic.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
             echo "FAIL self-test: the probe passed an allow entry that holds a symbolic token (${inst.name})" >&2
@@ -1388,6 +1413,19 @@ in
           sed -e "s|${knownHostsPin}|/nix/store/no-pin|" ${units.legUnit} >"$TMPDIR/${inst.name}-pinless.service"
           if probe "$TMPDIR/${inst.name}-pinless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
             echo "FAIL self-test: the probe passed a leg unit that binds no known-hosts pin (${inst.name})" >&2
+            exit 1
+          fi
+          # the two fixtures of the dispatcher state bind (issue 1069):
+          # the bind gone, the shape that denied every wake label write,
+          # and the whole state home bound in its place
+          sed -e "s|${stateDirOf inst}|/nix/store/no-state|" ${units.legUnit} >"$TMPDIR/${inst.name}-stateless.service"
+          if probe "$TMPDIR/${inst.name}-stateless.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds no dispatcher state directory (${inst.name})" >&2
+            exit 1
+          fi
+          sed -e "s|${stateDirOf inst}|${dirOf (stateDirOf inst)}|" ${units.legUnit} >"$TMPDIR/${inst.name}-statehome.service"
+          if probe "$TMPDIR/${inst.name}-statehome.service" ${units.agentUnit} ${rulesFile} "$rules_names"; then
+            echo "FAIL self-test: the probe passed a leg unit that binds the whole state home (${inst.name})" >&2
             exit 1
           fi
           # the fixture of the bisection of issue 886: the two
@@ -1609,6 +1647,24 @@ in
           ]
           if pin not in ro_tokens:
               sys.exit("the leg unit binds no read-only known-hosts pin at " + pin)
+          # the dispatcher state of issue 1069: the read-only set names the
+          # directory of the own instance and no other path of the state
+          # home, and no writable set names a path of the state home
+          state_dir = os.environ["state_dir"]
+          state_home = os.path.dirname(state_dir)
+          for name in ("BindPaths=", "ReadWritePaths=", "BindReadOnlyPaths="):
+              state_tokens = [
+                  token
+                  for line in unit.splitlines()
+                  if line.startswith(name)
+                  for token in line.partition("=")[2].split()
+                  if state_home in token
+              ]
+              expected = [state_dir] if name == "BindReadOnlyPaths=" else []
+              if state_tokens != expected:
+                  sys.exit(
+                      f"the leg unit names {state_tokens} of the state home in {name}"
+                  )
           for name in ("IPAddressDeny=any", "User=dev"):
               if name not in agent:
                   sys.exit(f"the agent unit names no {name}")

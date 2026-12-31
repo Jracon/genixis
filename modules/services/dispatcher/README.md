@@ -105,6 +105,12 @@ the journal of its receiver split at the rename: the entries of the first
 deployment stay under the unsuffixed unit name. Standing principle 6 of
 issue #74 adds the state directory of the first instance to the backup set.
 
+Each leg unit of the sandbox tier binds the state directory of its own
+instance read-only (modules/services/sandbox-tier.nix, dispatcherStateOf). The
+wake label rule of the tea wrapper reads `inflight.json` there, and it denies
+the write when the read fails (issue 1069). No leg writes the state, and no leg
+reads the state of another instance.
+
 | File | Content |
 | --- | --- |
 | `events/` | Accepted deliveries that wait for a spawn. One JSON file per delivery, named after the delivery ID. |
