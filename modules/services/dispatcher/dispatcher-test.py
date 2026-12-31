@@ -6910,6 +6910,26 @@ def ended_turn_rows() -> None:
         not inflight_mod.claim_slot("ai/issue-88"),
     )
     inflight_mod.release_inflight("ai/issue-88")
+
+    # the two holds of an idle plain session that the grace cannot judge
+    branch = seed(89, 4000, 4000)
+    inflight = inflight_mod.inflight()
+    inflight[branch].pop("windowed")
+    common.store_json(state / "inflight.json", inflight)
+    listing(89, "idle")
+    check(
+        "an entry with no windowed mark holds on an idle session",
+        not inflight_mod.claim_slot(branch),
+    )
+    inflight_mod.release_inflight(branch)
+    branch = seed(90, 4000, 4000)
+    (home / ".claude" / "projects" / "-nowhere" / "uuid-ai-issue-90.jsonl").unlink()
+    listing(90, "idle")
+    check(
+        "a plain entry with no readable transcript holds on an idle session",
+        not inflight_mod.claim_slot(branch),
+    )
+    inflight_mod.release_inflight(branch)
     os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
 
 
