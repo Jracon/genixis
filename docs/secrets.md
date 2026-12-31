@@ -26,6 +26,20 @@ Public halves sit in the repository: `.ssh/agenix/hosts/<host>.pub` for the two 
 
 Plan tokens are user secrets, and the inventory above lists the encrypted token of each plan. A plan names one token form: the API-key form, which the settings bytes of a session turn into an `apiKeyHelper`, or the OAuth form, which the session-start path of the project tool reads and exports into the process environment of the claude call (issue 995). docs/agent-context.md states when the plan is on, where the token lands, and how a session reads it. The token rule lives in the Security Law below, and the record docs/adr/plan-oauth-token-carrier.md states the carrier shape of the OAuth form.
 
+## Forge Logins
+
+The forge holds one login for each role, so the author of a write names the actor. The tokens of the forge logins sit outside this repository, except where the Secret column names a file. The scopes of the agent login rest on docs/runbook.md, section Onboard a Machine to the Forge. The scopes of the other rows rest on the issues that name them, and the forge holds the proof.
+
+| Login | Role | Token scope | Secret |
+| --- | --- | --- | --- |
+| `jracon` | The owner. Reviews and merges pull requests, and holds every human-only label. | The owner account. No token of this login serves automation. | None in this repository. |
+| `genixis-bot` | The input update of the CI workflow (docs/ci.md, section Input Update). Pushes `flake.lock` to `main`. | Write on this repository, and read on the user. | The Actions secret `GENIXIS_BOT_TOKEN` of the forge. |
+| `claude-bot` | The agent login. The legs write comments, labels, and pushes of their own branches under it. | User read, repository write, and issue write. | The tea login state of each machine, and the push key `~/.ssh/claude-bot`. |
+| The reviewer login of issue 1012 | The reviewer leg writes its verdict under it. | Open: issue 1012 sets the scope. | Open: issue 1012 sets the secret. |
+| `dispatcher-bot` | The dispatcher. Writes its comments and labels under it (issue 1051). | Issue write, and user read. No push scope. | The tea login `dispatcher-bot` in the tea config of `dev` on `services`. The units name it through `DISPATCHER_TEA_LOGIN` (modules/services/dispatcher/dispatcher.nix). |
+
+The dispatcher starts no leg on a comment or a label delivery whose author is `dispatcher-bot`, and a wake label counts only from the agent login (modules/services/dispatcher/README.md, section The wake rule and its bound).
+
 ## SSH Layer Rules
 
 1. `programs.ssh` runs with no default config, and it includes the decrypted `~/.ssh/genixis_config`.
