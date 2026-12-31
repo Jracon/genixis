@@ -49,29 +49,66 @@ TEA_ENTITIES = {
     "whoami": "whoami",
 }
 
-# every tea or gh word that changes something; a command without a subcommand that holds one is not a plain read
-WRITE_VERBS = {
-    "a",
-    "add",
-    "approve",
-    "c",
-    "clean",
-    "close",
-    "create",
-    "delete",
-    "e",
-    "edit",
-    "m",
-    "merge",
-    "open",
-    "reject",
-    "reopen",
-    "reply",
-    "resolve",
-    "review",
-    "rm",
-    "unresolve",
-    "update",
+# the flags that tea takes before the verb, from `tea <entity> --help` of tea 0.16.0. The walk of
+# verb_first needs to know which flag takes a value: a value is never a verb, and the word after a
+# switch can be one. A flag that these sets do not hold asks, so a new flag of a tea release fails
+# closed until a set names it. A known flag that changes its kind in a release fails open. When a
+# switch starts to take a value, the walk reads that value as the verb. When a value flag becomes a
+# switch, the walk joins the verb to the flag. No gate check compares the sets with tea (#1095).
+GLOBAL_SWITCHES = {"--debug", "--help", "--vvv", "-h"}
+TARGET_FLAGS = {
+    "--login",
+    "--output",
+    "--remote",
+    "--repo",
+    "-R",
+    "-l",
+    "-o",
+    "-r",
+}
+PAGE_FLAGS = {"--limit", "--lm", "--page", "-p"}
+# per entity: the switches, then the flags that take a value
+ENTITY_FLAGS = {
+    "comments": (set(), TARGET_FLAGS | {"--description", "-d"}),
+    "issues": (
+        {"--comments"},
+        TARGET_FLAGS
+        | PAGE_FLAGS
+        | {
+            "--assignee",
+            "--author",
+            "--fields",
+            "--from",
+            "--keyword",
+            "--kind",
+            "--labels",
+            "--mentions",
+            "--milestones",
+            "--org",
+            "--owner",
+            "--state",
+            "--until",
+            "-A",
+            "-F",
+            "-K",
+            "-L",
+            "-M",
+            "-a",
+            "-f",
+            "-k",
+            "-m",
+            "-u",
+        },
+    ),
+    "labels": (
+        {"--exclude-org", "--save", "-s"},
+        TARGET_FLAGS | PAGE_FLAGS | {"--org"},
+    ),
+    "pulls": (
+        {"--comments"},
+        TARGET_FLAGS | PAGE_FLAGS | {"--fields", "--state", "-f"},
+    ),
+    "whoami": (set(), set()),
 }
 
 # the options that add or remove labels: the edit verbs carry --add-labels and --remove-labels, the create
@@ -758,25 +795,53 @@ def edit(args, ctx, entity):
     )
 
 
+def verb_first(args):
+    """Move the verb of a tea command right after the entity, as (args, unknown flag).
+
+    tea takes flags before the entity and between the entity and the verb, so the rules judge the
+    command in one shape. Each flag that stood before the verb moves to the end, and a value joins
+    its flag as `flag=value`, so no rule reads a value as a verb, a number, or a flag. The second
+    item names a flag before the verb that the flag sets do not hold, else None. A command of an
+    entity that the hook does not judge keeps its words.
+    """
+    word, moved, i = None, [], 0
+    switches, values = GLOBAL_SWITCHES, set()
+    while i < len(args):
+        arg = args[i]
+        if not arg.startswith("-"):
+            if word is not None:
+                return [word, arg, *args[i + 1 :], *moved], None
+            if arg not in TEA_ENTITIES:
+                return args, None
+            word = arg
+            own_switches, values = ENTITY_FLAGS[TEA_ENTITIES[word]]
+            switches = GLOBAL_SWITCHES | own_switches
+        else:
+            name, eq, _ = arg.partition("=")
+            if name in values and not eq and i + 1 < len(args):
+                arg = f"{arg}={args[i + 1]}"
+                i += 1
+            elif name not in values and name not in switches:
+                return args, name
+            moved.append(arg)
+        i += 1
+    return ([word, *moved] if word else args), None
+
+
 def tea(args, ctx):
     """Judge a tea command. `args` omits the word tea."""
     if is_help(args):
         return ALLOW, "tea help"
+    args, unknown = verb_first(args)
+    if unknown and any(a in TEA_ENTITIES for a in args):
+        return (
+            ASK,
+            f"tea has the flag {unknown} before the subcommand, and the hook does not know it",
+        )
     positional = [a for a in args if not a.startswith("-")]
     entity = TEA_ENTITIES.get(positional[0]) if positional else None
-    # the verb must stand right after the entity; a flag there hides it, so look for a write word instead
-    verb = (
-        args[1]
-        if len(args) > 1 and not args[1].startswith("-") and args[0] == positional[0]
-        else None
-    )
-    if entity and verb is None and args[0:1] == positional[0:1]:
-        stray = WRITE_VERBS & set(args[1:])
-        if stray:
-            return (
-                ASK,
-                f"tea {positional[0]} has a flag before the subcommand and a word {sorted(stray)[0]}",
-            )
+    # verb_first put the verb of a judged entity right after it
+    verb = args[1] if entity and len(args) > 1 and not args[1].startswith("-") else None
 
     kind = None
     if entity == "issues":

@@ -72,8 +72,8 @@ does not answer for them, so they stop at a permission prompt.
 
 Post a comment in the verb form: `tea comments add <n> "<body>"`. Write the body in double quotes, so an apostrophe,
 parentheses, and a multi-line span ride in the body (issue 636). The hook allows the verb form in the working
-repository. Do not put a repository flag between the entity and the verb. The hook does not see the verb behind a
-flag, and it gives no allow for that form.
+repository. A verb behind a flag gets the answer that the same verb gets in sight. The hook asks when it does not
+know a flag before the verb.
 
 `tea labels` (alias `label`):
 
