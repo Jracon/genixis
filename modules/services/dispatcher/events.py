@@ -342,18 +342,18 @@ def handle_comment_delivery(payload: dict, sender: str, delivery: str) -> None:
 def handle_label_delivery(
     payload: dict, issue_payload: dict, sender: str, delivery: str
 ) -> None:
-    """Route one label delivery of the forge family (issue 631):
-    api.IssuePayload with the action words of the label changes, the issue
-    object carrying the label state after the change, and the sender naming
-    the author. The rule keys on the payload shape, not the event header,
-    because no delivery of this forge was readable while the rule was
-    written, the pattern of machine decision 17. A wake label of the family
+    """Route one label delivery of the forge family (issue 631): the action
+    words of the label changes, the entity object carrying the label state
+    after the change (see label_entity), and the sender naming the author.
+    The rule keys on the payload shape, not the event header, because no
+    delivery of this forge was readable while the rule was written, the
+    pattern of machine decision 17. A wake label of the family
     routes through its consume before the entity shape rules (issue 1042,
     landing 2): a pull request carries the wake of a verdict and of a
-    handoff. A payload whose issue object carries a pull request routes
-    nothing after that, and a closed entity answers one feedback comment on
-    a start edge of a person (issue 1002). The other actions of the issues
-    event match no shape here and route nothing.
+    handoff. With no wake label in the state, a payload whose entity object
+    carries a pull request routes nothing, and a closed entity answers one
+    feedback comment on a start edge of a person (issue 1002). The other
+    actions of the issues event match no shape here and route nothing.
     """
     number = as_int(issue_payload.get("number"))
     if number is None:
@@ -361,10 +361,12 @@ def handle_label_delivery(
     labels_now = label_names(issue_payload.get("labels"))
     if sender == DISPATCHER_LOGIN:
         # a label write of the dispatcher login (issue 1051) starts nothing:
-        # the state record of the poll path covers the diff, and the wake
-        # check of the agent login does not accept this author. The
-        # dispatcher writes no wake label, only the removal of one
-        label_diff(number, labels_now, trusted=True)
+        # the state record of an issue covers the diff of the poll path, a
+        # pull request gets no record, and the wake check of the agent login
+        # does not accept this author. The dispatcher writes no wake label,
+        # only the removal of one
+        if issue_payload.get("pull_request") is None:
+            label_diff(number, labels_now, trusted=True)
         return
     wakes = [name for name in labels_now if wake_family(name)]
     if wakes:
@@ -382,10 +384,11 @@ def handle_label_delivery(
                     person_wake(number, label)
         return
     if issue_payload.get("pull_request") is not None:
-        # a label change of a pull request routes nothing: the start labels
-        # of a person sit on the issue of the branch, because the branch of
-        # a pull request derives from no pull request number. The drop keeps
-        # the state record out of a shape that no rule of the loop reads
+        # a label change of a pull request with no wake label in the state
+        # routes nothing: the start labels of a person sit on the issue of the
+        # branch, because the branch of a pull request derives from no pull
+        # request number. The drop keeps the state record out of a shape that
+        # no rule of the loop reads
         return
     edges, ask_cleared = label_diff(number, labels_now, trusted=True)
     if issue_payload.get("state") != "open":
@@ -460,9 +463,8 @@ def handle_pull_delivery(payload: dict, sender: str, delivery: str) -> None:
         gate_green(number)
         # the closed pull request is the human act that ends the wake
         # bounds of every pair which names it (issue #525). The closure
-        # reads the label state of the pull request, because this
-        # receiver reads no label field of a pull_request delivery, and
-        # the reset writes the removal only when it holds the label
+        # reads the label state of the pull request with tea, and the
+        # reset writes the removal only when it holds the label
         # (issue #582)
         wake_reset(number, NEEDS_OWNER_LABEL in pull_labels(number))
         # a merged pull request is the completion edge of the campaign
@@ -521,7 +523,9 @@ def handle_run_delivery(payload: dict, run: dict, delivery: str) -> None:
 # the dispatch table of the receiver: one named handler per delivery kind
 # that the event header names. The label rule and the workflow run rule
 # key on the payload shape, so they sit beside the table in the router,
-# not in it
+# not in it. The label rule runs before the table, because the forge
+# delivers a label change of a pull request under the pull_request header
+# (issue 1068)
 DELIVERY_HANDLERS = {
     "issue_comment": handle_comment_delivery,
     "pull_request": handle_pull_delivery,
@@ -529,10 +533,31 @@ DELIVERY_HANDLERS = {
 }
 
 
+def label_entity(payload: dict):
+    """The entity object of a label delivery in the issue shape, or None when
+    the payload holds neither shape. A delivery of an issue carries that
+    object. A delivery of a pull request carries the number at the top level
+    and the state and the labels in its pull request object (issue 1068).
+    """
+    issue = payload.get("issue")
+    if isinstance(issue, dict):
+        return issue
+    pull = payload.get("pull_request")
+    if not isinstance(pull, dict):
+        return None
+    return {
+        "number": payload.get("number"),
+        "state": pull.get("state"),
+        "labels": pull.get("labels"),
+        "pull_request": pull,
+    }
+
+
 def handle_payload(event_type: str, payload: dict, delivery: str) -> None:
-    """Turn one forge event into zero or one queued event. The three
-    header-named kinds route through the dispatch table, and the two
-    shape-keyed rules follow it. The self-trigger rule lives in the
+    """Turn one forge event into zero or one queued event. The label rule
+    keys on the payload shape and runs first. The three header-named kinds
+    route through the dispatch table, and the shape-keyed workflow run rule
+    follows it. The self-trigger rule lives in the
     comment handlers: a comment of the agent login never spawns a leg,
     but it releases the in-flight entries of its entity, because the
     prompts make the final comment the declared end of a leg.
@@ -547,14 +572,14 @@ def handle_payload(event_type: str, payload: dict, delivery: str) -> None:
         log.info("event of repository %s, ignore", repository.get("full_name"))
         return
     sender = ((payload.get("sender") or {}).get("login") or "").lower()
+    if str(payload.get("action") or "") in ("label_updated", "label_cleared"):
+        entity = label_entity(payload)
+        if entity is not None:
+            handle_label_delivery(payload, entity, sender, delivery)
+            return
     handler = DELIVERY_HANDLERS.get(event_type)
     if handler is not None:
         handler(payload, sender, delivery)
-        return
-    issue_payload = payload.get("issue")
-    action = str(payload.get("action") or "")
-    if action in ("label_updated", "label_cleared") and isinstance(issue_payload, dict):
-        handle_label_delivery(payload, issue_payload, sender, delivery)
         return
     if payload.get("action") == RUN_COMPLETED and run:
         handle_run_delivery(payload, run, delivery)

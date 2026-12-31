@@ -924,6 +924,25 @@ def label_event(
     }
 
 
+def pull_label_event(
+    number, names, sender="jracon", action="label_updated", state_name="open"
+):
+    """Build one label change delivery payload of a pull request: the forge
+    names it pull_request, and it carries no issue object (issue 1068).
+    """
+    return {
+        "action": action,
+        "number": number,
+        "pull_request": {
+            "state": state_name,
+            "labels": [{"name": name} for name in names],
+            "head": {"ref": "ai/issue-96"},
+        },
+        "repository": {"full_name": REPO},
+        "sender": {"login": sender},
+    }
+
+
 def label_state(number):
     """The recorded label state of one issue, or None when the state file holds none."""
     entry = common.load_json(state / "labels.json", {}).get(str(number))
@@ -5120,6 +5139,81 @@ def wake_rows() -> None:
             call[:5] == ["issues", "edit", "94", "--remove-labels", wake_mod.WAKE_LABEL]
             for call in tea_calls()
         ),
+    )
+
+    # a label change of a pull request arrives under the pull_request header
+    # (issue 1068): the label rule runs on it
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["pulls"]["296"] = {"head": {"ref": "ai/issue-96"}}
+    write_scenario(scenario)
+    clear_spool()
+    inflight_mod.take_slot("ai/review-296", "s-296", "sid-296", 296, kind="reviewer")
+    event_rules.handle_payload(
+        "pull_request",
+        pull_label_event(296, [wake_mod.WAKE_LABEL], sender=AGENT),
+        "wk-14",
+    )
+    check(
+        "an agent wake label on a pull request delivery consumes and routes",
+        events().get("wk-14.json", {}).get("kind") == "nudge"
+        and events().get("wk-14.json", {}).get("branch") == "ai/issue-96"
+        and "ai/review-296" not in inflight_mod.inflight()
+        and any(
+            call[:5]
+            == ["issues", "edit", "296", "--remove-labels", wake_mod.WAKE_LABEL]
+            for call in tea_calls()
+        ),
+    )
+    clear_spool()
+
+    tea_before = len(park_comments())
+    event_rules.handle_payload(
+        "pull_request",
+        pull_label_event(297, [wake_mod.WAKE_LABEL], sender="jracon"),
+        "wk-15",
+    )
+    check(
+        "a person wake label on a pull request delivery comes off with one comment",
+        events() == {}
+        and len(park_comments()) == tea_before + 1
+        and "no start of a person rides it" in park_comments()[-1]
+        and any(
+            call[:5]
+            == ["issues", "edit", "297", "--remove-labels", wake_mod.WAKE_LABEL]
+            for call in tea_calls()
+        ),
+    )
+
+    # the composition handoff from a pull request delivery: the plain entry
+    # of a nudge leg holds the pull request number
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["396"] = {"index": 396, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+    clear_spool()
+    inflight_mod.take_slot("ai/issue-96", "s-299", "sid-299", 299)
+    event_rules.handle_payload(
+        "pull_request",
+        pull_label_event(299, [wake_mod.WAKE_LABEL + "/396"], sender=AGENT),
+        "wk-18",
+    )
+    check(
+        "a numbered wake label on a pull request delivery wakes the target issue",
+        events().get("wk-18.json", {}).get("branch") == "ai/issue-396"
+        and "ai/issue-96" not in inflight_mod.inflight(),
+    )
+    clear_spool()
+
+    # no start label and no label state rides a pull request delivery,
+    # whatever the author
+    for sender, name in (("jracon", "wk-16"), (common.DISPATCHER_LOGIN, "wk-17")):
+        event_rules.handle_payload(
+            "pull_request",
+            pull_label_event(298, [event_rules.READY_LABEL], sender=sender),
+            name,
+        )
+    check(
+        "a start label on a pull request delivery starts nothing and records none",
+        events() == {} and label_state(298) is None,
     )
 
     # the poll fallback reads the wake label from the label state of the

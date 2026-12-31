@@ -229,14 +229,14 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | `issue_comment` | An open issue that holds the ask status, and a plain comment of a person: the prose is the answer that the ask status names (issue 631, machine decision 36). | Refinement continuation leg on `ai/issue-N`, with a cause that names the answers of the thread. An issue that holds both the `needs-owner` mark and a status routes through the row above. |
 | `issue_comment` | A pull request whose head branch starts with `ai/`, that holds the `needs-owner` label, and a plain comment of a person. | Nudge leg on the head branch, with a cause that names the stop. The same comment resets the wake bound and removes the label. |
 | `issue_comment` | A plain comment of a person on any other entity. | Ignored. Plain prose starts nothing (issue #525, issue 1042); the status edges, the answer of the ask status, and the `needs-owner` label carry every start. |
-| any | A label action of the issues shape on an open issue or pull request, and the label state of the payload holds a label of the wake family (issue 1042, landing 2). The consume runs before the entity shape rules, because a pull request carries the wake of a verdict and of a handoff. | The sender is the agent login: the consume of the wake label (see The wake rule and its bound) frees the entries of the class that the label names, routes the wake, records the delivery, and removes the label. The sender is a person: one comment names the removal, and no leg starts, because no start of a person rides the wake label. |
-| any | A label action whose sender is the dispatcher login `dispatcher-bot` (issue 1051). | Ignored, with the label state recorded for the diff. The dispatcher writes no wake label, so no consume runs for this author. |
+| any | A label action on an open issue or pull request, and the label state of the payload holds a label of the wake family (issue 1042, landing 2). The consume runs before the entity shape rules, because a pull request carries the wake of a verdict and of a handoff. | The sender is the agent login: the consume of the wake label (see The wake rule and its bound) frees the entries of the class that the label names, routes the wake, records the delivery, and removes the label. The sender is a person: one comment names the removal, and no leg starts, because no start of a person rides the wake label. |
+| any | A label action whose sender is the dispatcher login `dispatcher-bot` (issue 1051). | Ignored. The label state of an issue is recorded for the diff, and no label state of a pull request is recorded. The dispatcher writes no wake label, so no consume runs for this author. |
 | any | The same label shape, and the sender is the agent login, with no wake label in the state. | Ignored, with one ruled exception (issue 631, stage 2): the diff shows the ask status gone and no new edge, the clear that the refinement continuation writes when its report names the brief final, and the ruled chain starts inside the breed bound (see The chained starts and their bound). The label state is recorded for the diff either way. |
 | any | A label action of the issues shape on a closed issue that yields a new start edge of a person: the closed-entity drop keeps its feedback (issue 1002, the label shape of issue 1042). | One dispatcher comment names the closed state and the label, and no leg starts. The diff records the state, and the prune of the poll removes it. |
-| any | A label action whose issue object carries a pull request, with no wake label in the state (issue 1042, landing 2), any other action or shape, or a diff that yields no new status edge, a plan label change for example (see The plan labels). | Ignored. The start labels of a person sit on the issue of the branch, because the branch of a pull request derives from no pull request number. |
+| any | A label action on a pull request, with no wake label in the state (issue 1042, landing 2), any other action or shape, or a diff that yields no new status edge, a plan label change for example (see The plan labels). | Ignored. The start labels of a person sit on the issue of the branch, because the branch of a pull request derives from no pull request number. |
 | `pull_request` | `opened` or `synchronized`, head branch starts with `ai/`. | Reviewer leg on `ai/review-N`. |
 | `pull_request` | `closed`, head branch starts with `ai/`. | The in-flight entries of both legs of the pull request are released. The red-gate bound of the pull request ends, and the wake bounds of every pair that names it reset. The `needs-owner` mark comes off the pull request when it holds one, through one label read (issue #582). A merged pull request records its merge and runs the merge edge: the walk re-evaluates the dependents of the issue that its body names and queues each one that holds no other open blocker, through the gated path (issue 1006, campaigns.py, `merged_pull`). No spawn of this rule itself. |
-| `pull_request` | Any other action or head branch. | Ignored. |
+| `pull_request` | Any other action or head branch, except a label action, which takes the label rows above on any head branch. | Ignored. |
 | `status` | The state is `failure` and the commit is the head of an open `ai/` pull request. | One nudge leg on that pull request, under the red-gate bound below. |
 | `status` | The state is `success` on the same head. | The red-gate bound of that pull request ends. No spawn. |
 | `status` | Any other state, or a commit that no open `ai/` pull request holds as its head. | Ignored. |
@@ -1588,9 +1588,8 @@ continues a thread under the `needs-owner` label. That continuation
 reads the label before the same comment resets the bound and removes the
 label, the state that the payload of a webhook delivery carries. The label
 state of each open `ai/` pull request feeds the level read of its wake labels,
-the path that carries the wake of a verdict and of a handoff when the forge
-delivers no label change of a pull request in the issue shape that the
-webhook reads. The fallback
+the path that carries the wake of a verdict and of a handoff when the webhook
+delivery of the label change is lost. The fallback
 does not
 re-review after a push to the same pull
 request: that part needs the webhook. The cursor file makes each poll idempotent.
@@ -2069,8 +2068,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     comment changed nothing. The payload of an `issue_comment` delivery and
     the entry of the poll listing carry the state, so the reset of a comment
     reads nothing new. The closure of a pull request reads the state with
-    one `tea` call, because the receiver reads no label field of a
-    `pull_request` delivery. The removal of each waker of a cleared pair
+    one `tea` call, because the handler of the `closed` action reads no label
+    field of its delivery. The removal of each waker of a cleared pair
     stays unconditional: the wakegate state cannot see a label that a
     red-gate trip set on a waker, and a pair names an entity only after a
     wake spent it, so no comment of an unpaired entity writes a waker
@@ -2389,9 +2388,12 @@ The phase text leaves these open. The brief of the pull request repeats them.
     (`label_updated`, `label_cleared`) whatever the event header names the
     delivery, and no delivery of this forge was readable while the rule was
     written, so the rule keys on the payload shape, the pattern of machine
-    decision 17. A label change on a pull
-    request routes nothing: the shape of its delivery carries no issue
-    object, and the leg that an edge names works an issue. The refinement
+    decision 17. The forge delivers a label change of a pull request under
+    the `pull_request` event header with no issue object (issue 1068), so the
+    router takes the label actions before the header table and reads the
+    number, the state, and the labels of the pull request. A status edge on a
+    pull request routes nothing, because the leg that an edge names works an
+    issue. A wake label on a pull request routes. The refinement
     spawn copies the
     worker spawn: the verified trunk, the plan, the resume, and the tier
     ride the same code path, the prompt is the only delta, and the leg is
