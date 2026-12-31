@@ -351,11 +351,11 @@ in
         # config directory, and a leg has no saved login. The variable and the sonnet slot name the same model.
         claude = {
           baseUrl = "https://api.anthropic.com";
-          extraEnv.ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-5[1m]";
+          extraEnv.ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-6[1m]";
           models = {
-            haiku = "claude-haiku-5-5";
-            opus = "claude-opus-5-5";
-            sonnet = "claude-sonnet-5-5[1m]";
+            haiku = "claude-haiku-5-6";
+            opus = "claude-opus-5-6";
+            sonnet = "claude-sonnet-5-6[1m]";
           };
           oauthTokenFile = config.age.secrets.claude_oauth.path;
         };
