@@ -720,12 +720,12 @@ the quiet bound of
 `failed` or `stopped`, or names not at all, ends the wait. The entry releases, one
 dead report names the death on the entity of the leg, and the
 report names the ready status of the issue as the restart route. The walk holds every
-entry whose session lives — `done` is the park wait above — and a listing that fails
+windowed entry whose session lives — `done` is the park wait above — and a listing that fails
 holds them, so the two-hour TTL stays the backstop. The walk stops no session; the
 release of the walk ends the sandbox half of the leg. The owner ruled the forge signal
 in the windowed run of 2026-12-21 on issue 831. The walk also frees plain entries in
-silence when their session names an end: the leg end from session state that issue
-1042 moved here from issue 1012.
+silence when their session names an end or ended its turn: the leg end from session
+state that issue 1042 moved here from issue 1012.
 
 The probe of Readiness B of issue 470 binds the correctness claim: one ruled allowlist
 entry lands on the branch of a watched leg, and a later headless session reads the new
@@ -1027,8 +1027,9 @@ a labeled entity as on any other.
    every other state word that names no end — `done` is the park wait of issue
    #505 — and a listing that fails holds them, so the two-hour TTL stays the
    backstop. The quiet bound covers the listing lag of a fresh spawn. The
-   walk reads the windowed mark for its report alone: an entry with no mark
-   names no kind and keeps the claim-time rules and the TTL.
+   walk reads the windowed mark for its report, for the ended turn, and for the
+   quiet bound, which a plain entry skips on the ended turn alone. An entry with
+   no mark names no kind and keeps the claim-time rules and the TTL.
    The walk stops no session — the session ended on its own, and a stop of
    an id that no listing names would fail and post the stop-fail comment —
    but its release ends the sandbox half of the leg, and a comment of the

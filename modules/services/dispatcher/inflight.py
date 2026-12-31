@@ -32,9 +32,10 @@ INFLIGHT_TTL = int(os.environ.get("DISPATCHER_INFLIGHT_TTL", str(2 * 3600)))
 # at import time, like every knob of this module
 STALL_GRACE = int(os.environ.get("DISPATCHER_STALL_GRACE", str(30 * 60)))
 # the quiet bound of the dead-session walk (issue 831): the seconds that an
-# entry must sit past its spawn before the walk of the sweep may read its
-# session and release it. The bound covers the race of a fresh death: the
-# listing of the harness can lag the envelope of a spawn that just started.
+# entry must sit past its spawn before the walk of the sweep may release it as
+# a dead session. The bound covers the race of a fresh death: the listing of
+# the harness can lag the envelope of a spawn that just started. The ended
+# turn of a plain entry does not wait for this bound (IDLE_GRACE below).
 # The knob is read at import time, like every knob of this module
 DEAD_GRACE = int(os.environ.get("DISPATCHER_DEAD_GRACE", str(10 * 60)))
 # the settle bound of an ended turn (issue 1075): the seconds that the spawn
@@ -245,11 +246,13 @@ def release_dead_sessions() -> None:
     through release_inflight, the same release the claim-time read applies
     when the next event of its branch arrives: `done`, `failed`, and
     `stopped` all name a plain leg that set no wake label, the leg-end rule
-    that issue 1012 named and issue 1042 moved here. The walk holds an entry
-    on every state word that names no end, the same read as leg_is_dead, and
-    a listing that fails holds the entry, so the TTL stays the backstop. The
-    quiet bound (DEAD_GRACE) keeps a fresh entry out of the walk, so a
-    listing that lags the envelope of a spawn releases nothing. An entry
+    that issue 1012 named and issue 1042 moved here. Beside the ended turn,
+    the walk holds an entry on every state word that names no end, the same
+    read as leg_is_dead, and a listing that fails holds the entry, so the TTL
+    stays the backstop. The quiet bound (DEAD_GRACE) keeps a fresh windowed
+    or unmarked entry out of the walk. It also holds a fresh plain entry
+    against every release but the ended turn, so a listing that lags the
+    envelope of a spawn releases nothing. An entry
     with no session id names no session to read, and an entry with no
     windowed mark names no kind, so the claim-time shape and the TTL hold
     both. The release of a windowed entry stops no session: the session
