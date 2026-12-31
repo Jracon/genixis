@@ -89,32 +89,44 @@ def sweep() -> None:
         if not locked:
             log.info("another sweep runs, exit")
             return
-        # the dead-session walk of the entries (issue 831, generalized by
-        # issue 1042, landing 2) runs before the pace floor and the event
-        # processing: it spends no spawn attempt, and an entry that it frees
-        # removes the in-flight block of the branch, so the branch serves
-        # the next event pass with no claim-time wait
-        release_dead_sessions()
-        if not pace_ok():
-            # the events stay queued: the sweep timer takes them when the
-            # spacing passes, one leg per sweep (issue #225)
-            log.info("a leg started inside the spacing, keep the events")
-            return
-        for path in sorted(state_path("events").glob("*.json")):
-            attempted = False
-            event: EventRecord = load_json(path, {})
-            try:
-                attempted = process_event(event, path)
-            except Exception as exc:  # noqa: BLE001 - one bad event stops no other
-                log.exception("event %s failed", path.name)
-                move_event(path, "failed")
-                report_event_exception(event, exc)
-                attempted = True
-            if attempted:
-                # one spawn attempt per pass (issue #225): the next pass of
-                # the sweep timer takes the next event, so the starts space out
-                break
-        prune_processed()
+        # each pass that writes reports a dead write login once (issue 1087).
+        # The clear at the end lets the writes of the next delivery of the
+        # receiver report it too
+        login_reported.clear()
+        try:
+            sweep_locked()
+        finally:
+            login_reported.clear()
+
+
+def sweep_locked() -> None:
+    """The work of one sweep pass. The caller holds the sweep lock."""
+    # the dead-session walk of the entries (issue 831, generalized by
+    # issue 1042, landing 2) runs before the pace floor and the event
+    # processing: it spends no spawn attempt, and an entry that it frees
+    # removes the in-flight block of the branch, so the branch serves
+    # the next event pass with no claim-time wait
+    release_dead_sessions()
+    if not pace_ok():
+        # the events stay queued: the sweep timer takes them when the
+        # spacing passes, one leg per sweep (issue #225)
+        log.info("a leg started inside the spacing, keep the events")
+        return
+    for path in sorted(state_path("events").glob("*.json")):
+        attempted = False
+        event: EventRecord = load_json(path, {})
+        try:
+            attempted = process_event(event, path)
+        except Exception as exc:  # noqa: BLE001 - one bad event stops no other
+            log.exception("event %s failed", path.name)
+            move_event(path, "failed")
+            report_event_exception(event, exc)
+            attempted = True
+        if attempted:
+            # one spawn attempt per pass (issue #225): the next pass of
+            # the sweep timer takes the next event, so the starts space out
+            break
+    prune_processed()
 
 
 def move_event(path: Path, target: str) -> None:
@@ -251,6 +263,7 @@ def process_event(event: EventRecord, path: Path) -> bool:
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
+from events import login_reported  # noqa: E402
 from inflight import (  # noqa: E402
     claim_slot,
     release_dead_sessions,

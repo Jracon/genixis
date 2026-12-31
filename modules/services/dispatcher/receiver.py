@@ -195,11 +195,15 @@ def serve() -> None:
     log.info(
         "receiver on %s:%s, project %s, repository %s", BIND, PORT, PROJECT_DIR, REPO
     )
+    # a thread, so a forge that answers slowly delays no delivery
+    threading.Thread(
+        target=check_write_login, name="write-login-check", daemon=True
+    ).start()
     server.serve_forever()
 
 
 # the borrows of the sibling modules, bound after every definition above:
 # the routers of the loop call each other in cycles, so a borrow at the top
 # of the module body would read a partially initialized sibling
-from events import handle_payload  # noqa: E402
+from events import check_write_login, handle_payload  # noqa: E402
 from spool import sweep  # noqa: E402
