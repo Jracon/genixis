@@ -6787,6 +6787,134 @@ def stall_release_rows() -> None:
 
 stall_release_rows()
 
+# ------------------------------------------------------ the ended-turn release
+# (issue 1075): a plain session that ended its turn stays in the listing with
+# the state working and the status idle. Its entry releases once the spawn and
+# the last transcript write lie past the settle bound. A running call reads
+# busy and keeps the stall grace, and a windowed entry holds
+
+
+def ended_turn_rows() -> None:
+    """The rows of the release of a leg that ended its turn."""
+    global scenario
+
+    clear_spool()
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["issues"]["81"] = {"index": 81, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+
+    def listing(number: int, status: str, word: str = "working") -> None:
+        os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = json.dumps(
+            [
+                {
+                    "id": f"sid-{number}",
+                    "kind": "background",
+                    "state": word,
+                    "status": status,
+                }
+            ]
+        )
+
+    def seed(number: int, age: float, quiet: float, windowed=False) -> str:
+        """One entry of branch ai/issue-<number>: spawned age seconds ago, with
+        a transcript that the last write left quiet seconds ago.
+        """
+        branch = f"ai/issue-{number}"
+        inflight_mod.take_slot(branch, f"s-{number}", f"sid-{number}", number, windowed)
+        inflight = inflight_mod.inflight()
+        inflight[branch]["since"] = int(time.time() - age)
+        common.store_json(state / "inflight.json", inflight)
+        sessions.record_session(
+            branch, f"uuid-ai-issue-{number}", "/nowhere", False, plan="zai"
+        )
+        path = (
+            home / ".claude" / "projects" / "-nowhere" / f"uuid-ai-issue-{number}.jsonl"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("[]\n", encoding="utf-8")
+        past = time.time() - quiet
+        os.utime(path, (past, past))
+        return branch
+
+    # criteria one and two: the queued command starts on the pass that releases
+    seed(81, 120, 60)
+    listing(81, "idle")
+    loop_comment(81, "the next command", delivery="turn-1")
+    spawns_before = len(spawns())
+    comments_before = len(posted_comments())
+    claude_before = len(claude_calls())
+    spool_mod.sweep()
+    check(
+        "an ended turn releases the entry and starts the queued command on the same pass",
+        all(
+            [
+                len(spawns()) == spawns_before + 1,
+                processed("turn-1") is not None,
+                ["stop", "sid-81"] in claude_calls()[claude_before:],
+                len(posted_comments()) == comments_before,
+            ]
+        ),
+    )
+    inflight_mod.release_entity(81)
+    clear_spool()
+
+    def walk_holds(number: int, age=120, quiet=60, windowed=False) -> bool:
+        """One sweep with no queued event: True when the entry holds."""
+        branch = seed(number, age, quiet, windowed)
+        spool_mod.sweep()
+        held = branch in inflight_mod.inflight()
+        inflight_mod.release_inflight(branch)
+        return held
+
+    listing(82, "idle")
+    check(
+        "the walk frees an ended turn inside the quiet bound of the dead session",
+        not walk_holds(82),
+    )
+    listing(83, "idle", "blocked")
+    check("an ended turn that reads blocked frees too", not walk_holds(83))
+    listing(84, "idle")
+    check(
+        "an ended turn holds while its transcript is inside the settle bound",
+        walk_holds(84, quiet=5),
+    )
+    listing(85, "idle")
+    check(
+        "an ended turn holds while its spawn is inside the settle bound",
+        walk_holds(85, age=5),
+    )
+
+    # criterion three: a hung call lists busy, holds below the stall grace,
+    # and releases past it
+    listing(86, "busy")
+    check(
+        "a hung call holds its plain entry inside the stall grace",
+        walk_holds(86, age=4000, quiet=inflight_mod.STALL_GRACE - 60),
+    )
+    seed(87, 4000, inflight_mod.STALL_GRACE + 60)
+    listing(87, "busy")
+    check(
+        "a hung call releases its plain entry past the stall grace",
+        inflight_mod.claim_slot("ai/issue-87"),
+    )
+
+    # criterion four: a windowed leg with no progress keeps its entry
+    listing(88, "idle")
+    check(
+        "a windowed entry holds on an idle session that writes no progress",
+        walk_holds(88, age=4000, quiet=4000, windowed=True),
+    )
+    seed(88, 4000, 4000, windowed=True)
+    check(
+        "a queued command waits on a windowed entry whose session is idle",
+        not inflight_mod.claim_slot("ai/issue-88"),
+    )
+    inflight_mod.release_inflight("ai/issue-88")
+    os.environ["DISPATCHER_TEST_CLAUDE_SESSIONS"] = default_claude_sessions
+
+
+ended_turn_rows()
+
 # ------------------------------- the dead-session walk of the windowed legs
 # (issue 831): a windowed entry or a parked windowed record past the quiet
 # bound whose session ended leaves the state with one dead report on its

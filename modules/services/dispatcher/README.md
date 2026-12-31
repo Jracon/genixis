@@ -183,7 +183,7 @@ sequenceDiagram
     T->>U: fire the run service every minute (dispatcher.nix, OnUnitActiveSec)
     U->>W: run one sweep pass (dispatcher.py, main)
     W->>W: take the sweep lock, check the pace (SweepLock, pace_ok)
-    W->>I: walk the in-flight entries, free each dead windowed session with one report, free each ended plain entry in silence (release_dead_sessions)
+    W->>I: walk the in-flight entries, free each dead windowed session with one report, free each ended or idle plain entry in silence (release_dead_sessions)
     W->>I: claim the branch, with the release rules of the entry first (claim_slot)
     I-->>W: the branch is free, or the event stays queued
     W->>G: fetch origin in the clone, verify each named trunk (refresh_clone, verify_trunks)
@@ -210,7 +210,7 @@ stateDiagram-v2
     [*] --> FA: the spawn fails, the event moves to failed/ (spool.py, process_event), and one comment names the failure (spawning.py, report_failure)
     IF --> FW: the leg works its brief and ends with the acts of the forge write (spawning.py, worker_prompt)
     FW --> RL: the wake label of the leg frees the entries of its class and stops the session (wake.py, consume_wake, inflight.py, release_entity)
-    IF --> RL: a dead session, a stall, the dead-session walk, or the TTL (inflight.py, claim_slot, release_dead_sessions), or the release verb of the owner (fallback.py, release_branch)
+    IF --> RL: a dead session, an ended turn, a stall, the dead-session walk, or the TTL (inflight.py, claim_slot, release_dead_sessions), or the release verb of the owner (fallback.py, release_branch)
     RL --> [*]: the entry of the branch is off the map (inflight.py, release_inflight)
     FA --> [*]: the event record stays in failed/ for the trace (spool.py, move_event)
 ```
@@ -859,7 +859,8 @@ rule:
    label that both the webhook and the record missed routes there once,
    inside the wake bound.
 8. A leg that sets no wake label ends through its session: the dead-session
-   walk of the sweep frees the entry when the session names an end, the leg
+   walk of the sweep frees the entry when the session names an end or ended its
+   turn, the leg
    end from session state that issue 1012 named and issue 1042 moved here.
    The reversal of the recorded wake-command rule carries the register
    record `docs/adr/agent-wake-label.md`.
@@ -987,7 +988,15 @@ a labeled entity as on any other.
    when the new code first sweeps, and that sweep must not release it. A read that
    fails, an entry with no session id, and a listing that names no state word
    release nothing, so the two-hour TTL stays the backstop, and an entry older than
-   two hours counts as a crashed leg whatever the listing says. A plain leg whose
+   two hours counts as a crashed leg whatever the listing says. A plain leg that
+   ended its turn keeps the state `working` or `blocked` in the listing and reads
+   the status `idle`. It releases once its spawn and the last write of its
+   transcript both lie past the settle bound (`DISPATCHER_IDLE_GRACE`, default 30
+   seconds), on the claim and on the walk, so it holds its branch for two sweep
+   passes at most (issue 1075). The listing names a running model call, a
+   subagent, a background shell, and a monitor `busy`, so none of them reads as
+   an ended turn. A windowed entry, an entry with no windowed mark, and an entry
+   with no readable transcript hold on `idle`. A plain leg whose
    session the listing reports `working` and whose transcript the harness wrote
    nothing to past the stall grace (`DISPATCHER_STALL_GRACE`, default 30 minutes)
    releases its entry the same way, with one comment on its entity that names the
@@ -1012,8 +1021,10 @@ a labeled entity as on any other.
    the thread and the board carry. A plain entry frees in silence through
    the same walk when its session names an end, the same release the
    claim-time read applies: the leg end from session state that issue 1012
-   named and issue 1042 moved here. The walk holds an entry on
-   every state word that names no end — `done` is the park wait of issue
+   named and issue 1042 moved here. A plain entry whose session ended its turn
+   frees through the walk inside the quiet bound too, past the settle bound
+   alone. The walk holds an entry on
+   every other state word that names no end — `done` is the park wait of issue
    #505 — and a listing that fails holds them, so the two-hour TTL stays the
    backstop. The quiet bound covers the listing lag of a fresh spawn. The
    walk reads the windowed mark for its report alone: an entry with no mark
@@ -1769,7 +1780,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
    `stopped`), and the harness docs name the listing the supported way to read
    the state of a session from a script (code.claude.com/docs, agent view, List
    sessions as JSON). The sweep releases a plain entry on `done`, `failed`, and
-   `stopped`, and a windowed entry on `failed` and `stopped` alone, because the
+   `stopped`, and on the status `idle` (decision 50),
+   and a windowed entry on `failed` and `stopped` alone, because the
    park wait of issue #505 reads `done`. An entry with no windowed mark names no
    kind and holds on `done` the same way (the review of the pull request): a
    windowed leg of the code before the mark can sit at its park wait when the
@@ -2797,3 +2809,14 @@ The phase text leaves these open. The brief of the pull request repeats them.
     of issue 1033 moved both leg roles to the claude plan, so the first
     continuation of every branch that recorded a zai session resumes as a
     copy at the rebuild that deploys this rule.
+50. The status `idle` of the listing ends a plain leg (issue 1075). The
+    listing keeps the state `working` for a session that ended its turn, so
+    the state word alone held the branch for the stall grace. The settle
+    bound `DISPATCHER_IDLE_GRACE` (default 30 seconds) reads the spawn time of
+    the entry and the mtime of the transcript. The rule names one accepted
+    limit: a plain session that only waits for a scheduled wakeup lists
+    `idle`, so the release stops it, and the wakeup does not fire.
+    The lost alternatives: a shorter stall grace, because the grace is the
+    budget of a long step that writes no transcript (issue #665); and a
+    release on the first `idle` read with no settle bound, because a session
+    can list `idle` for a moment between two turns.

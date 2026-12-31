@@ -37,6 +37,14 @@ STALL_GRACE = int(os.environ.get("DISPATCHER_STALL_GRACE", str(30 * 60)))
 # listing of the harness can lag the envelope of a spawn that just started.
 # The knob is read at import time, like every knob of this module
 DEAD_GRACE = int(os.environ.get("DISPATCHER_DEAD_GRACE", str(10 * 60)))
+# the settle bound of an ended turn (issue 1075): the seconds that the spawn
+# of a plain entry and the last transcript write of its session must both lie
+# in the past before an idle session releases the entry. A session can list
+# idle for a moment before its first turn, and between the end of a background
+# task and the turn that reads its result. The sweep timer passes each
+# minute, so a bound below one minute releases on the first or the second pass.
+# The knob is read at import time, like every knob of this module
+IDLE_GRACE = int(os.environ.get("DISPATCHER_IDLE_GRACE", "30"))
 
 
 def inflight() -> InflightState:
@@ -50,8 +58,9 @@ def claim_slot(branch: str) -> bool:
     TTL blocks the spawn while its session lives: the sweep asks the harness
     for the state of the recorded session once, and a session that the
     harness reports ended releases its entry at once, before the TTL (issue
-    #605), and a plain session that reports working with no progress past
-    the stall grace releases its entry with one comment on its entity (issue
+    #605), a plain session that ended its turn releases its entry past the
+    settle bound (issue 1075), and a plain session that reports working with
+    no progress past the stall grace releases its entry with one comment on its entity (issue
     #665). A listing that fails, names no state, or names no matching
     session changes nothing, so the TTL stays the backstop. An older entry
     is a crashed leg and is dropped.
@@ -70,7 +79,7 @@ def claim_slot(branch: str) -> bool:
         return True
     session_id = str(entry.get("session_id") or "")
     state = session_state(session_id, entry) if session_id else ""
-    if leg_is_dead(entry, state):
+    if leg_is_dead(entry, state) or leg_ended_turn(entry, branch, state):
         log.info(
             "the session of branch %s ended with no wake label, release it",
             branch,
@@ -86,10 +95,11 @@ def claim_slot(branch: str) -> bool:
 
 def leg_is_dead(entry: InflightEntry, state: str) -> bool:
     """True when the state word of the session of one in-flight entry names
-    it ended (issue #605). The caller reads the state word once for the dead
-    and the stall rules together, and passes the empty word for an entry
-    with no session id. A plain leg ends with the turn, so `done`, `failed`,
-    and `stopped` all name a leg that will post no comment. A windowed leg
+    it ended (issue #605). The caller reads the state word once for the dead,
+    the ended-turn, and the stall rules together, and passes the empty word
+    for an entry with no session id. A plain leg ends with the turn, so
+    `done`, `failed`, and `stopped` all name a leg that will post no comment.
+    The word `idle` is the rule of leg_ended_turn. A windowed leg
     holds on `done`: its park question waits for the answer of the owner,
     and a session at that wait reads `done` (issue #505). An entry with no
     windowed mark predates the mark and names no kind, so `done` holds it
@@ -108,6 +118,23 @@ def leg_is_dead(entry: InflightEntry, state: str) -> bool:
         # park wait of the first and the unknown kind of the second
         return state in ("failed", "stopped")
     return state in ("done", "failed", "stopped")
+
+
+def leg_ended_turn(entry: InflightEntry, branch: str, state: str) -> bool:
+    """True when the session of one plain in-flight entry ended its turn and
+    the settle bound passed (issue 1075). The harness keeps such a session in
+    the listing with the state `working` or `blocked`, and session_states
+    answers the word `idle` for it. A windowed entry and an entry with no
+    windowed mark hold, because a windowed leg waits for a person between two
+    turns. A transcript that the read cannot find answers no progress, so the
+    entry holds, the same rule as the stall.
+    """
+    if state != "idle" or entry.get("windowed") is not False:
+        return False
+    wrote = session_progress(branch)
+    if wrote <= 0:
+        return False
+    return time.time() - max(wrote, float(entry.get("since") or 0)) >= IDLE_GRACE
 
 
 def leg_is_stalled(entry: InflightEntry, branch: str, state: str) -> bool:
@@ -208,7 +235,10 @@ def release_dead_sessions() -> None:
     """One pass of the dead-session walk over the in-flight map (issue 831,
     generalized by issue 1042, landing 2): each entry past the quiet bound
     whose session ended leaves the map, so a held entry whose session is gone
-    holds no branch and no board wait. A windowed entry leaves with one
+    holds no branch and no board wait. A plain entry whose session ended its
+    turn leaves past the settle bound of leg_ended_turn, inside the quiet
+    bound too (issue 1075): the listing names that session, so no listing lag
+    is in play. A windowed entry leaves with one
     comment on its entity, the forge signal that the owner ruled: the park
     wait of a windowed leg reads `done`, so the walk holds it on that word
     and frees on `failed` and `stopped`. A plain entry leaves in silence
@@ -235,13 +265,15 @@ def release_dead_sessions() -> None:
             quiet = time.time() - float(entry.get("since") or 0) >= DEAD_GRACE
         except (TypeError, ValueError):
             quiet = False
-        if not quiet:
+        if not quiet and entry.get("windowed") is not False:
             continue
         words = session_states(entry)
         if words is None:
             continue
         state = words.get(session_id)
-        if state is not None and not leg_is_dead(entry, state):
+        if not leg_ended_turn(entry, branch, state or "") and (
+            not quiet or (state is not None and not leg_is_dead(entry, state))
+        ):
             continue
         if entry.get("windowed") is True:
             log.info(
@@ -418,6 +450,13 @@ def session_states(entry: InflightEntry | None = None) -> dict[str, str] | None:
     must hold the entry, the same rule as the claim-time read. The entry
     names the config directory of its leg under the tier, and the listing
     runs against that harness instance (claude_env).
+
+    The listing also names a status for a session whose process runs. A
+    session that ended its turn keeps the state `working` or `blocked` and
+    reads the status `idle`, so this read answers the word `idle` for that
+    pair (issue 1075). The harness lists a running model call, a subagent, a
+    background shell, and a monitor as `busy`, and a prompt as `waiting`
+    (read in the listing code of Claude Code 2.1.337).
     """
     try:
         result = subprocess.run(
@@ -451,7 +490,10 @@ def session_states(entry: InflightEntry | None = None) -> dict[str, str] | None:
             continue
         listed_id = str(item.get("id") or "")
         if listed_id:
-            words[listed_id] = str(item.get("state") or "")
+            word = str(item.get("state") or "")
+            if word in ("working", "blocked") and item.get("status") == "idle":
+                word = "idle"
+            words[listed_id] = word
     return words
 
 
