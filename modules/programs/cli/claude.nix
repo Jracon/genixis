@@ -345,14 +345,17 @@ in
       })
       // (lib.optionalAttrs (builtins.pathExists ./claude/claude_oauth.age) {
         # the claude.ai subscription of the owner, through the OAuth setup token of `claude setup-token`
-        # (issue 995): the three model slots name the current model of each tier, and the sandbox tier
-        # derives its proxy entry for api.anthropic.com from the base URL
+        # (issue 995): the sandbox tier derives its proxy entry for api.anthropic.com from the base URL.
+        # The owner chose Sonnet with the 1M-token context for every session under this plan (issue 1066).
+        # Without ANTHROPIC_DEFAULT_MODEL the harness picks the model from the login state of the
+        # config directory, and a leg has no saved login. The variable and the sonnet slot name the same model.
         claude = {
           baseUrl = "https://api.anthropic.com";
+          extraEnv.ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-5[1m]";
           models = {
             haiku = "claude-haiku-5-5";
             opus = "claude-opus-5-5";
-            sonnet = "claude-sonnet-5-5";
+            sonnet = "claude-sonnet-5-5[1m]";
           };
           oauthTokenFile = config.age.secrets.claude_oauth.path;
         };
