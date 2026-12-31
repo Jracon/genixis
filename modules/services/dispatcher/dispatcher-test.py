@@ -98,7 +98,14 @@ with open(os.environ["DISPATCHER_TEST_TEA_LOG"], "a") as handle:
 if argv[:2] == ["comments", "add"]:
     sys.exit(0)
 scenario = json.load(open(os.environ["DISPATCHER_TEST_TEA"]))
-if argv[0] == "pulls" and argv[1] == "list":
+if argv == ["whoami"]:
+    # the shape of tea 0.16.0: a blank line, then the padded login line. A
+    # scenario with an empty login models a read that fails
+    login = scenario.get("whoami", "claude-bot")
+    if not login:
+        sys.exit(1)
+    print("\n  # " + login + "      \n")
+elif argv[0] == "pulls" and argv[1] == "list":
     print(json.dumps(scenario["pulls_list"]))
 elif argv[0] == "pulls" and argv[1] == "review-comments":
     print(json.dumps(scenario.get("review_comments", {}).get(argv[2], [])))
@@ -1566,10 +1573,15 @@ def poll_fallback_rows() -> None:
         and spawns()[12]["argv"][2] == "ai/review-102"
         and "Review pull request 102" in spawns()[12]["argv"][-1],
     )
+    # tea whoami takes no repository flag: the login read runs in the clone
     check(
         "every tea call names the repository",
         bool(tea_calls())
-        and all("--repo" in call and "jracon/genixis" in call for call in tea_calls()),
+        and all(
+            "--repo" in call and "jracon/genixis" in call
+            for call in tea_calls()
+            if call != ["whoami"]
+        ),
     )
     clear_spool()
 
@@ -6503,6 +6515,32 @@ def plan_label_rows() -> None:
         and "plan/nosuch" in failure_body
         and "names no plan file" in failure_body,
     )
+
+    # a leg writes under the tea login that the host answers, so a login other
+    # than the agent login refuses the spawn and names it (issue 1085). A read
+    # that fails refuses too
+    for delivery, login, named in (
+        ("pl-6a", "dispatcher-bot", "answers the login dispatcher-bot"),
+        ("pl-6b", "", "answers no login"),
+    ):
+        scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+        scenario["issues"]["171"]["labels"] = []
+        scenario["whoami"] = login
+        write_scenario(scenario)
+        spawns_before = len(spawns())
+        loop_comment(171, "the host login is wrong", delivery=delivery)
+        spool_mod.sweep()
+        failure_body = posted_comments()[-1]
+        check(
+            f"a spawn under a host login that {named} is refused",
+            len(spawns()) == spawns_before
+            and (state / "failed" / f"{delivery}.json").exists()
+            and named in failure_body
+            and "a leg writes under claude-bot alone" in failure_body,
+        )
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    del scenario["whoami"]
+    write_scenario(scenario)
 
     # the plan label starts nothing on the webhook path: a set and a clear
     # of a family label yield no status edge, and the label state is

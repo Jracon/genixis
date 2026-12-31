@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 from common import (
+    AGENT_LOGIN,
     FACTORY_REPO,
     GIT,
     PROJECT_BIN,
@@ -49,6 +51,9 @@ from runtime import (
     teardown_leg_runtime,
 )
 from sessions import branch_cursor, resume_uuid
+
+# the color codes of tea output
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 WORKER_PLAN = os.environ.get("DISPATCHER_WORKER_PLAN", "zai")
 REVIEWER_PLAN = os.environ.get("DISPATCHER_REVIEWER_PLAN", "zai")
@@ -401,6 +406,54 @@ def tea_read(*args: str):
         if out.strip() == EMPTY_SET_SENTENCE:
             return []
         raise
+
+
+def agent_login_failure() -> str:
+    """The cause that refuses a spawn when the forge login of a leg is not
+    the agent login, or the empty string (issue 1085). A leg names no login:
+    it reads the live tea config of the dispatcher user
+    (modules/services/sandbox-tier.nix, legBinds), and tea picks the login.
+    The read runs tea whoami in the main clone, so tea picks for the same
+    remote as in the worktree of the leg. A read that fails follows the
+    retry schedule of the spawn, and it refuses the spawn after the last
+    attempt, because an unread login proves nothing.
+    """
+    attempts = len(RETRY_DELAYS) + 1
+    login, error = "", ""
+    for attempt in range(attempts):
+        try:
+            result = subprocess.run(
+                [TEA, "whoami"],
+                cwd=main_clone(),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError) as err:
+            error = str(err)
+        else:
+            # the login stands behind a hash sign, on the first such line
+            lines = [ANSI.sub("", line).strip() for line in result.stdout.splitlines()]
+            found = [line[1:].strip() for line in lines if line.startswith("#")]
+            if result.returncode == 0 and found:
+                login = found[0]
+                break
+            error = " ".join((result.stderr or result.stdout or "").split())[:200]
+        log.warning("tea whoami of the agent login check failed: %s", error)
+        if attempt + 1 < attempts:
+            time.sleep(RETRY_DELAYS[attempt])
+    if login == AGENT_LOGIN:
+        return ""
+    answer = (
+        f"tea whoami answers the login {login}"
+        if login
+        else f"tea whoami answers no login ({error})"
+    )
+    return (
+        f"No spawn happened: {answer}, and a leg writes under {AGENT_LOGIN} alone. "
+        f"jracon: make {AGENT_LOGIN} the default tea login of this host, then "
+        "start the leg again."
+    )
 
 
 def plans_dir() -> Path:
@@ -1982,6 +2035,9 @@ def spawn_leg(
     template instances — and None answers a spawn of the code before the
     tier, so the caller records only what exists.
     """
+    login_failure = agent_login_failure()
+    if login_failure:
+        return 1, None, None, login_failure, "", 0
     payload = entity_payload(kind, entity, issue)
     plan, plan_failure = spawn_plan(kind, payload)
     if plan_failure:

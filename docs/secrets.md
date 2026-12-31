@@ -42,6 +42,8 @@ The repository role is the collaborator permission of a login on one repository,
 
 The dispatcher starts no leg on a comment or a label delivery whose author is `dispatcher-bot`, and a wake label counts only from the agent login (modules/services/dispatcher/README.md, section The wake rule and its bound).
 
+A leg names no tea login. It writes under the login that tea picks from the tea config of the host. Keep `claude-bot` as the default tea login. The dispatcher refuses a spawn under another login (modules/services/dispatcher/README.md, section Dispatcher rules).
+
 ## SSH Layer Rules
 
 1. `programs.ssh` runs with no default config, and it includes the decrypted `~/.ssh/genixis_config`.
