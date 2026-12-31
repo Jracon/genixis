@@ -53,7 +53,7 @@ TEA_ENTITIES = {
 # verb_first needs to know which flag takes a value: a value is never a verb, and the word after a
 # switch can be one. A flag that these sets do not hold asks, so a flag of a new tea release fails
 # closed until a set names it.
-GLOBAL_SWITCHES = {"--debug", "--vvv"}
+GLOBAL_SWITCHES = {"--debug", "--help", "--vvv", "-h"}
 TARGET_FLAGS = {
     "--login",
     "--output",

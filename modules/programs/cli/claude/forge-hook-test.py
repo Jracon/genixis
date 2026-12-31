@@ -214,6 +214,7 @@ CASES = [
     ("tea issues --state open --keyword damage", "allow", "feat/x"),
     ("tea issues --state=open --comments 35", "allow", "feat/x"),
     ("tea --debug issues list", "allow", "feat/x"),
+    ("tea issues -h", "allow", "feat/x"),
     ("tea --debug issues close 35", "ask", "feat/x"),
     ("tea issues --comments close 35", "ask", "feat/x"),
     ("tea pulls --comments lgtm 5", None, "feat/x"),
