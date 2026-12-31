@@ -30,13 +30,15 @@ Plan tokens are user secrets, and the inventory above lists the encrypted token 
 
 The forge holds one login for each role, so the author of a write names the actor. The tokens of the forge logins sit outside this repository, except where the Secret column names a file. The scopes of the agent login rest on docs/runbook.md, section Onboard a Machine to the Forge. The scopes of the other rows rest on the issues that name them, and the forge holds the proof.
 
-| Login | Role | Token scope | Secret |
-| --- | --- | --- | --- |
-| `jracon` | The owner. Reviews and merges pull requests, and holds every human-only label. | The owner account. No token of this login serves automation. | None in this repository. |
-| `genixis-bot` | The input update of the CI workflow (docs/ci.md, section Input Update). Pushes `flake.lock` to `main`. | Write on this repository, and read on the user. | The Actions secret `GENIXIS_BOT_TOKEN` of the forge. |
-| `claude-bot` | The agent login. The legs write comments, labels, and pushes of their own branches under it. | User read, repository write, and issue write. | The tea login state of each machine, and the push key `~/.ssh/claude-bot`. |
-| The reviewer login of issue 1012 | The reviewer leg writes its verdict under it. | Open: issue 1012 sets the scope. | Open: issue 1012 sets the secret. |
-| `dispatcher-bot` | The dispatcher. Writes its comments and labels under it (issue 1051). | Issue write, and user read. No push scope. | The tea login `dispatcher-bot` in the tea config of `dev` on `services`. The units name it through `DISPATCHER_TEA_LOGIN` (modules/services/dispatcher/dispatcher.nix). |
+The repository role is the collaborator permission of a login on one repository, and it is separate from the token scope. A write needs both. The Repository role column names the role that each login must hold, not a role that a check read. The owner grants each role on the forge, and no check of this repository reads it. A repository that a dispatcher instance serves is one entry of lib/dispatcher-instances.nix.
+
+| Login | Role | Repository role | Token scope | Secret |
+| --- | --- | --- | --- | --- |
+| `jracon` | The owner. Reviews and merges pull requests, and holds every human-only label. | Owner. | The owner account. No token of this login serves automation. | None in this repository. |
+| `genixis-bot` | The input update of the CI workflow (docs/ci.md, section Input Update). Pushes `flake.lock` to `main`. | Write on `jracon/genixis`. | Write on this repository, and read on the user. | The Actions secret `GENIXIS_BOT_TOKEN` of the forge. |
+| `claude-bot` | The agent login. The legs write comments, labels, and pushes of their own branches under it. | Write on each repository that a dispatcher instance serves. | User read, repository write, and issue write. | The tea login state of each machine, and the push key `~/.ssh/claude-bot`. |
+| The reviewer login of issue 1012 | The reviewer leg writes its verdict under it. | Open: issue 1012 sets the role. | Open: issue 1012 sets the scope. | Open: issue 1012 sets the secret. |
+| `dispatcher-bot` | The dispatcher. Writes its comments and labels under it (issue 1051). | Write on each repository that a dispatcher instance serves. The read role posts a comment, but the forge answers 403 to each label removal (issue 1081). | Issue write, and user read. No push scope. | The tea login `dispatcher-bot` in the tea config of `dev` on `services`. The units name it through `DISPATCHER_TEA_LOGIN` (modules/services/dispatcher/dispatcher.nix). |
 
 The dispatcher starts no leg on a comment or a label delivery whose author is `dispatcher-bot`, and a wake label counts only from the agent login (modules/services/dispatcher/README.md, section The wake rule and its bound).
 
