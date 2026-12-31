@@ -46,6 +46,7 @@ from pathlib import Path
 
 REPO = "jracon/genixis"
 AGENT = "claude-bot"
+DISPATCHER = "dispatcher-bot"
 
 root = Path(tempfile.mkdtemp(prefix="dispatcher-test-"))
 state = root / "state"
@@ -3877,6 +3878,72 @@ def chained_starts_rows() -> None:
         == ("worker", None, None, None, None, [event_rules.READY_LABEL]),
     )
 
+    # the author rule of the dispatcher login (issue 1051): a delivery whose
+    # author is the dispatcher login starts no leg, on the label path and on
+    # the comment path, while the same delivery of a person starts one
+    scenario["issues"]["151"] = {"index": 151, "body": ready_body(), "comments": []}
+    scenario["issues"]["152"] = {"index": 152, "body": ready_body(), "comments": []}
+    write_scenario(scenario)
+    event_rules.handle_payload(
+        "issues",
+        label_event(151, [event_rules.READY_LABEL], sender=DISPATCHER),
+        "dsp-1",
+    )
+    event_rules.handle_payload(
+        "issues", label_event(152, [event_rules.READY_LABEL]), "dsp-2"
+    )
+    check(
+        "a ready label whose author is the dispatcher login starts no leg",
+        queued_event("dsp-1") == {} and queued_event("dsp-2").get("kind") == "worker",
+    )
+    asked = [{"name": event_rules.INPUT_LABEL}]
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(151, "a record", sender=DISPATCHER, labels=asked),
+        "dsp-3",
+    )
+    event_rules.handle_payload(
+        "issue_comment",
+        comment_event(152, "an answer", labels=asked),
+        "dsp-4",
+    )
+    check(
+        "a comment whose author is the dispatcher login starts no leg",
+        queued_event("dsp-3") == {} and queued_event("dsp-4") != {},
+    )
+    check(
+        "the wake comment slice drops a comment of the dispatcher login",
+        [
+            comment["id"]
+            for comment in spawning.wake_comments(
+                {
+                    "comments": [
+                        {"id": 1, "author": DISPATCHER, "body": "the record"},
+                        {"id": 2, "author": AGENT, "body": "the record"},
+                        {"id": 3, "author": "jracon", "body": "the message"},
+                    ]
+                },
+                0,
+            )
+        ]
+        == [3],
+    )
+    setattr(common, "TEA_WRITE_LOGIN", DISPATCHER)
+    try:
+        write_calls = delivery_calls(
+            lambda: (
+                event_rules.post_comment(151, "a record"),
+                event_rules.label_write(151, "--add-labels", "status/needs-review"),
+            )
+        )
+    finally:
+        setattr(common, "TEA_WRITE_LOGIN", "")
+    check(
+        "the comment and label writes of the dispatcher carry its tea login",
+        len(write_calls) == 2
+        and all(call[-2:] == ["--login", DISPATCHER] for call in write_calls),
+    )
+
     # the same clear from the poll fallback: the detail read carries the
     # label state, the diff sees the ask status gone with no new edge, and
     # the transition fires with the same two events as the webhook path. The
@@ -6487,7 +6554,7 @@ def stall_release_rows() -> None:
                 == "sid-ai/issue-71",
                 ["stop", "sid-71"] in claude_calls()[claude_before:],
                 len(posted_comments()) == comments_before + 1,
-                stall_body.startswith("dispatcher: the leg session "),
+                stall_body.startswith("The leg session "),
                 "sid-71" in stall_body,
                 "stall grace" in stall_body,
                 "stall-2" in stall_body,
@@ -6495,9 +6562,10 @@ def stall_release_rows() -> None:
         ),
     )
 
-    # the stall report rides the login of the agent: the self-trigger rule of
-    # both paths must skip it, because the replacement leg of the entity holds
-    # the slot after the same pass, and a release would stop its session
+    # the stall report rides the login of the dispatcher: the self-trigger
+    # rule of both paths must skip it, because the replacement leg of the
+    # entity holds the slot after the same pass, and a release would stop its
+    # session
     inflight_mod.take_slot("ai/issue-71", "s-71", "sid-71", 71)
     claude_before = len(claude_calls())
     event_rules.handle_payload(
@@ -6675,7 +6743,7 @@ def dead_windowed_rows() -> None:
                 len(spawns()) == spawns_before + 1,
                 processed("dead-1") is not None,
                 len(posted_comments()) == comments_before + 1,
-                dead_body.startswith("dispatcher: the windowed leg session "),
+                dead_body.startswith("The windowed leg session "),
                 "sid-97" in dead_body,
                 "ai/issue-97" in dead_body,
                 "no state word" in dead_body,
@@ -6762,12 +6830,11 @@ def dead_windowed_rows() -> None:
     # landing 2): a plain leg that posts no wake label frees through the walk
     # in silence when its session names an end, the same release the
     # claim-time read applies, and no comment of the loop names the end
-    record_body = (
-        "dispatcher: the windowed leg session sid-103 of branch ai/issue-103 ended."
-    )
+    record_body = "The windowed leg session sid-103 of branch ai/issue-103 ended."
 
-    # the dead report rides the login of the agent: a comment of the agent
-    # login frees nothing, so no skip rule of its own serves the report
+    # the dead report rides the login of the dispatcher: this case feeds it
+    # as a comment of the agent login, which frees nothing, so no skip rule
+    # of its own serves the report
     inflight_mod.take_slot("ai/issue-104", "s-104", "sid-104", 104)
     claude_before = len(claude_calls())
     event_rules.handle_payload(
@@ -6864,7 +6931,7 @@ def stop_failure_rows() -> None:
                 "ai/issue-89" not in inflight_mod.inflight(),
                 ["stop", "sid-89"] in claude_calls()[claude_before:],
                 len(posted_comments()) == comments_before + 1,
-                mark_body.startswith("dispatcher: the stop of a leg session "),
+                mark_body.startswith("The stop of the leg session "),
                 "sid-89" in mark_body,
                 "ai/issue-89" in mark_body,
                 "entity 89" in mark_body,
@@ -6899,8 +6966,9 @@ def stop_failure_rows() -> None:
         ),
     )
 
-    # the report of the dispatcher rides the login of the agent: a comment of
-    # the agent login frees nothing, so no skip rule of its own serves it
+    # the report of the dispatcher rides its own login: this case feeds it as
+    # a comment of the agent login, which frees nothing, so no skip rule of
+    # its own serves it
     inflight_mod.take_slot("ai/issue-89", "s-89c", "sid-89c", 89)
     claude_before = len(claude_calls())
     event_rules.handle_payload(
@@ -6991,7 +7059,7 @@ def research_stop_failure_rows() -> None:
                 "ai/research-191" not in inflight_mod.inflight(),
                 ["stop", "sid-191"] in claude_calls()[claude_before:],
                 len(posted_comments()) == comments_before + 1,
-                mark_body.startswith("dispatcher: the stop of a leg session "),
+                mark_body.startswith("The stop of the leg session "),
                 "sid-191" in mark_body,
                 "ai/research-191" in mark_body,
                 "entity 191" in mark_body,

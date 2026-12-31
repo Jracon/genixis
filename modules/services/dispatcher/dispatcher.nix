@@ -129,6 +129,12 @@ let
     "DISPATCHER_FORGE_HOST=forgejo.local.jracon.xyz"
     "DISPATCHER_FORGE_SSH_HOST=services"
     "DISPATCHER_FORGE_SSH_PORT=222"
+    # the forge login of the dispatcher (issue 1051): its comment and label
+    # writes run through the tea login of this name, whose token the owner
+    # adds to the tea config of dev (docs/secrets.md, Forge Logins). The
+    # login name sets the author rule: a delivery of this author starts no leg
+    "DISPATCHER_LOGIN=dispatcher-bot"
+    "DISPATCHER_TEA_LOGIN=dispatcher-bot"
   ];
 
   # the env entries of one instance. Every entry sets its state directory,

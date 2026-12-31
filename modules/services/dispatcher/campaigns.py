@@ -330,9 +330,9 @@ def park_blocked(number: int, parked: list) -> None:
     cause. No label write sits beside the comment: the ask status names a
     wait for a human answer, and no answer of a person closes a blocker,
     because the merge of the blocker closes it, so the board carries no wait
-    that an answer could not end. The comment rides the login of the agent,
-    and a comment of the agent login frees nothing (issue 1042, landing 2),
-    so the park needs no skip rule of its own.
+    that an answer could not end. The comment rides the login of the
+    dispatcher, and a comment of that login starts and frees nothing (issue
+    1051), so the park needs no skip rule of its own.
     """
     lines = []
     for ref, blockers in parked:
@@ -656,9 +656,9 @@ def report_mutation(number: int, ref: str, findings: list) -> None:
     The cure of every finding sits in the audit log itself, because the
     window is the span since the newest commit of a person: the re-plan of
     the owner, or a commit that records a ruling, resets the bound and the
-    classes at once. The comment rides the login of the agent, and a comment
-    of the agent login frees nothing (issue 1042, landing 2), so the report
-    needs no skip rule of its own.
+    classes at once. The comment rides the login of the dispatcher, and a
+    comment of that login starts and frees nothing (issue 1051), so the
+    report needs no skip rule of its own.
     """
     branch = campaign_branch(ref)
     body = (

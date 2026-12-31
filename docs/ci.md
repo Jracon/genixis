@@ -385,6 +385,18 @@ One script holds the subject walk (.forgejo/scripts/check-commit-subjects.sh). T
 
 The gate and the update workflow name each user and the Darwin configuration in their evaluation steps. The update workflow names each host that it builds in its build step. When you add a user or a Darwin configuration, add it to both evaluation steps. When you add a host, add it to the build step of the update workflow.
 
+## Protection Rule of main
+
+The protection rule of `main` is forge state, so the repository holds no copy of it. This section records the rule that the owner sets (issue 1051). The agent login holds no admin right, so the owner sets each item by hand.
+
+1. Required approvals: 1. The approvals whitelist names `jracon` only.
+2. The merge whitelist names `jracon`.
+3. The push whitelist names `genixis-bot`, for the input update (section Input Update, item 4).
+4. Dismiss stale approvals, and block on rejected reviews.
+5. No protected file pattern matches `flake.lock`.
+
+A direct push of a whitelisted login passes before any approval check in Forgejo v17 (`routers/private/hook_pre_receive.go`, branch `v17.0/forgejo` on codeberg.org). The input update keeps its landing for that reason. docs/secrets.md, section Forge Logins, lists each login that the rule names.
+
 ## Templates
 
 1. Issue template asks for the summary, the problem, the goal, the scope, the test steps, the size, the alternatives, the acceptance criteria, and the relations (.forgejo/ISSUE_TEMPLATE/issue.md).

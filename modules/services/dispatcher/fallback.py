@@ -15,8 +15,8 @@ import subprocess
 import time
 
 from common import (
-    AGENT_LOGIN,
     REPO,
+    SERVICE_LOGINS,
     STATE_DIR,
     TEA,
     as_int,
@@ -110,7 +110,7 @@ def poll_issue_comments(
         comment_id = as_int(comment.get("id")) or 0
         if comment_id <= seen:
             continue
-        if str(comment.get("author", "")).lower() == AGENT_LOGIN:
+        if str(comment.get("author", "")).lower() in SERVICE_LOGINS:
             continue
         held = NEEDS_OWNER_LABEL in label_names(issue.get("labels"))
         wake_reset(number, held)
@@ -221,8 +221,8 @@ def poll_pull_comments(
         comment_id = as_int(comment.get("id")) or 0
         if comment_id <= seen_prc:
             continue
-        if str(comment.get("author", "")).lower() == AGENT_LOGIN:
-            # a comment of the agent login frees nothing and starts
+        if str(comment.get("author", "")).lower() in SERVICE_LOGINS:
+            # a comment of the agent or dispatcher login frees nothing and starts
             # nothing (issue 1042, landing 2), so its body needs no read
             continue
         # the continuation decides on the label state before the

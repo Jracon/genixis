@@ -31,30 +31,12 @@ INFLIGHT_TTL = int(os.environ.get("DISPATCHER_INFLIGHT_TTL", str(2 * 3600)))
 # the grace bounds the block of a hung call below the ttl. The knob is read
 # at import time, like every knob of this module
 STALL_GRACE = int(os.environ.get("DISPATCHER_STALL_GRACE", str(30 * 60)))
-# the first words of the stall report (issue #665): the comment that the
-# release of a stalled leg posts on its entity. The report rides the login
-# of the agent, and a comment of the agent login frees nothing (issue 1042,
-# landing 2), so the report needs no skip rule of its own
-STALL_MARK = "dispatcher: the leg session "
 # the quiet bound of the dead-session walk (issue 831): the seconds that an
 # entry must sit past its spawn before the walk of the sweep may read its
 # session and release it. The bound covers the race of a fresh death: the
 # listing of the harness can lag the envelope of a spawn that just started.
 # The knob is read at import time, like every knob of this module
 DEAD_GRACE = int(os.environ.get("DISPATCHER_DEAD_GRACE", str(10 * 60)))
-# the first words of the dead report (issue 831): the comment that the
-# dead-session walk of the sweep posts on the entity of a windowed leg whose
-# session ended with no wake label. The owner ruled the forge signal, so the
-# board and the thread name a death that no label of the leg carries. The
-# report rides the login of the agent, and a comment of the agent login
-# frees nothing (issue 1042, landing 2), so the report needs no skip rule of
-# its own
-DEAD_MARK = "dispatcher: the windowed leg session "
-# the first words of a stop-failure report (issue #696): the comment that the
-# release of a leg session posts on its entity when the stop of the session
-# fails, so a person reading the entity sees the exposure of a session that
-# stays live
-STOPFAIL_MARK = "dispatcher: the stop of a leg session "
 
 
 def inflight() -> InflightState:
@@ -178,8 +160,7 @@ def report_stalled_leg(branch: str, entry: InflightEntry) -> None:
     )
     dropped = [str(one) for one in entry.get("superseded_deliveries") or [] if str(one)]
     body = (
-        STALL_MARK
-        + f"{entry.get('session_id')} of branch {branch} {stalled}, past the stall "
+        f"The leg session {entry.get('session_id')} of branch {branch} {stalled}, past the stall "
         f"grace of {STALL_GRACE // 60} minutes. The dispatcher released the "
         "in-flight entry and stopped the session, and the queued command runs on "
         "this pass of the sweep. The transcript of the session is the progress "
@@ -212,7 +193,7 @@ def report_dead_windowed(
     session_id = str(entry.get("session_id") or "")
     word = state or "no state word, and the listing names no session of the entry"
     body = (
-        DEAD_MARK + f"{session_id} of branch {branch} ended with no wake label: the "
+        f"The windowed leg session {session_id} of branch {branch} ended with no wake label: the "
         f"listing of the harness answers {word}. {act} The park rule of a "
         "windowed leg waits on a live session, so the branch serves the next "
         "event and the board names no dead wait. Restart the thread with the "
@@ -565,8 +546,7 @@ def report_stop_fail(
     if entity is None:
         return
     body = (
-        STOPFAIL_MARK
-        + f"{session_id} of branch {branch} failed: {reason}. The dispatcher "
+        f"The stop of the leg session {session_id} of branch {branch} failed: {reason}. The dispatcher "
         f"released the in-flight entry of entity {entity} and could not stop the "
         "session, so it can still finish its turn and comment here. A comment "
         "of the agent login frees nothing (issue 1042, landing 2): the comment "

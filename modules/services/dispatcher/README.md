@@ -54,7 +54,7 @@ rule that each term serves.
 | windowed | the leg kind whose prompts a person answers in the view |
 | serving trunk | the base branch of a leg, named by the clone config |
 | envelope | the JSON answer of a spawn, with its exit code |
-| self-trigger | the rule that a comment of the agent login starts no leg |
+| self-trigger | the rule that a comment of the agent login or of the dispatcher login (issue 1051) starts no leg |
 | pace | the spacing floor of one spawn attempt per sweep pass |
 | state directory | the home of every JSON record the dispatcher reads |
 
@@ -221,7 +221,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | --- | --- | --- |
 | `ping` | Always. | Ignored. |
 | any | `repository.full_name` of the payload, or of its `run` object, is not `jracon/genixis`. | Ignored. |
-| `issue_comment` | The sender is the agent login `claude-bot`. | Ignored. A comment of the agent login is the record voice of the loop: it starts nothing, frees nothing, and stops nothing (issue 1042, landing 2). The declared end of a leg is its wake label, and a leg that sets no label ends through its session, which the dead-session walk of the sweep reads. This is the self-trigger rule. |
+| `issue_comment` | The sender is the agent login `claude-bot`, or the dispatcher login `dispatcher-bot` (issue 1051). | Ignored. A comment of the agent login is the record voice of the loop: it starts nothing, frees nothing, and stops nothing (issue 1042, landing 2). The declared end of a leg is its wake label, and a leg that sets no label ends through its session, which the dead-session walk of the sweep reads. This is the self-trigger rule. |
 | `issue_comment` | The issue is closed, and the sender is a person. | Ignored. No leg starts, because a closed pull request names no live branch and the loop does not continue merged work there, and the words of a comment name no start (issue 1042, landing 2). |
 | any | A label action of the issues shape on an open issue, the label state of the payload holds a start status that the recorded state held not, and the sender is a person. The rule keys on the payload shape, not the event header (machine decision 34), and the diff of the label state of the payload against the recorded state yields the new status edge (see The status labels and the refinement role). The branch of the issue holds no open pull request. The readiness gate passes, and a watched start runs no gate (issue #851). | The leg that the edge names: the rough status starts the refinement leg on any issue content, and the ready status starts the gated path, whose gate parks an issue whose brief answers no class. A start beside the watched mode label runs windowed. The room issue of a campaign routes to the planner leg instead (issue 1006, stage 3, see The planner leg and the mutation bound): the mutation gate runs before that event is queued, and an issue that a campaign names as a node keeps the worker path. The campaign gate runs behind the readiness gate (issue 1006, see The campaign gate and the merge edge): a node of the campaign store that holds open blockers parks with one comment that names its blockers, and no leg starts. The watched start queues the windowed worker whatever the Readiness lines hold, and its prompt asks the unanswered classes in the session. The person-set change is the human act that resets the wake bounds and the breed bound of every pair that names the issue, the same reset that a human comment carries (stage 2). |
 | any | The same, and the branch of the issue holds an open pull request. | Nudge leg on that pull request. The worker prompt would tell the leg to open a second pull request, and the forge refuses that. A room issue of a campaign keeps the planner route of the row above, which runs before this branch-state rule, so its open pull request starts the planner leg and no nudge (issue 1006, stage 3). |
@@ -230,6 +230,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | `issue_comment` | A pull request whose head branch starts with `ai/`, that holds the `needs-owner` label, and a plain comment of a person. | Nudge leg on the head branch, with a cause that names the stop. The same comment resets the wake bound and removes the label. |
 | `issue_comment` | A plain comment of a person on any other entity. | Ignored. Plain prose starts nothing (issue #525, issue 1042); the status edges, the answer of the ask status, and the `needs-owner` label carry every start. |
 | any | A label action of the issues shape on an open issue or pull request, and the label state of the payload holds a label of the wake family (issue 1042, landing 2). The consume runs before the entity shape rules, because a pull request carries the wake of a verdict and of a handoff. | The sender is the agent login: the consume of the wake label (see The wake rule and its bound) frees the entries of the class that the label names, routes the wake, records the delivery, and removes the label. The sender is a person: one comment names the removal, and no leg starts, because no start of a person rides the wake label. |
+| any | A label action whose sender is the dispatcher login `dispatcher-bot` (issue 1051). | Ignored, with the label state recorded for the diff. The dispatcher writes no wake label, so no consume runs for this author. |
 | any | The same label shape, and the sender is the agent login, with no wake label in the state. | Ignored, with one ruled exception (issue 631, stage 2): the diff shows the ask status gone and no new edge, the clear that the refinement continuation writes when its report names the brief final, and the ruled chain starts inside the breed bound (see The chained starts and their bound). The label state is recorded for the diff either way. |
 | any | A label action of the issues shape on a closed issue that yields a new start edge of a person: the closed-entity drop keeps its feedback (issue 1002, the label shape of issue 1042). | One dispatcher comment names the closed state and the label, and no leg starts. The diff records the state, and the prune of the poll removes it. |
 | any | A label action whose issue object carries a pull request, with no wake label in the state (issue 1042, landing 2), any other action or shape, or a diff that yields no new status edge, a plan label change for example (see The plan labels). | Ignored. The start labels of a person sit on the issue of the branch, because the branch of a pull request derives from no pull request number. |
@@ -2465,11 +2466,10 @@ The phase text leaves these open. The brief of the pull request repeats them.
     supersede feedback belongs to the block and not to every command; a
     comment on every superseded `/loop` was the alternative, and it lost as
     noise in the normal case, where the pending event runs when the leg
-    ends. The self-trigger rule skips the report by its first words
-    (`dispatcher: the leg session `): the report rides the login of the
-    agent, and the same pass spawns the replacement leg of the entity,
-    whose entry a release by the report would stop together with its
-    session. The record of a superseded delivery names the pending delivery
+    ends. The self-trigger rule skips the report by its author, the
+    dispatcher login (issue 1051): the report carries no prefix, and the
+    same pass spawns the replacement leg of the entity, whose entry a
+    release by the report would stop together with its session. The record of a superseded delivery names the pending delivery
     in its `superseded_by` field, and the journal names both deliveries, so
     the trace shows outside the state directory whatever path the owner
     reads.

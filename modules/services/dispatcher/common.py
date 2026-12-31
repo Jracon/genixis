@@ -25,6 +25,13 @@ T = TypeVar("T")
 state_lock = threading.Lock()
 
 AGENT_LOGIN = os.environ.get("DISPATCHER_AGENT_LOGIN", "claude-bot")
+# the forge login of the dispatcher itself (issue 1051): the login under which
+# its comment and label writes land, so the author of a write tells a service
+# write from a leg write. A delivery whose author is this login starts nothing
+DISPATCHER_LOGIN = os.environ.get("DISPATCHER_LOGIN", "dispatcher-bot")
+# the logins whose comments are the record voice of the loop: no message
+# reaches a leg from them, and no start rides them
+SERVICE_LOGINS = frozenset({AGENT_LOGIN, DISPATCHER_LOGIN})
 REPO = os.environ.get("DISPATCHER_REPO", "jracon/genixis")
 # the marker of the instance that serves this repository (issue 773): one
 # instance serves one repository (machine decision 25), and this repository
@@ -40,6 +47,17 @@ FACTORY_REPO = REPO == "jracon/genixis"
 PROJECT_DIR = os.environ.get("DISPATCHER_PROJECT", "genixis")
 
 TEA = os.environ.get("DISPATCHER_TEA", "tea")
+# the tea login that carries the dispatcher writes (issue 1051): the name of a
+# tea login whose token belongs to DISPATCHER_LOGIN. The empty word keeps the
+# default login of tea, which the stub harness of the tests relies on
+TEA_WRITE_LOGIN = os.environ.get("DISPATCHER_TEA_LOGIN", "")
+
+
+def write_login_args() -> list[str]:
+    """The tea flags that select the dispatcher login for one write."""
+    return ["--login", TEA_WRITE_LOGIN] if TEA_WRITE_LOGIN else []
+
+
 PROJECT_BIN = os.environ.get("DISPATCHER_PROJECT_BIN", "project")
 GIT = os.environ.get("DISPATCHER_GIT", "git")
 CLAUDE = os.environ.get("DISPATCHER_CLAUDE", "claude")

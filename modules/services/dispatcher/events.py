@@ -19,7 +19,9 @@ import time
 
 from common import (
     AGENT_LOGIN,
+    DISPATCHER_LOGIN,
     REPO,
+    SERVICE_LOGINS,
     TEA,
     as_int,
     label_names,
@@ -29,6 +31,7 @@ from common import (
     state_lock,
     state_path,
     store_json,
+    write_login_args,
 )
 from records import (
     BreedgateState,
@@ -318,7 +321,7 @@ def handle_comment_delivery(payload: dict, sender: str, delivery: str) -> None:
     """
     issue = payload.get("issue") or {}
     number = as_int(issue.get("number"))
-    if sender == AGENT_LOGIN:
+    if sender in SERVICE_LOGINS:
         return
     if number is None:
         return
@@ -356,6 +359,13 @@ def handle_label_delivery(
     if number is None:
         return
     labels_now = label_names(issue_payload.get("labels"))
+    if sender == DISPATCHER_LOGIN:
+        # a label write of the dispatcher login (issue 1051) starts nothing:
+        # the state record of the poll path covers the diff, and the wake
+        # check of the agent login does not accept this author. The
+        # dispatcher writes no wake label, only the removal of one
+        label_diff(number, labels_now, trusted=True)
+        return
     wakes = [name for name in labels_now if wake_family(name)]
     if wakes:
         # the wake label family (issue 1042, landing 2): a trigger, not a
@@ -734,7 +744,16 @@ def post_comment(entity: int, body: str) -> None:
     log.info("comment on entity %s: %s", entity, body[:200])
     try:
         subprocess.run(
-            [TEA, "comments", "add", str(entity), body, "--repo", REPO],
+            [
+                TEA,
+                "comments",
+                "add",
+                str(entity),
+                body,
+                "--repo",
+                REPO,
+                *write_login_args(),
+            ],
             capture_output=True,
             text=True,
             timeout=60,
@@ -755,7 +774,17 @@ def label_write(entity: int, flag: str, label: str) -> bool:
     """
     try:
         result = subprocess.run(
-            [TEA, "issues", "edit", str(entity), flag, label, "--repo", REPO],
+            [
+                TEA,
+                "issues",
+                "edit",
+                str(entity),
+                flag,
+                label,
+                "--repo",
+                REPO,
+                *write_login_args(),
+            ],
             capture_output=True,
             text=True,
             timeout=60,
@@ -794,6 +823,7 @@ def label_create(label: str) -> bool:
                 LABEL_COLOR,
                 "--repo",
                 REPO,
+                *write_login_args(),
             ],
             capture_output=True,
             text=True,
