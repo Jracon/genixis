@@ -968,6 +968,12 @@ that answer. The comment queues the leg through the branch-state rule of a
 ready edge, resets the wake bound, and removes the label. Comments work on
 a labeled entity as on any other.
 
+## A refused write
+
+A comment that `tea` fails to post logs one error line with the entity, the exit
+status, and the stderr of `tea`. The journal line `comment on entity` follows a
+successful post only.
+
 ## Dispatcher rules
 
 1. Each delivery ID is a file name. A delivery that arrives twice is processed once.

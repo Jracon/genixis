@@ -95,9 +95,13 @@ import json, os, sys
 argv = sys.argv[1:]
 with open(os.environ["DISPATCHER_TEST_TEA_LOG"], "a") as handle:
     handle.write(json.dumps(argv) + "\n")
-if argv[:2] == ["comments", "add"]:
-    sys.exit(0)
 scenario = json.load(open(os.environ["DISPATCHER_TEST_TEA"]))
+if argv[:2] == ["comments", "add"]:
+    # the fail knob holds the stderr of a refused comment (issue 1087)
+    if scenario.get("comments_add_fail"):
+        sys.stderr.write(scenario["comments_add_fail"])
+        sys.exit(1)
+    sys.exit(0)
 if argv == ["whoami"]:
     # the shape of tea 0.16.0: a blank line, then the padded login line. A
     # scenario with an empty login models a read that fails
@@ -9473,6 +9477,63 @@ def planner_route_rows() -> None:
 
 
 planner_route_rows()
+
+
+class RecordCatcher(logging.Handler):
+    """Collect the level and the message of each log record, for one row."""
+
+    def __init__(self) -> None:
+        """Start with no collected line."""
+        super().__init__()
+        self.lines: list[tuple[str, str]] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Append the level and the formatted message of one record."""
+        self.lines.append((record.levelname, record.getMessage()))
+
+
+def logged(action) -> list[tuple[str, str]]:
+    """The level and message pairs that one action logs."""
+    catcher = RecordCatcher()
+    common.log.addHandler(catcher)
+    try:
+        action()
+    finally:
+        common.log.removeHandler(catcher)
+    return catcher.lines
+
+
+def write_failure_rows() -> None:
+    """The rows of issue 1087: a refused write leaves a trace in the journal."""
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["comments_add_fail"] = "Error: access token does not exist\nsecond line\n"
+    write_scenario(scenario)
+    refused = logged(lambda: event_rules.post_comment(1087, "a refused record"))
+    check(
+        "a refused comment logs one error with the entity, exit status, and stderr",
+        [line for line in refused if line[0] == "ERROR"]
+        == [
+            (
+                "ERROR",
+                "could not comment on entity 1087: tea answered 1: "
+                "Error: access token does not exist second line",
+            )
+        ],
+    )
+    check(
+        "a refused comment leaves no info line that claims the post",
+        not any(level == "INFO" for level, _ in refused),
+    )
+    del scenario["comments_add_fail"]
+    write_scenario(scenario)
+    check(
+        "a posted comment logs its info line",
+        ("INFO", "comment on entity 1087: a posted record")
+        in logged(lambda: event_rules.post_comment(1087, "a posted record")),
+    )
+
+
+write_failure_rows()
 
 os.environ["DISPATCHER_TEST_SYSTEMD_RUN_LOG"] = str(scope_log)
 

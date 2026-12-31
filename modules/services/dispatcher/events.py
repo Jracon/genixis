@@ -763,12 +763,13 @@ def readiness_report(body: str) -> tuple[list[str], list[str]]:
 
 def post_comment(entity: int, body: str) -> None:
     """One comment on an entity, through the only write path of the
-    dispatcher that talks to a thread. A failure logs and returns: the loop
-    keeps running, and the next event carries the state again.
+    dispatcher that talks to a thread. A failure logs one error and returns:
+    the loop keeps running, and the next event carries the state again. The
+    info line follows the success of tea, so the journal claims no comment
+    that the forge refused (issue 1087).
     """
-    log.info("comment on entity %s: %s", entity, body[:200])
     try:
-        subprocess.run(
+        result = subprocess.run(
             [
                 TEA,
                 "comments",
@@ -785,6 +786,16 @@ def post_comment(entity: int, body: str) -> None:
         )
     except (OSError, subprocess.SubprocessError) as err:
         log.error("could not comment on entity %s: %s", entity, err)
+        return
+    if result.returncode != 0:
+        log.error(
+            "could not comment on entity %s: tea answered %s: %s",
+            entity,
+            result.returncode,
+            " ".join((result.stderr or "").split())[:500],
+        )
+        return
+    log.info("comment on entity %s: %s", entity, body[:200])
 
 
 def label_write(entity: int, flag: str, label: str) -> bool:
