@@ -361,9 +361,10 @@ def handle_label_delivery(
     labels_now = label_names(issue_payload.get("labels"))
     if sender == DISPATCHER_LOGIN:
         # a label write of the dispatcher login (issue 1051) starts nothing:
-        # the state record of the poll path covers the diff, and the wake
-        # check of the agent login does not accept this author. The
-        # dispatcher writes no wake label, only the removal of one
+        # the state record of an issue covers the diff of the poll path, a
+        # pull request gets no record, and the wake check of the agent login
+        # does not accept this author. The dispatcher writes no wake label,
+        # only the removal of one
         if issue_payload.get("pull_request") is None:
             label_diff(number, labels_now, trusted=True)
         return
