@@ -15,6 +15,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
 
 from common import (
@@ -761,6 +762,38 @@ def readiness_report(body: str) -> tuple[list[str], list[str]]:
     return missing, anonymous
 
 
+# set after the report of a failed write login, so one sweep pass logs the
+# error once. The sweep clears it at its start and at its end (issue 1087)
+login_reported = threading.Event()
+
+
+def check_write_login() -> None:
+    """Log one error that names the write login when an authenticated read
+    under it fails (issue 1087). The receiver runs the check at its start, and
+    each refused write runs it, so a dead token shows as its own cause beside
+    the write that it broke. With no write login, the check does nothing.
+    """
+    args = write_login_args()
+    if not args or login_reported.is_set():
+        return
+    try:
+        result = subprocess.run(
+            [TEA, "labels", "list", "--repo", REPO, *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        cause = str(err)
+    else:
+        if result.returncode == 0:
+            return
+        stderr = " ".join((result.stderr or "").split())[:500]
+        cause = f"tea answered {result.returncode}: {stderr}"
+    login_reported.set()
+    log.error("the write login %s failed its authenticated read: %s", args[-1], cause)
+
+
 def post_comment(entity: int, body: str) -> None:
     """One comment on an entity, through the only write path of the
     dispatcher that talks to a thread. A failure logs one error and returns:
@@ -794,6 +827,7 @@ def post_comment(entity: int, body: str) -> None:
             result.returncode,
             " ".join((result.stderr or "").split())[:500],
         )
+        check_write_login()
         return
     log.info("comment on entity %s: %s", entity, body[:200])
 
@@ -835,6 +869,7 @@ def label_write(entity: int, flag: str, label: str) -> bool:
             result.returncode,
             (result.stderr or "").strip()[:200],
         )
+        check_write_login()
         return False
     return True
 
@@ -875,6 +910,7 @@ def label_create(label: str) -> bool:
             result.returncode,
             (result.stderr or "").strip()[:200],
         )
+        check_write_login()
         return False
     return True
 

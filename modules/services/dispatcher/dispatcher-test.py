@@ -96,6 +96,14 @@ argv = sys.argv[1:]
 with open(os.environ["DISPATCHER_TEST_TEA_LOG"], "a") as handle:
     handle.write(json.dumps(argv) + "\n")
 scenario = json.load(open(os.environ["DISPATCHER_TEST_TEA"]))
+dead = scenario.get("dead_login")
+if dead and "--login" in argv and argv[argv.index("--login") + 1] == dead:
+    # a write login whose token the forge rejects (issue 1087)
+    sys.stderr.write("Error: access token does not exist\n")
+    sys.exit(1)
+if argv[:2] == ["labels", "list"]:
+    print("[]")
+    sys.exit(0)
 if argv[:2] == ["comments", "add"]:
     # the fail knob holds the stderr of a refused comment (issue 1087)
     if scenario.get("comments_add_fail"):
@@ -9534,6 +9542,75 @@ def write_failure_rows() -> None:
 
 
 write_failure_rows()
+
+
+def write_login_rows() -> None:
+    """The rows of issue 1087: a dead write login shows as one error."""
+    login_error = (
+        "ERROR",
+        "the write login dispatcher-bot failed its authenticated read: "
+        "tea answered 1: Error: access token does not exist",
+    )
+
+    def start_receiver() -> None:
+        # serve() with a server that returns at once, so the start of the
+        # receiver runs and the call comes back
+        class StoppedServer:
+            def __init__(self, *_args) -> None:
+                pass
+
+            def serve_forever(self) -> None:
+                for thread in threading.enumerate():
+                    if thread.name == "write-login-check":
+                        thread.join()
+
+        real = receiver.ThreadingHTTPServer
+        setattr(receiver, "ThreadingHTTPServer", StoppedServer)
+        try:
+            receiver.serve()
+        finally:
+            setattr(receiver, "ThreadingHTTPServer", real)
+
+    def writes() -> None:
+        event_rules.post_comment(1087, "a lost record")
+        event_rules.label_write(1087, "--add-labels", "status/needs-review")
+
+    def walk_that_writes() -> None:
+        writes()
+
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["dead_login"] = DISPATCHER
+    write_scenario(scenario)
+    clear_spool()
+    real_walk = spool_mod.release_dead_sessions
+    setattr(common, "TEA_WRITE_LOGIN", DISPATCHER)
+    try:
+        event_rules.login_reported.clear()
+        started = logged(start_receiver)
+        check(
+            "the start of the receiver reports a dead write login",
+            [line for line in started if line[0] == "ERROR"] == [login_error],
+        )
+        setattr(spool_mod, "release_dead_sessions", walk_that_writes)
+        passes = [logged(spool_mod.sweep), logged(spool_mod.sweep)]
+        check(
+            "each sweep pass that writes reports a dead write login once",
+            [lines.count(login_error) for lines in passes] == [1, 1],
+        )
+        del scenario["dead_login"]
+        write_scenario(scenario)
+        healthy = logged(start_receiver) + logged(spool_mod.sweep)
+        check(
+            "a live write login logs no error",
+            not any(level == "ERROR" for level, _ in healthy),
+        )
+    finally:
+        setattr(spool_mod, "release_dead_sessions", real_walk)
+        setattr(common, "TEA_WRITE_LOGIN", "")
+        event_rules.login_reported.clear()
+
+
+write_login_rows()
 
 os.environ["DISPATCHER_TEST_SYSTEMD_RUN_LOG"] = str(scope_log)
 
