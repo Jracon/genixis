@@ -170,7 +170,8 @@ bodies.
 ## The form of forge content
 
 Forge content is each body and each comment that a person or a leg posts on the forge. Write it for the owner
-first. The agents that need the full detail read the collapsed blocks of item 4.
+first. The agents that need the full detail read the collapsed blocks of item 4. The `reader-first-docs` skill states
+the principle behind this form.
 
 1. Start each body and each comment with a summary of one or two sentences. Name the action of the owner after
    the summary. When the owner needs no action, write the word none.

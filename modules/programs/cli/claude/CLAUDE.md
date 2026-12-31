@@ -88,6 +88,7 @@ prompt.
   skill.
 - Prose that restates a fact, in a documentation file, a code comment, an `AGENTS.md`, or an issue body, follows
   the `drift-free-prose` skill.
+- Documentation that a person reads follows the `reader-first-docs` skill: name the reader, and put the summary first.
 - A finding can have a structural cause: a cause that outlives the task and will recur. Open a tracker issue for
   this finding on the forge of the project. Do this before any other disposition. Do not ask the user first.
 - A task can show that a change is necessary in the global instructions, a global skill, or the global allowlist.
