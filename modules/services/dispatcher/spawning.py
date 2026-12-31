@@ -1932,11 +1932,12 @@ def spawn_leg(
     report their own error codes — and otherwise names the phase that
     failed and its error line, so the comment of a pre-envelope failure
     carries them (issue 621). The plan is the plan the spawn resolved: the
-    caller records it on the session of the branch, so a later leg of the
-    branch reads the plan mark of its resume. The served id is the highest
-    comment id the prompt carried (issue 1042, landing 3): the payload max
-    for a fresh brief, the last message of the wake slice for a resumed
-    one, and 0 for a spawn that served no comment. The caller writes it as
+    caller records it on the session of the branch as the plan the session
+    runs under, and no code compares it (issue 1042, landing 4). The
+    served id is the highest comment id the prompt carried (issue 1042,
+    landing 3): the payload max for a fresh brief, the last message of the
+    wake slice for a resumed one, and 0 for a spawn that served no
+    comment. The caller writes it as
     the cursor of the branch only when the spawn answered, so a failed
     spawn leaves the cursor and the next wake serves the same comments.
     The cause opens the prompt of a nudge leg: it says what started the
@@ -1963,9 +1964,13 @@ def spawn_leg(
     nothing too: the switch rides the launch state that a resume keeps, and
     no carrier of a new spawn reaches it, so that leg starts fresh
     (issue 823, machine decision 29 of the README). A record whose plan
-    differs from the plan of the new spawn resumes nothing too (issue 996):
-    the plan rode the launch state of its recording the same way, so that
-    leg starts fresh with the full brief, and its record names its plan.
+    differs from the plan of the new spawn resumes it as a copy (issue
+    1042, landing 4). The spawn passes --resume with the recorded uuid
+    and the new plan. The harness starts a copy that keeps the whole
+    conversation under the new setting. The envelope of the copy records
+    its own uuid on the branch, so the record names the id of the copy
+    and its new plan. The copy loses the prompt cache, the cost of the
+    carry.
     The refinement leg is never windowed (machine decision 34), and neither
     is a research leg nor its review, because a chained start names no
     permission mode. The research spawn
@@ -1983,7 +1988,7 @@ def spawn_leg(
         return 1, None, None, plan_failure, "", 0
     resume = ""
     if kind in ("worker", "nudge", "refinement") and not windowed:
-        resume = resume_uuid(branch, plan)
+        resume = resume_uuid(branch)
     # the served id of the spawn (issue 1042, landing 3): a fresh brief
     # carries the whole thread of the payload, a resumed one carries the
     # wake slice alone, so the cursor of the branch records what the prompt

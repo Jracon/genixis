@@ -6242,24 +6242,31 @@ def plan_label_rows() -> None:
     inflight_mod.release_entity(171)
     setattr(spawning, "WORKER_PLAN", "zai")
 
-    # the resume guard of the plan mark: a record that names another plan
-    # resumes nothing, the fresh leg carries the full brief, and its record
-    # names the plan of the label
+    # the copy resume of a changed plan (issue 1042, landing 4): a record
+    # that names another plan resumes anyway, the spawn passes the recorded
+    # uuid with the plan of the label, and the envelope of the copy records
+    # its own uuid, so the record of the branch names the id of the copy
+    # and its new plan
     transcript_dir = home / ".claude" / "projects" / "-nowhere"
     transcript_dir.mkdir(parents=True, exist_ok=True)
+    (transcript_dir / "uuid-old-session.jsonl").write_text("{}\n", encoding="utf-8")
     (transcript_dir / "uuid-ai-issue-170.jsonl").write_text("{}\n", encoding="utf-8")
     sessions.record_session(
-        "ai/issue-170", "uuid-ai-issue-170", "/nowhere", False, "zai"
+        "ai/issue-170", "uuid-old-session", "/nowhere", False, plan="zai"
     )
     loop_comment(170, "the plan switched under the label", delivery="pl-3")
     spool_mod.sweep()
     switched = spawns()[-1]
     check(
-        "a leg whose recorded session ran under another plan resumes nothing",
+        "a leg whose recorded session ran under another plan resumes it as a copy",
         switched["argv"][2] == "ai/issue-170"
-        and "--resume" not in switched["argv"]
-        and "resumes the recorded session" not in switched["argv"][-1]
-        and "first entity read of this leg" in switched["argv"][-1]
+        and switched["argv"][switched["argv"].index("--plan") + 1] == "claude"
+        and switched["argv"][switched["argv"].index("--resume") + 1]
+        == "uuid-old-session"
+        and "continues the recorded session" in switched["argv"][-1]
+        and "first entity read of this leg" not in switched["argv"][-1]
+        and sessions.branch_sessions().get("ai/issue-170", {}).get("uuid")
+        == "uuid-ai-issue-170"
         and sessions.branch_sessions().get("ai/issue-170", {}).get("plan") == "claude",
     )
     inflight_mod.release_entity(170)
@@ -6461,7 +6468,9 @@ def stall_release_rows() -> None:
         ),
     )
 
-    sessions.record_session("ai/issue-71", "uuid-ai-issue-71", "/nowhere", False, "zai")
+    sessions.record_session(
+        "ai/issue-71", "uuid-ai-issue-71", "/nowhere", False, plan="zai"
+    )
     stall_transcript(71, 2000)
     spawns_before = len(spawns())
     comments_before = len(posted_comments())
@@ -6547,7 +6556,9 @@ def stall_release_rows() -> None:
     inflight_mod.release_inflight("ai/issue-72")
 
     inflight_mod.take_slot("ai/issue-73", "s-73", "sid-73", 73)
-    sessions.record_session("ai/issue-73", "uuid-ai-issue-73", "/nowhere", False, "zai")
+    sessions.record_session(
+        "ai/issue-73", "uuid-ai-issue-73", "/nowhere", False, plan="zai"
+    )
     check(
         "a plain entry whose transcript the read cannot find holds",
         holds_stall(

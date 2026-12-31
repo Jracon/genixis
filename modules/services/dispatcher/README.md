@@ -575,7 +575,7 @@ and the nudge legs of that issue. The pull request rules its reviewer leg
 alone. The nudge
 leg keeps the plan of its issue and never the label of its pull request: the
 nudge resumes the recorded session of the branch (machine decision 29), so a
-plan change rides the fresh start that the resume guard rules.
+plan change rides the copy resume of the branch (issue 1042, landing 4).
 
 The resolution (spawning.py, `spawn_plan`): a label of the family names the
 plan, the part of the label behind the prefix, and the file check mirrors the
@@ -590,14 +590,15 @@ spawn burns the quota of a plan that no session could start by hand. The knob
 of the family is `DISPATCHER_PLAN_LABEL_PREFIX`, and the units set no entry
 for it: the code default is the deployment value.
 
-The session record of the branch names the plan of the recorded transcript
-(`sessions.json`), and the resume read answers nothing when the plan of the new
-spawn differs from the recorded plan (spawning.py, `resume_uuid`), the
-isolation-switch shape of issue 823: one field on the record, one clause on
-the resume. The first leg under a new plan starts fresh with the full brief,
-and the forge thread of the entity carries the handoff, the same carrier the
-loop uses when a transcript is gone. A record that predates the field names no
-plan, so every branch starts fresh once at the deploy of the mark. No
+The session record of the branch names the plan that its recorded transcript
+runs under (`sessions.json`). A plan change no longer blocks the resume
+(issue 1042, landing 4): the spawn passes the recorded uuid with the new plan,
+the harness starts a copy of the session that keeps the whole conversation
+under the new setting, and the envelope of the copy records its own uuid, so
+the record of the branch names the id of the copy and its new plan
+(spawning.py, `resume_uuid`). The copy loses the prompt cache, the cost of the
+carry. A record that predates the field names no plan and resumes the same
+way. No
 transcript read rides this routing
 (docs/adr/window-session-words-ride-the-forge.md).
 
@@ -1076,10 +1077,10 @@ a labeled entity as on any other.
    state of its recording, and no carrier of a new spawn reaches that state
    (issue 823), so that leg starts fresh with the full brief, and the record
    of the fresh spawn marks the switch for the legs that follow. A record
-   whose plan differs from the plan of the new spawn resumes nothing the same
-   way (issue 996): the plan rode the launch state of its recording, so that
-   leg starts fresh with the full brief, and the record of the fresh spawn
-   names its plan. A worker
+   whose plan differs from the plan of the new spawn resumes it as a copy
+   (issue 1042, landing 4): the spawn passes the recorded uuid with the new
+   plan, the harness starts the copy that keeps the conversation, and the
+   record of the branch names the id of the copy. A worker
    event adds `--verified-trunk <serving trunk>`: the
    selected trunk of the leg names it (machine decision 30), and a project
    that names no trunk names the default branch that `origin/HEAD` holds in
@@ -2608,7 +2609,8 @@ The phase text leaves these open. The brief of the pull request repeats them.
     label diff that yields no status edge stays ignored. The nudge leg keeps
     the plan of its issue, not the label of its pull request, because the
     nudge resumes the recorded session of the branch (machine decision 29)
-    and the plan mark of the record bounds the fresh start. The label read
+    and a plan change rides the copy resume of the branch (decision 49).
+    The label read
     rides the entity payload fetch, so the plan resolution adds no tea call
     and a failed payload fetch serves the plan knob of the role, the
     fail-open rule of the receiver. The plan knobs of the roles keep their
@@ -2767,3 +2769,23 @@ The phase text leaves these open. The brief of the pull request repeats them.
     wake outlives it. The review comments of a pull request join no
     cursor and no wake prompt: they are the surface of the reviewer
     alone.
+49. The resume of a changed plan is a copy (issue 1042, landing 4). The
+    plan of a new spawn guards the resume no more: the spawn passes
+    --resume with the recorded uuid and the new plan, the harness starts a
+    copy of the session that keeps the whole conversation under the new
+    setting, and the envelope of the copy records its own uuid on the
+    branch, so the record names the id of the copy and the plan it runs
+    under. The copy loses the prompt cache, the accepted cost of keeping
+    the thread. The lost alternatives: the fresh start under a new plan,
+    because it threw the transcript away and left the handoff to the forge
+    thread, the guard of issue 996 before this landing; the plan pinned to
+    the branch, because a plan is state of the entity and the label family
+    of the issue rules it; and the copy made by the dispatcher itself,
+    because the harness owns the session and the dispatcher owns no
+    transcript. The probe of 2026-12-28 on claude 2.1.337 carried the
+    shape: a background resume that passes new flags starts a copy under a
+    new session id, keeps the whole conversation, and runs under the new
+    model, permission mode, and settings bytes. The deploy note: the units
+    of issue 1033 moved both leg roles to the claude plan, so the first
+    continuation of every branch that recorded a zai session resumes as a
+    copy at the rebuild that deploys this rule.

@@ -81,8 +81,9 @@ def record_session(
     windowed spawn starts none. A record without the mark resumes nothing,
     so no resume writes the mark over a session that lacks it. The record
     names the plan of the session too (issue 996), the label plan or the
-    environment knob that the spawn resolved, and the resume read compares
-    it with the plan of the new spawn.
+    environment knob that the spawn resolved. No code compares the plan
+    any more (issue 1042, landing 4): the field names what the recorded
+    session runs under, a fact a person reads in the state file.
     """
     with state_lock:
         state = branch_sessions()
@@ -165,7 +166,7 @@ def session_progress(branch: str) -> float:
         return 0.0
 
 
-def resume_uuid(branch: str, plan: str) -> str:
+def resume_uuid(branch: str) -> str:
     """The UUID that a worker, nudge, or refinement leg of this branch
     resumes, or "". A record exists only after a spawn of the branch
     returned its envelope
@@ -177,12 +178,17 @@ def resume_uuid(branch: str, plan: str) -> str:
     isolation switch resumes nothing too (issue 823). A resumed session
     keeps the launch state of its recording, the switch included. No
     carrier of a new spawn reaches that state. The leg then starts fresh,
-    and its record carries the mark. A record whose plan differs from the
-    plan of the new spawn resumes nothing too (issue 996), the same shape:
-    the plan rode the launch state of its recording, and no carrier of a
-    new spawn reaches that state. A record that names no plan predates the
-    field, so the code cannot prove the plan of its session, and the leg
-    starts fresh once at the deploy of the mark.
+    and its record carries the mark.
+
+    The plan of the new spawn guards nothing (issue 1042, landing 4). A
+    record whose plan differs resumes anyway. The spawn passes the
+    recorded uuid with the new flags, and the harness starts a copy of
+    the session. The copy keeps the whole conversation under the new
+    setting. The envelope of the copy names its own uuid, and the record
+    of the branch takes it (spool.py, spawned_event_record). The record
+    then names the id of the copy and the plan it runs under. The copy
+    loses the prompt cache, the cost of the carry. A record that names no
+    plan predates the field and resumes the same way.
     """
     entry = branch_sessions().get(branch)
     if not isinstance(entry, dict):
@@ -191,7 +197,6 @@ def resume_uuid(branch: str, plan: str) -> str:
     if (
         entry.get("windowed")
         or not entry.get("isolation_switch")
-        or entry.get("plan") != plan
         or not transcript_exists(
             str(entry.get("worktree") or ""), uuid, str(entry.get("config_dir") or "")
         )
