@@ -125,7 +125,7 @@ reads the state of another instance.
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
 | `breedgate.json` | The bound of the agent-chained starts (issue 631, stage 2): per entity, how many ruled transitions fired, and whether the dispatcher already told the owner. |
-| `wake-labels.json` | The wake labels of the last recorded state of each entity (issue 1082). Each label delivery of an open entity writes it. A label delivery of a closed entity and the poll only drop the names that left the entity. The person-set wake rule reads it to find an added label. |
+| `wake-labels.json` | The wake labels of the last recorded state of each entity (issue 1082). A label delivery of an open entity writes it, unless the sender is the dispatcher login. A delivery of the dispatcher login, a label delivery of a closed entity, and the poll only drop the names that left the entity. The person-set wake rule reads it to find an added label. |
 | `wake-consumed.json` | The consume records of the wake labels (issue 1042, landing 2): per entity, the label that the dispatcher handled and whose removal from the entity failed. The poll reads the record for its repair: a wake label beside a record of the same name is a consume that did not finish, so the poll removes the label and routes nothing. A removal that lands drops the record, and so does a label delivery or a poll pass that shows the entity without the label, so no stale record eats a later wake. |
 | `pace.json` | The pace of the spawns: the time of the last spawn attempt. One sweep pass starts one leg at most, and a pass inside the spacing of the last start starts none. |
 | `sweep.lock` | The lock that keeps one sweep at a time. |
@@ -875,9 +875,10 @@ after the change, so the receiver compares it with `wake-labels.json` (wake.py,
 `note_wake_labels`). The dispatcher removes the added label, then posts one
 comment (wake.py, `person_wake`). The comment states the removal only when the
 removal landed. Otherwise it states the failure, and a person removes the label
-by hand. A label that stays gets no second comment. A closed entity records no
-added label, so the first label delivery of a person after a reopen answers a
-wake label that arrived while the entity was closed.
+by hand. A label that stays gets no second comment. A closed entity and a
+delivery of the dispatcher login record no added label. Thus the first label
+delivery of a person after a reopen answers a wake label that arrived while the
+entity was closed, also when a delivery of the dispatcher login came first.
 
 Two limits follow from the record. A wake label that no delivery recorded
 counts as added on the next label delivery of its entity, so it gets one

@@ -362,10 +362,11 @@ def handle_label_delivery(
     labels_now = label_names(issue_payload.get("labels"))
     # the record of the wake labels (issue 1082) reads every delivery, so a
     # removal of any author frees the name for the next add. A closed entity
-    # answers no wake label, so it records no added name, and the first
-    # delivery after a reopen still finds that name added
+    # and a delivery of the dispatcher login answer no wake label, so they
+    # record no added name, and the next delivery that answers still finds
+    # that name added
     added_wakes: list[str] = []
-    if issue_payload.get("state") == "open":
+    if sender != DISPATCHER_LOGIN and issue_payload.get("state") == "open":
         added_wakes = note_wake_labels(number, labels_now)
     else:
         forget_wake_labels(number, labels_now)

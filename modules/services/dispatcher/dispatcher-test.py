@@ -5449,6 +5449,13 @@ def person_wake_rows() -> None:
         len(comments_of(1186)) == 1,
     )
 
+    feed(1188, [wake], "pw-16", sender=common.DISPATCHER_LOGIN)
+    feed(1188, [wake, "other"], "pw-17")
+    check(
+        "a wake label first seen by a dispatcher delivery still gets its answer",
+        len(comments_of(1188)) == 1,
+    )
+
     # the hand removal that the failure comment asks for: the consume record
     # leaves with the label, so a later wake of the name is no repair
     scenario["labels_remove_fail"] = True
