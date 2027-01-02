@@ -888,6 +888,10 @@ of the same name before that gets no removal and no comment. The label then
 stays on the entity, no later delivery of a person removes it, and a poll pass
 routes it as a wake.
 
+A delivery or a poll read that is older than a wake label drops the records of
+that label. The next delivery of a person then posts a second comment. After a
+failed removal, a poll pass can also route the label as a wake (issue 1104).
+
 ## The chained starts and their bound
 
 The ruled list of issue 631, stage 2, extends the self-trigger rule: the
