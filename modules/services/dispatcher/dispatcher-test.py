@@ -5442,6 +5442,15 @@ def person_wake_rows() -> None:
     write_scenario(scenario)
     clear_spool()
 
+    event_rules.handle_payload(
+        "issues", label_event(1186, [wake], state_name="closed"), "pw-12"
+    )
+    feed(1186, [wake, "other"], "pw-13")
+    check(
+        "a wake label of a closed entity gets its answer after the reopen",
+        len(comments_of(1186)) == 1,
+    )
+
 
 person_wake_rows()
 

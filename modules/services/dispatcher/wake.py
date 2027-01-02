@@ -69,7 +69,7 @@ def note_wake_labels(entity: int, labels: list[str]) -> list[str]:
     the labels that the record did not hold (issue 1082). The delivery carries
     the state after the change and not the label that changed, so the diff
     against wake-labels.json is the one read that names an added label. Every
-    delivery updates the record, whatever its sender is.
+    delivery of an open entity calls this, whatever its sender is.
     """
     wakes = [name for name in labels if wake_family(name)]
     with state_lock:
@@ -86,9 +86,10 @@ def note_wake_labels(entity: int, labels: list[str]) -> list[str]:
 
 def forget_wake_labels(entity: int, labels: list[str]) -> None:
     """Drop each recorded wake label that left its entity (issue 1082). The
-    poll calls this, and it covers a removal whose delivery never arrived.
-    The function adds no label: the delivery of an added label can still be on
-    its way, and that delivery must find the label unrecorded.
+    poll calls this, and it covers a removal whose delivery never arrived. A
+    delivery of a closed entity calls it too. The function adds no label. In
+    the poll, the delivery of an added label can still be on its way, and that
+    delivery must find the label unrecorded.
     """
     with state_lock:
         state: WakeLabelsState = load_json(state_path("wake-labels.json"), {})

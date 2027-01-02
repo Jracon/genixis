@@ -361,8 +361,14 @@ def handle_label_delivery(
         return
     labels_now = label_names(issue_payload.get("labels"))
     # the record of the wake labels (issue 1082) reads every delivery, so a
-    # removal of any author frees the name for the next add
-    added_wakes = note_wake_labels(number, labels_now)
+    # removal of any author frees the name for the next add. A closed entity
+    # answers no wake label, so it records no added name, and the first
+    # delivery after a reopen still finds that name added
+    added_wakes: list[str] = []
+    if issue_payload.get("state") == "open":
+        added_wakes = note_wake_labels(number, labels_now)
+    else:
+        forget_wake_labels(number, labels_now)
     if sender == DISPATCHER_LOGIN:
         # a label write of the dispatcher login (issue 1051) starts nothing:
         # the state record of an issue covers the diff of the poll path, a
@@ -1444,6 +1450,7 @@ from inflight import (  # noqa: E402
 from spawning import tea_read  # noqa: E402
 from wake import (  # noqa: E402
     consume_wake,
+    forget_wake_labels,
     note_wake_labels,
     person_wake,
     wake_family,
