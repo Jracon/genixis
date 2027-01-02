@@ -5427,9 +5427,7 @@ def person_wake_rows() -> None:
     scenario["issues_list"] = []
     scenario["pulls_list"] = [{"index": 1185, "head": {"ref": "ai/issue-1185"}}]
     write_scenario(scenario)
-    event_rules.handle_payload(
-        "pull_request", pull_label_event(1185, [wake]), "pw-10"
-    )
+    event_rules.handle_payload("pull_request", pull_label_event(1185, [wake]), "pw-10")
     fallback.poll()
     event_rules.handle_payload(
         "pull_request", pull_label_event(1185, [wake, "other"]), "pw-11"
