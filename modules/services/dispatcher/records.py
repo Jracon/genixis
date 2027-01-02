@@ -95,7 +95,7 @@ class BreedgateEntry(TypedDict, total=False):
 
 class WakeconsumedRecord(TypedDict, total=False):
     """One entity of wake-consumed.json: the wake label that the dispatcher
-    routed and whose removal from the entity failed. The record serves the
+    handled and whose removal from the entity failed. The record serves the
     repair of the poll (issue 1042, landing 2): a wake label that sits on an
     entity beside a consume record of the same name is a label whose consume
     did not finish, so the poll removes it and routes nothing. A removal
@@ -216,6 +216,8 @@ RedgateState = dict[str, RedgateEntry]
 WakegateState = dict[str, WakegateEntry]
 BreedgateState = dict[str, BreedgateEntry]
 WakeconsumedState = dict[str, WakeconsumedRecord]
+# wake-labels.json: per entity, the wake labels of its last recorded state
+WakeLabelsState = dict[str, list[str]]
 LinkState = dict[str, int | None]
 MergeState = dict[str, MergeRecord]
 CursorsState = dict[str, int]

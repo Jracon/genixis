@@ -18,7 +18,7 @@ import os
 import time
 
 from common import as_int, load_json, log, state_lock, state_path, store_json
-from records import WakeconsumedState, WakegateState
+from records import WakeconsumedState, WakegateState, WakeLabelsState
 
 # the wake label family (issue 1042, landing 2): the fixed name names a wake
 # whose target derives from the entity that carries it — a reviewer verdict
@@ -62,6 +62,45 @@ def wake_family(label: str) -> bool:
     or a name with an issue number behind a slash.
     """
     return label == WAKE_LABEL or label.startswith(WAKE_LABEL + "/")
+
+
+def note_wake_labels(entity: int, labels: list[str]) -> list[str]:
+    """Record the wake labels that one delivery shows on an entity, and return
+    the labels that the record did not hold (issue 1082). The delivery carries
+    the state after the change and not the label that changed, so the diff
+    against wake-labels.json is the one read that names an added label. Every
+    delivery updates the record, whatever its sender is.
+    """
+    wakes = [name for name in labels if wake_family(name)]
+    with state_lock:
+        state: WakeLabelsState = load_json(state_path("wake-labels.json"), {})
+        previous = state.get(str(entity)) or []
+        if wakes != previous:
+            if wakes:
+                state[str(entity)] = wakes
+            else:
+                state.pop(str(entity))
+            store_json(state_path("wake-labels.json"), state)
+    return [name for name in wakes if name not in previous]
+
+
+def forget_wake_labels(entity: int, labels: list[str]) -> None:
+    """Drop each recorded wake label that left its entity (issue 1082). The
+    poll calls this, and it covers a removal whose delivery never arrived.
+    The function adds no label: the delivery of an added label can still be on
+    its way, and that delivery must find the label unrecorded.
+    """
+    with state_lock:
+        state: WakeLabelsState = load_json(state_path("wake-labels.json"), {})
+        previous = state.get(str(entity)) or []
+        kept = [name for name in previous if name in labels]
+        if kept == previous:
+            return
+        if kept:
+            state[str(entity)] = kept
+        else:
+            state.pop(str(entity))
+        store_json(state_path("wake-labels.json"), state)
 
 
 def wake_target(label: str):
@@ -122,9 +161,10 @@ def consume_wake(entity: int, label: str, delivery: str) -> None:
     finish_consume(entity, label)
 
 
-def finish_consume(entity: int, label: str) -> None:
+def finish_consume(entity: int, label: str) -> bool:
     """Record the consume of one wake label, remove the label from its
-    entity, and keep the record only while the removal failed (issue 1042,
+    entity, keep the record only while the removal failed, and return True
+    when the removal landed (issue 1042,
     landing 2). The record between the two writes is the repair state of the
     poll: a crash of the receiver between the route and the removal leaves
     the label on the entity, the next poll reads the record beside it, and
@@ -136,13 +176,15 @@ def finish_consume(entity: int, label: str) -> None:
         state = consumed()
         state[str(entity)] = {"label": label, "since": int(time.time())}
         store_json(state_path("wake-consumed.json"), state)
-    if label_write(entity, "--remove-labels", label):
-        with state_lock:
-            state = consumed()
-            record = state.get(str(entity))
-            if isinstance(record, dict) and record.get("label") == label:
-                state.pop(str(entity), None)
-                store_json(state_path("wake-consumed.json"), state)
+    if not label_write(entity, "--remove-labels", label):
+        return False
+    with state_lock:
+        state = consumed()
+        record = state.get(str(entity))
+        if isinstance(record, dict) and record.get("label") == label:
+            state.pop(str(entity), None)
+            store_json(state_path("wake-consumed.json"), state)
+    return True
 
 
 def poll_wake(number: int, labels: list[str]) -> None:
@@ -155,8 +197,10 @@ def poll_wake(number: int, labels: list[str]) -> None:
     reads no author of a label change, the standing deviation of its label
     path: a person-set wake label that both the webhook and the record
     missed routes here once, inside the wake bound, and the webhook removes
-    every person-set wake label that it sees.
+    every person-set wake label that it sees. The pass also drops each
+    recorded wake label that left the entity.
     """
+    forget_wake_labels(number, labels)
     for label in [name for name in labels if wake_family(name)]:
         record = consumed().get(str(number))
         if isinstance(record, dict) and record.get("label") == label:
@@ -174,19 +218,29 @@ def person_wake(entity: int, label: str) -> None:
     """Remove one wake label that a person set (issue 1042, landing 2). The
     wake label is the end act of a leg of the loop, and no start of a person
     rides it: the person surface holds the start labels and the prose of a
-    stopped thread. One comment names the removal, so the person who set the
-    label learns why no leg started, the feedback shape of issue 1002.
+    stopped thread. One comment names the result of the removal, so the person
+    who set the label learns why no leg started, the feedback shape of issue
+    1002. The removal runs first, because the comment states its result (issue
+    1082). A failed removal keeps its consume record, so the poll repairs the
+    removal and routes nothing.
     """
+    if finish_consume(entity, label):
+        outcome = "The label was removed."
+    else:
+        outcome = (
+            "The removal of the label failed, so the label stays on the "
+            "entity. Remove it by hand: while it stays, a label change of "
+            "this entity starts no leg."
+        )
     body = (
         f"dispatcher: a person set the wake label {label} on entity {entity}. "
         "The wake label is the end act of a leg, no start of a person rides "
-        "it, and no leg started. The label was removed. The start labels of "
+        f"it, and no leg started. {outcome} The start labels of "
         "a person sit on the issue of the work, and a plain comment "
         "continues a thread that the needs-owner mark stopped."
     )
     log.error("person-set wake label on entity %s: %s", entity, body)
     post_comment(entity, body)
-    label_write(entity, "--remove-labels", label)
 
 
 def research_review_start(entity: int, freed: list, delivery: str) -> None:

@@ -163,6 +163,9 @@ elif argv[:2] == ["issues", "edit"]:
     added = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "--add-labels"]
     if any(name in scenario.get("labels_edit_fail", []) for name in added):
         sys.exit(1)
+    # the removal fail knob (issue 1082): the 403 of a removal
+    if "--remove-labels" in argv and scenario.get("labels_remove_fail"):
+        sys.exit(1)
     known = scenario.get("label_set")
     if isinstance(known, list) and any(name not in known for name in added):
         sys.exit(1)
@@ -5345,6 +5348,82 @@ def wake_rows() -> None:
 
 
 wake_rows()
+
+
+def person_wake_rows() -> None:
+    """The rows of issue 1082: one answer per added wake label of a person."""
+    wake = wake_mod.WAKE_LABEL
+
+    def feed(number, names, delivery, sender="jracon"):
+        event_rules.handle_payload(
+            "issues", label_event(number, names, sender=sender), delivery
+        )
+
+    def comments_of(number):
+        return [
+            body
+            for body in park_comments()
+            if f"set the wake label {wake} on entity {number}." in body
+        ]
+
+    # the shape of #1080: the agent login set the label and it stayed
+    clear_spool()
+    feed(1182, [wake, "other"], "pw-1", sender=AGENT)
+    feed(1182, [wake], "pw-2")
+    check(
+        "a person delivery that adds no wake label posts no person-set comment",
+        comments_of(1182) == [],
+    )
+
+    feed(1183, [wake], "pw-3")
+    check(
+        "a person delivery that adds a wake label posts one comment with the removal",
+        len(comments_of(1183)) == 1
+        and "The label was removed." in comments_of(1183)[0],
+    )
+    feed(1183, [], "pw-4", sender=common.DISPATCHER_LOGIN)
+    feed(1183, [wake], "pw-5")
+    check(
+        "a wake label that left the entity and came back gets a new comment",
+        len(comments_of(1183)) == 2,
+    )
+
+    scenario = json.loads(scenario_file.read_text(encoding="utf-8"))
+    scenario["labels_remove_fail"] = True
+    write_scenario(scenario)
+    feed(1184, [wake], "pw-6")
+    check(
+        "a failed removal posts a comment that names the failure and claims no removal",
+        len(comments_of(1184)) == 1
+        and "The removal of the label failed" in comments_of(1184)[0]
+        and "was removed" not in comments_of(1184)[0],
+    )
+    feed(1184, [wake, "other"], "pw-7")
+    feed(1184, [wake], "pw-8")
+    check(
+        "a second delivery while the same wake label stays posts no second comment",
+        len(comments_of(1184)) == 1,
+    )
+    del scenario["labels_remove_fail"]
+    write_scenario(scenario)
+    wake_mod.poll_wake(1184, [wake])
+    check(
+        "the poll repairs a failed person-set removal and routes nothing",
+        events() == {}
+        and len(comments_of(1184)) == 1
+        and wake_mod.consumed().get("1184") is None,
+    )
+
+    # the removal delivery never arrived: the poll drops the recorded name
+    wake_mod.poll_wake(1184, [])
+    feed(1184, [wake], "pw-9")
+    check(
+        "the poll frees the name of a removed label for its next add",
+        len(comments_of(1184)) == 2,
+    )
+
+
+person_wake_rows()
 
 # ------------------------------------- the requeue of a stopped reviewer
 

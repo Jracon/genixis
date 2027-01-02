@@ -125,7 +125,8 @@ reads the state of another instance.
 | `redgate.json` | The bound of the red gate: per pull request, how many nudge legs a red gate started, which head commit got the last one, and whether the dispatcher already told the owner. |
 | `wakegate.json` | The bound of the wake: per entity pair, how many agent wakes the pair queued, and whether the dispatcher already told the owner. |
 | `breedgate.json` | The bound of the agent-chained starts (issue 631, stage 2): per entity, how many ruled transitions fired, and whether the dispatcher already told the owner. |
-| `wake-consumed.json` | The consume records of the wake labels (issue 1042, landing 2): per entity, the label that the dispatcher routed and whose removal from the entity failed. The poll reads the record for its repair: a wake label beside a record of the same name is a consume that did not finish, so the poll removes the label and routes nothing. A removal that lands drops the record, so no stale record eats a later wake. |
+| `wake-labels.json` | The wake labels of the last recorded state of each entity (issue 1082). Each label delivery writes it, and the poll drops the names that left the entity. The person-set wake rule reads it to find an added label. |
+| `wake-consumed.json` | The consume records of the wake labels (issue 1042, landing 2): per entity, the label that the dispatcher handled and whose removal from the entity failed. The poll reads the record for its repair: a wake label beside a record of the same name is a consume that did not finish, so the poll removes the label and routes nothing. A removal that lands drops the record, so no stale record eats a later wake. |
 | `pace.json` | The pace of the spawns: the time of the last spawn attempt. One sweep pass starts one leg at most, and a pass inside the spacing of the last start starts none. |
 | `sweep.lock` | The lock that keeps one sweep at a time. |
 
@@ -236,7 +237,7 @@ forge does not retry it. Only a delivery with a wrong signature gets 403.
 | `issue_comment` | An open issue that holds the ask status, and a plain comment of a person: the prose is the answer that the ask status names (issue 631, machine decision 36). | Refinement continuation leg on `ai/issue-N`, with a cause that names the answers of the thread. An issue that holds both the `needs-owner` mark and a status routes through the row above. |
 | `issue_comment` | A pull request whose head branch starts with `ai/`, that holds the `needs-owner` label, and a plain comment of a person. | Nudge leg on the head branch, with a cause that names the stop. The same comment resets the wake bound and removes the label. |
 | `issue_comment` | A plain comment of a person on any other entity. | Ignored. Plain prose starts nothing (issue #525, issue 1042); the status edges, the answer of the ask status, and the `needs-owner` label carry every start. |
-| any | A label action on an open issue or pull request, and the label state of the payload holds a label of the wake family (issue 1042, landing 2). The consume runs before the entity shape rules, because a pull request carries the wake of a verdict and of a handoff. | The sender is the agent login: the consume of the wake label (see The wake rule and its bound) frees the entries of the class that the label names, routes the wake, records the delivery, and removes the label. The sender is a person: one comment names the removal, and no leg starts, because no start of a person rides the wake label. |
+| any | A label action on an open issue or pull request, and the label state of the payload holds a label of the wake family (issue 1042, landing 2). The consume runs before the entity shape rules, because a pull request carries the wake of a verdict and of a handoff. | The sender is the agent login: the consume of the wake label (see The wake rule and its bound) frees the entries of the class that the label names, routes the wake, records the delivery, and removes the label. The sender is a person: no leg starts, because no start of a person rides the wake label, and an added wake label gets one removal and one comment (see The person-set wake label). |
 | any | A label action whose sender is the dispatcher login `dispatcher-bot` (issue 1051). | Ignored. The label state of an issue is recorded for the diff, and no label state of a pull request is recorded. The dispatcher writes no wake label, so no consume runs for this author. |
 | any | The same label shape, and the sender is the agent login, with no wake label in the state. | Ignored, with one ruled exception (issue 631, stage 2): the diff shows the ask status gone and no new edge, the clear that the refinement continuation writes when its report names the brief final, and the ruled chain starts inside the breed bound (see The chained starts and their bound). The label state is recorded for the diff either way. |
 | any | A label action of the issues shape on a closed issue that yields a new start edge of a person: the closed-entity drop keeps its feedback (issue 1002, the label shape of issue 1042). | One dispatcher comment names the closed state and the label, and no leg starts. The diff records the state, and the prune of the poll removes it. |
@@ -797,8 +798,8 @@ allows the write only on the entity of the in-flight entry of the session
 (modules/programs/cli/claude/tea-wrapper.py, `wake_label_rule`), a label
 name that the label set of the repository holds not fails its write, so the
 leg creates the label first, and the routing accepts a wake label only from
-the agent login: a person-set wake label routes nothing and comes off with
-one comment. No word of a comment wakes anything, so a confused leg cannot
+the agent login: a person-set wake label routes nothing (see The person-set
+wake label). No word of a comment wakes anything, so a confused leg cannot
 summon work while it runs, and the interim comments of a windowed leg — the
 provenance post of an owner answer and the readiness answers — change
 nothing (issues #897 and #903).
@@ -865,6 +866,22 @@ rule:
    end from session state that issue 1012 named and issue 1042 moved here.
    The reversal of the recorded wake-command rule carries the register
    record `docs/adr/agent-wake-label.md`.
+
+### The person-set wake label
+
+A label delivery of a person on an open entity answers a wake label only when
+the delivery adds that label (issue 1082). The delivery carries the label state
+after the change, so the receiver compares it with `wake-labels.json` (wake.py,
+`note_wake_labels`). The dispatcher removes the added label, then posts one
+comment (wake.py, `person_wake`). The comment states the removal only when the
+removal landed. Otherwise it states the failure, and a person removes the label
+by hand. A label that stays gets no second comment.
+
+Two limits follow from the record. A wake label that no delivery recorded
+counts as added on the next label delivery of its entity, so it gets one
+comment. When the delivery of a removal never arrives, the next add of the same
+name gets no answer, until another label delivery or a poll pass drops the
+name from the record.
 
 ## The chained starts and their bound
 

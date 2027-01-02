@@ -360,6 +360,9 @@ def handle_label_delivery(
     if number is None:
         return
     labels_now = label_names(issue_payload.get("labels"))
+    # the record of the wake labels (issue 1082) reads every delivery, so a
+    # removal of any author frees the name for the next add
+    added_wakes = note_wake_labels(number, labels_now)
     if sender == DISPATCHER_LOGIN:
         # a label write of the dispatcher login (issue 1051) starts nothing:
         # the state record of an issue covers the diff of the poll path, a
@@ -375,13 +378,16 @@ def handle_label_delivery(
         # status. The agent login set it as the end act of a leg, and the
         # consume routes the wake, records the delivery, and removes the
         # label. A person set it by hand, and no start of a person rides
-        # it: one comment names the removal. A closed entity carries no
+        # it: one comment names the result of the removal. The rule of the
+        # person reads the added labels alone, so a label that stays answers
+        # one comment (issue 1082). A closed entity carries no
         # wake, the drop of every closed entity
         if issue_payload.get("state") == "open":
-            for label in wakes:
-                if sender == AGENT_LOGIN:
+            if sender == AGENT_LOGIN:
+                for label in wakes:
                     consume_wake(number, label, delivery)
-                else:
+            else:
+                for label in added_wakes:
                     person_wake(number, label)
         return
     if issue_payload.get("pull_request") is not None:
@@ -1434,6 +1440,7 @@ from inflight import (  # noqa: E402
 from spawning import tea_read  # noqa: E402
 from wake import (  # noqa: E402
     consume_wake,
+    note_wake_labels,
     person_wake,
     wake_family,
     wake_reset,
