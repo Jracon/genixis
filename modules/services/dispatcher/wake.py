@@ -81,6 +81,7 @@ def note_wake_labels(entity: int, labels: list[str]) -> list[str]:
             else:
                 state.pop(str(entity))
             store_json(state_path("wake-labels.json"), state)
+    drop_consumed(entity, wakes)
     return [name for name in wakes if name not in previous]
 
 
@@ -91,6 +92,7 @@ def forget_wake_labels(entity: int, labels: list[str]) -> None:
     the poll, the delivery of an added label can still be on its way, and that
     delivery must find the label unrecorded.
     """
+    drop_consumed(entity, labels)
     with state_lock:
         state: WakeLabelsState = load_json(state_path("wake-labels.json"), {})
         previous = state.get(str(entity)) or []
@@ -102,6 +104,20 @@ def forget_wake_labels(entity: int, labels: list[str]) -> None:
         else:
             state.pop(str(entity))
         store_json(state_path("wake-labels.json"), state)
+
+
+def drop_consumed(entity: int, labels: list[str]) -> None:
+    """Drop the consume record of an entity when its label left the entity
+    (issue 1082). A person can remove a label whose removal failed, and a
+    record that stays would make the poll read the next wake of the same name
+    as a repair, which routes nothing.
+    """
+    with state_lock:
+        state = consumed()
+        record = state.get(str(entity))
+        if isinstance(record, dict) and record.get("label") not in labels:
+            state.pop(str(entity))
+            store_json(state_path("wake-consumed.json"), state)
 
 
 def wake_target(label: str):
@@ -170,8 +186,9 @@ def finish_consume(entity: int, label: str) -> bool:
     poll: a crash of the receiver between the route and the removal leaves
     the label on the entity, the next poll reads the record beside it, and
     the level read repairs the removal that the crash skipped. A removal
-    that lands drops the record at once, so no stale record answers a later
-    wake of the same entity.
+    that lands drops the record at once. A delivery or a poll pass that shows
+    the entity without the label drops it too (drop_consumed), so no stale
+    record answers a later wake of the same entity.
     """
     with state_lock:
         state = consumed()

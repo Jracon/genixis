@@ -5451,6 +5451,19 @@ def person_wake_rows() -> None:
         len(comments_of(1186)) == 1,
     )
 
+    # the hand removal that the failure comment asks for: the consume record
+    # leaves with the label, so a later wake of the name is no repair
+    scenario["labels_remove_fail"] = True
+    write_scenario(scenario)
+    feed(1187, [wake], "pw-14")
+    feed(1187, [], "pw-15")
+    check(
+        "a hand removal of a wake label drops its consume record",
+        wake_mod.consumed().get("1187") is None,
+    )
+    del scenario["labels_remove_fail"]
+    write_scenario(scenario)
+
 
 person_wake_rows()
 

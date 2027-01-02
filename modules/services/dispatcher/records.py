@@ -99,7 +99,8 @@ class WakeconsumedRecord(TypedDict, total=False):
     repair of the poll (issue 1042, landing 2): a wake label that sits on an
     entity beside a consume record of the same name is a label whose consume
     did not finish, so the poll removes it and routes nothing. A removal
-    that succeeds drops the record, so no stale record eats a later wake.
+    that succeeds drops the record, and so does a delivery or a poll pass that
+    shows the entity without the label, so no stale record eats a later wake.
     """
 
     label: str
