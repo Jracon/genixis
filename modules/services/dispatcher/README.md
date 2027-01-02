@@ -881,9 +881,11 @@ wake label that arrived while the entity was closed.
 
 Two limits follow from the record. A wake label that no delivery recorded
 counts as added on the next label delivery of its entity, so it gets one
-comment. When the delivery of a removal never arrives, the next add of the same
-name gets no answer, until another label delivery or a poll pass drops the
-name from the record.
+comment. When the delivery of a removal never arrives, the name stays recorded
+until a label delivery or a poll pass shows the entity without it. A person add
+of the same name before that gets no removal and no comment. The label then
+stays on the entity, no later delivery of a person removes it, and a poll pass
+routes it as a wake.
 
 ## The chained starts and their bound
 
