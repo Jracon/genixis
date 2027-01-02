@@ -5422,6 +5422,26 @@ def person_wake_rows() -> None:
         len(comments_of(1184)) == 2,
     )
 
+    # a failed pull request read names no label state: the record stays
+    scenario["labels_remove_fail"] = True
+    scenario["issues_list"] = []
+    scenario["pulls_list"] = [{"index": 1185, "head": {"ref": "ai/issue-1185"}}]
+    write_scenario(scenario)
+    event_rules.handle_payload(
+        "pull_request", pull_label_event(1185, [wake]), "pw-10"
+    )
+    fallback.poll()
+    event_rules.handle_payload(
+        "pull_request", pull_label_event(1185, [wake, "other"]), "pw-11"
+    )
+    check(
+        "a failed pull request read in the poll keeps the recorded wake label",
+        len(comments_of(1185)) == 1,
+    )
+    del scenario["labels_remove_fail"]
+    write_scenario(scenario)
+    clear_spool()
+
 
 person_wake_rows()
 

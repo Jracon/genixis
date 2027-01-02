@@ -473,7 +473,7 @@ def handle_pull_delivery(payload: dict, sender: str, delivery: str) -> None:
         # reads the label state of the pull request with tea, and the
         # reset writes the removal only when it holds the label
         # (issue #582)
-        wake_reset(number, NEEDS_OWNER_LABEL in pull_labels(number))
+        wake_reset(number, NEEDS_OWNER_LABEL in (pull_labels(number) or []))
         # a merged pull request is the completion edge of the campaign
         # (issue 1006, stage 2): the record of the merge closes every
         # after-merge edge and stacked-on edge of the issue that the body
@@ -709,9 +709,11 @@ def open_ai_pull_on_branch(branch: str):
     return None, ""
 
 
-def pull_labels(number: int) -> list:
-    """The label names of a pull request, or the empty list. The needs-owner
-    continuation of the poll path needs them (issue #525): the webhook
+def pull_labels(number: int) -> list | None:
+    """The label names of a pull request, or None when the read failed. A
+    failed read is not an empty label set: the level read of the wake labels
+    drops a recorded name that a label set lacks (issue 1082). The needs-owner
+    continuation of the poll path needs the names (issue #525): the webhook
     payload carries the labels of the issue object, and the poll reads them
     from the pull request before the reset of the same comment removes the
     label.
@@ -720,8 +722,10 @@ def pull_labels(number: int) -> list:
         pull = tea_read("pulls", str(number))
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         log.warning("could not read pull request %s for its labels: %s", number, err)
-        return []
-    return label_names(pull.get("labels") if isinstance(pull, dict) else None)
+        return None
+    if not isinstance(pull, dict):
+        return None
+    return label_names(pull.get("labels"))
 
 
 def issue_body(number: int):

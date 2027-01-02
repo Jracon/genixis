@@ -232,7 +232,7 @@ def poll_pull_comments(
         # label, and no plain comment would ever continue a stopped
         # thread. The same state rules the label write of the reset
         # (issue #582)
-        held = NEEDS_OWNER_LABEL in pull_labels(number)
+        held = NEEDS_OWNER_LABEL in (pull_labels(number) or [])
         wake_reset(number, held)
         if baseline:
             continue
@@ -345,7 +345,10 @@ def poll_pulls(
         # webhook delivery of a label change can be lost, and the poll then
         # carries the wake of a verdict and of a handoff
         if not baseline:
-            poll_wake(number, pull_labels(number))
+            labels = pull_labels(number)
+            # a failed read names no label state, so this pass reads no level
+            if labels is not None:
+                poll_wake(number, labels)
         poll_pull_comments(number, head, baseline, prc)
         poll_pull_ci(pull, number, head, baseline, ci)
     for gone in [key for key in ci if key not in open_numbers]:
